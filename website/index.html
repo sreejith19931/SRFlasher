@@ -233,7 +233,7 @@ footer{border-top:1px solid var(--border);padding:34px 0;color:var(--muted);font
       <a class="btn btn-red" href="https://github.com/sreejith19931/SRFlasher/releases/latest" target="_blank" rel="noopener">⬇ Download the portable zip</a>
       <a class="btn btn-ghost" href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">★ View on GitHub</a>
     </div>
-    <div class="version-chip rv d4">Latest release: <b>v1.1</b> · Windows 10/11 · .NET Framework 4.8 · no install, no admin</div>
+    <div class="version-chip rv d4">Latest release: <b>v1.2</b> · Windows 10/11 · .NET Framework 4.8 · no install, no admin</div>
 
     <div class="trail rv d5" id="trail">
       <div class="step"><div class="dot">✓</div><div class="lbl">CONNECT</div></div>
@@ -269,6 +269,8 @@ footer{border-top:1px solid var(--border);padding:34px 0;color:var(--muted);font
       <div class="card rv"><div class="ico">🛠</div><h3>Rescue tools</h3><p>FRP erase, metadata wipe, misc erase, slot switch, fastbootd — each with an honest description and the EDL 9008 reality stated plainly.</p></div>
       <div class="card rv d1"><div class="ico">📜</div><h3>Full command logs</h3><p>Every adb/fastboot call recorded, level filters, copy and diagnostics bundle. adb server cleaned up on exit.</p></div>
       <div class="card rv d2"><div class="ico">🌗</div><h3>Dark · Light · OLED · Auto</h3><p>Four themes, reduce-motion toggle, expert mode when you need the raw edges. The app animates, but never fights Windows' motion settings.</p></div>
+      <div class="card rv"><div class="ico">🌱</div><h3>Rooting, done right</h3><p>Drop a patched Magisk / KernelSU / APatch image — the app reads its header, writes it to the right partition (init_boot on modern devices), backs up the stock boot chain first, and VERIFY ROOT confirms it worked.</p></div>
+      <div class="card rv d1"><div class="ico">🔒</div><h3>Critical-partition backup</h3><p>One read-only button copies persist/modem/radio partitions to your PC — the files with no download source. Plus a device picker when an emulator tries to steal detection.</p></div>
     </div>
   </div>
 </section>
@@ -323,6 +325,15 @@ footer{border-top:1px solid var(--border);padding:34px 0;color:var(--muted);font
   <div class="wrap">
     <div class="sec-head rv"><h2>Changelog</h2><p>Every release, honestly labelled.</p></div>
     <div class="log">
+      <div class="rel rv"><span class="v">v1.2</span><span class="date">Nov 2026</span>
+        <ul>
+          <li><b>Root flow</b> — header-based partition routing (init_boot/boot), plain-language root confirm dialog, stock boot-chain backup before flashing, VERIFY ROOT check</li>
+          <li><b>Critical-partition backup</b> — persist/modem/radio data saved read-only to the PC</li>
+          <li><b>Device picker</b> — real devices outrank emulators; explicit choice with multiple phones</li>
+          <li>Anti-rollback version shown on the DEVICE dashboard; downgrade call-out in the flash warning</li>
+          <li><b>Self-update download</b> — the app fetches the new release zip into the Updates folder</li>
+        </ul>
+      </div>
       <div class="rel rv"><span class="v">v1.1</span><span class="date">Nov 2026</span>
         <ul>
           <li><b>Update checker</b> — daily GitHub release check (toggleable), links straight to the release</li>
