@@ -1560,6 +1560,12 @@ namespace SRFlasher
                 await _viewModel.SelectKnownDeviceAsync(serial);
         }
 
+        // v1.2: self-update download — zip into Documents\SRFlasher\Updates.
+        private async void BtnDownloadUpdate_Click(object sender, RoutedEventArgs e)
+        {
+            await _viewModel.DownloadUpdateAsync();
+        }
+
         private async void BtnEraseFrp_Click(object sender, RoutedEventArgs e)
         {
             if (!Confirm("Erase the FRP partition?\n\n" +

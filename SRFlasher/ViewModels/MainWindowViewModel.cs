@@ -1029,6 +1029,8 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(RecoveryStockRestoreEnabled));
             OnPropertyChanged(nameof(CriticalBackupEnabled));
             OnPropertyChanged(nameof(CriticalBackupReason));
+            OnPropertyChanged(nameof(UpdateDownloadEnabled));
+            OnPropertyChanged(nameof(UpdateDownloadReason));
             OnPropertyChanged(nameof(VerifyRootEnabled));
             OnPropertyChanged(nameof(VerifyRootReason));
             OnPropertyChanged(nameof(RecoveryBothSlotsVisibility));
@@ -4074,9 +4076,12 @@ namespace SRFlasher.ViewModels
             {
                 _updateReleaseUrl = string.IsNullOrEmpty(info.ReleaseUrl)
                     ? Services.UpdateChecker.ReleasesUrl : info.ReleaseUrl;
+                _updateZipUrl = info.PortableZipUrl;
                 UpdateAvailable = true;
                 UpdateStatusText = "Update available: " + info.LatestTag + " — you are running v" + AppVersionDisplay + ".";
                 Log("[Update] New release available: " + info.LatestTag + " — " + _updateReleaseUrl);
+                OnPropertyChanged(nameof(UpdateDownloadEnabled));
+                OnPropertyChanged(nameof(UpdateDownloadReason));
             }
             else
             {
@@ -4099,6 +4104,105 @@ namespace SRFlasher.ViewModels
             {
                 Log("[Update] Could not open the browser: " + ex.Message + " — the page is at " + url);
                 ShowToast("Info", "Open in browser failed", "The releases page is at github.com/" + Services.UpdateChecker.RepoOwner + "/" + Services.UpdateChecker.RepoName + "/releases");
+            }
+        }
+
+        // ==================== v1.2: self-update download ====================
+        // SR Flasher cannot replace its own exe while running (Windows locks
+        // it, and silently swapping the binary of a flashing tool would be
+        // exactly the kind of magic nobody should trust). Instead: download
+        // the portable zip of the new release into the Updates folder and
+        // open it — unzip, run the new exe. Honest, inspectable.
+        private bool _downloadingUpdate;
+        private string _updateZipUrl;
+
+        public bool UpdateDownloadEnabled => UpdateAvailable && !_downloadingUpdate && !IsFlashing;
+        public string UpdateDownloadReason
+        {
+            get
+            {
+                if (_downloadingUpdate) return "Download in progress";
+                if (!UpdateAvailable) return "Run CHECK FOR UPDATES first";
+                if (IsFlashing) return "An operation is in progress";
+                return "Downloads the new release's portable zip into the Updates folder and opens it — unzip anywhere and run the new exe";
+            }
+        }
+
+        public async System.Threading.Tasks.Task DownloadUpdateAsync()
+        {
+            if (!UpdateDownloadEnabled) return;
+
+            // The zip URL comes from the last check; if the running copy was
+            // never checked, check now (also fills the release URL).
+            if (string.IsNullOrEmpty(_updateZipUrl))
+            {
+                UpdateStatusText = "Checking for updates…";
+                var info = await Services.UpdateChecker.FetchLatestAsync(System.Threading.CancellationToken.None).ConfigureAwait(true);
+                if (info == null)
+                {
+                    UpdateStatusText = "Update check failed — no connection?";
+                    ShowToast("Info", "No connection", "Could not reach GitHub — the releases page is always available in a browser.");
+                    return;
+                }
+                _updateReleaseUrl = string.IsNullOrEmpty(info.ReleaseUrl)
+                    ? Services.UpdateChecker.ReleasesUrl : info.ReleaseUrl;
+                _updateZipUrl = info.PortableZipUrl;
+                UpdateAvailable = Services.UpdateChecker.IsNewerVersion(info.LatestTag, AppVersionDisplay);
+                if (info.LatestTag != null)
+                    UpdateStatusText = UpdateAvailable
+                        ? "Update available: " + info.LatestTag + " — you are running v" + AppVersionDisplay + "."
+                        : "Up to date — v" + AppVersionDisplay + " is the latest release.";
+                if (!UpdateAvailable) return;
+            }
+            if (string.IsNullOrEmpty(_updateZipUrl))
+            {
+                Log("[Update] The new release has no portable zip attached — opening the releases page.");
+                OpenReleasesPage();
+                return;
+            }
+
+            var tag = (_updateReleaseUrl ?? "").Split('/').LastOrDefault() ?? "update";
+            var destDir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "SRFlasher", "Updates");
+            Directory.CreateDirectory(destDir);
+            var dest = System.IO.Path.Combine(destDir, "SRFlasher_" + tag + "_Portable.zip");
+
+            _downloadingUpdate = true;
+            OnPropertyChanged(nameof(UpdateDownloadEnabled));
+            OnPropertyChanged(nameof(UpdateDownloadReason));
+            try
+            {
+                Log("[Update] Downloading " + System.IO.Path.GetFileName(dest) + " ...");
+                UpdateStatusText = "Downloading update… 0%";
+                var ok = await Services.UpdateChecker.DownloadFileAsync(_updateZipUrl, dest,
+                    System.Threading.CancellationToken.None,
+                    p => UpdateStatusText = "Downloading update… " + p + "%").ConfigureAwait(true);
+                if (ok)
+                {
+                    UpdateStatusText = "Update downloaded — " + System.IO.Path.GetFileName(dest);
+                    Log("[✓] Update downloaded to " + dest + " — unzip it anywhere and run the new exe. " +
+                        "Your settings, logs and backups stay where they are.");
+                    NoteSessionBackup("Update zip downloaded: " + dest);
+                    ShowToast("Success", "Update downloaded",
+                        System.IO.Path.GetFileName(dest) + " is in the Updates folder — unzip it and run the new exe.");
+                    try
+                    {
+                        System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + dest + "\"");
+                    }
+                    catch (Exception ex) { _logger.Debug("Opening updates folder failed: {Message}", ex.Message); }
+                }
+                else
+                {
+                    UpdateStatusText = "Update download failed — no connection? The releases page has the zip.";
+                    ShowToast("Error", "Download failed", "The download did not complete — the releases page has the zip.");
+                }
+            }
+            finally
+            {
+                _downloadingUpdate = false;
+                OnPropertyChanged(nameof(UpdateDownloadEnabled));
+                OnPropertyChanged(nameof(UpdateDownloadReason));
             }
         }
 

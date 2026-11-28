@@ -1,0 +1,47 @@
+name: Release
+
+# Every pushed v* tag builds the portable zip, runs the regression gate,
+# and attaches the zip to a GitHub release. Free on public repositories.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build app (Release — also assembles the portable zip)
+        run: msbuild SRFlasher/SRFlasher.csproj -p:Configuration=Release -restore:false -nologo -v:m
+
+      - name: Build tests
+        run: msbuild SRFlasher.Tests/SRFlasher.Tests.csproj -p:Configuration=Release -nologo -v:q
+
+      - name: Run regression gate
+        run: SRFlasher.Tests\bin\Release\SRFlasher.Tests.exe
+
+      - name: Find portable zip
+        id: zip
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Recurse -Filter *_Portable.zip |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $zip) { throw "No portable zip produced" }
+          "path=$($zip.FullName)" >> $env:GITHUB_OUTPUT
+          "name=$($zip.Name)" >> $env:GITHUB_OUTPUT
+          Write-Host "Found $($zip.FullName)"
+
+      - name: Create / update GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.zip.outputs.path }}
+          generate_release_notes: true

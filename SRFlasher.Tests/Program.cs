@@ -34,6 +34,7 @@ namespace SRFlasher.Tests
             GuessPartitionImageTests();
             LooksLikePatchedImageTests();
             BootImageHeaderTests();
+            UpdateAssetExtractionTests();
             RecoveryInstallerZipTests();
             RootManagerZipTests();
             ParseBackupStampTests();
@@ -181,6 +182,39 @@ namespace SRFlasher.Tests
         {
             var magic = "ANDROID!";
             for (var i = 0; i < magic.Length; i++) b[i] = (byte)magic[i];
+        }
+
+        private static void UpdateAssetExtractionTests()
+        {
+            Console.WriteLine("--- UpdateChecker asset extraction ---");
+            const string json =
+                "{\"tag_name\":\"v1.2\"," +
+                "\"html_url\":\"https://github.com/o/r/releases/tag/v1.2\"," +
+                "\"assets\": [" +
+                "{\"name\":\"checksums.txt\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.2/checksums.txt\"}," +
+                "{\"name\":\"debug.apk\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.2/app.apk\"}," +
+                "{\"name\":\"SRFlasher_v1.2_Portable.zip\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.2/SRFlasher_v1.2_Portable.zip\"}," +
+                "{\"name\":\"src.zip\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.2/src.zip\"}]}";
+            var info = SRFlasher.Services.UpdateChecker.ParseLatestRelease(json);
+            Check("tag parsed", info != null && info.LatestTag == "v1.2");
+            Check("release url parsed", info != null && info.ReleaseUrl == "https://github.com/o/r/releases/tag/v1.2");
+            Check("portable zip preferred", info != null &&
+                info.PortableZipUrl == "https://github.com/o/r/releases/download/v1.2/SRFlasher_v1.2_Portable.zip");
+
+            const string noPortable =
+                "{\"tag_name\":\"v1.3\"," +
+                "\"assets\": [" +
+                "{\"name\":\"checksums.txt\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.3/checksums.txt\"}," +
+                "{\"name\":\"src.zip\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.3/src.zip\"}]}";
+            var info2 = SRFlasher.Services.UpdateChecker.ParseLatestRelease(noPortable);
+            Check("falls back to first zip", info2 != null &&
+                info2.PortableZipUrl == "https://github.com/o/r/releases/download/v1.3/src.zip");
+
+            const string noAssets = "{\"tag_name\":\"v1.4\"}";
+            var info3 = SRFlasher.Services.UpdateChecker.ParseLatestRelease(noAssets);
+            Check("no assets -> null zip url", info3 != null && info3.PortableZipUrl == null);
+            Check("null json -> null", SRFlasher.Services.UpdateChecker.ExtractPortableZipUrl(null) == null);
+            Check("empty json -> null", SRFlasher.Services.UpdateChecker.ExtractPortableZipUrl("") == null);
         }
 
         private static void RecoveryInstallerZipTests()

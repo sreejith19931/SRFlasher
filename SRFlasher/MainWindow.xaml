@@ -885,7 +885,7 @@
                                    AutomationProperties.Name="SR Flasher logo"/>
                             <StackPanel Margin="8,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Style="{StaticResource TextHeading}" Text="SR FLASHER"/>
-                                <TextBlock Style="{StaticResource TextCaption}" Text="FLASH CONSOLE · v1.1"
+                                <TextBlock Style="{StaticResource TextCaption}" Text="FLASH CONSOLE · v1.2"
                                            TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </StackPanel>
@@ -2464,6 +2464,12 @@
                                         <Button x:Name="BtnCheckUpdates" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
                                                 Padding="12,0" Content="CHECK FOR UPDATES"
                                                 Click="BtnCheckUpdates_Click"/>
+                                        <Button x:Name="BtnDownloadUpdate" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
+                                                Padding="12,0" Margin="8,0,0,0" Content="DOWNLOAD UPDATE"
+                                                Visibility="{Binding UpdateAvailableVisibility}"
+                                                Click="BtnDownloadUpdate_Click"
+                                                IsEnabled="{Binding UpdateDownloadEnabled}"
+                                                ToolTip="{Binding UpdateDownloadReason}"/>
                                         <Button x:Name="BtnOpenReleases" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
                                                 Padding="12,0" Margin="8,0,0,0" Content="OPEN RELEASES PAGE"
                                                 Visibility="{Binding UpdateAvailableVisibility}"

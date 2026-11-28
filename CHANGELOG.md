@@ -4,7 +4,7 @@ All notable changes to SR Flasher are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 
-## [Unreleased]
+## [1.2.0] — 2026-11-28
 
 ### Added
 - First-class root flow for root-manager patched images: the boot-image

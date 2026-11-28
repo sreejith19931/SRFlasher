@@ -25,6 +25,8 @@ namespace SRFlasher.Services
         {
             public string LatestTag { get; set; }
             public string ReleaseUrl { get; set; }
+            /// <summary>Browser URL of the portable zip attached to the release (null when none).</summary>
+            public string PortableZipUrl { get; set; }
         }
 
         /// <summary>
@@ -118,7 +120,93 @@ namespace SRFlasher.Services
                 searchStart = end;
             }
 
-            return new UpdateInfo { LatestTag = tag, ReleaseUrl = string.IsNullOrEmpty(url) ? ReleasesUrl : url };
+            return new UpdateInfo
+            {
+                LatestTag = tag,
+                ReleaseUrl = string.IsNullOrEmpty(url) ? ReleasesUrl : url,
+                PortableZipUrl = ExtractPortableZipUrl(json)
+            };
+        }
+
+        /// <summary>
+        /// Find the portable zip asset of a release. Looks at
+        /// "browser_download_url":"..." entries, prefers names containing
+        /// "portable", falls back to the first .zip. Null when the release
+        /// ships no zip (then the user is sent to the releases page).
+        /// </summary>
+        internal static string ExtractPortableZipUrl(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            const string marker = "browser_download_url\":\"";
+            var firstZip = (string)null;
+            var searchStart = 0;
+            while (true)
+            {
+                var at = json.IndexOf(marker, searchStart, StringComparison.Ordinal);
+                if (at < 0) break;
+                var start = at + marker.Length;
+                var end = json.IndexOf('"', start);
+                if (end < 0) break;
+                var candidate = json.Substring(start, end - start);
+                searchStart = end;
+                if (!candidate.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+                if (firstZip == null) firstZip = candidate;
+                if (candidate.IndexOf("portable", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return candidate;
+            }
+            return firstZip;
+        }
+
+        /// <summary>
+        /// Download a release asset to a file. Streams to disk (the zip is
+        /// ~8 MB); progress is reported as a 0-100 percentage via the
+        /// callback when the server provides the length. Returns true on a
+        /// fully written file of plausible size (>= 1 MB).
+        /// </summary>
+        public static async Task<bool> DownloadFileAsync(string url, string destPath,
+            CancellationToken ct, Action<int> progressPercent = null)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(destPath)) return false;
+                var request = (HttpWebRequest)WebRequest.Create(url);
+                request.UserAgent = RepoName + "/1.0 (update download; +https://github.com/" + RepoOwner + "/" + RepoName + ")";
+                request.Timeout = 30000;
+                request.ReadWriteTimeout = 30000;
+
+                using (ct.Register(() => request.Abort()))
+                using (var response = await request.GetResponseAsync().ConfigureAwait(false))
+                using (var stream = response.GetResponseStream())
+                {
+                    long total = 0;
+                    long.TryParse(response.Headers["Content-Length"], out total);
+                    var buffer = new byte[81920];
+                    long written = 0;
+                    using (var target = new FileStream(destPath, FileMode.Create, FileAccess.Write))
+                    {
+                        while (true)
+                        {
+                            var read = await stream.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
+                            if (read <= 0) break;
+                            target.Write(buffer, 0, read);
+                            written += read;
+                            if (total > 0 && progressPercent != null)
+                                progressPercent((int)Math.Min(100, written * 100 / total));
+                        }
+                    }
+                    return new FileInfo(destPath).Length >= 1024 * 1024;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (File.Exists(destPath)) File.Delete(destPath); } catch { }
+                return false;
+            }
+            catch (Exception)
+            {
+                try { if (File.Exists(destPath)) File.Delete(destPath); } catch { }
+                return false;
+            }
         }
 
         /// <summary>Read a top-level-or-nested "name":"value" pair as plain text.</summary>
