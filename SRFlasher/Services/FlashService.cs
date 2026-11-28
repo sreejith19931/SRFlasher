@@ -793,6 +793,14 @@ namespace SRFlasher.Services
         }
 
         /// <summary>
+        /// The anti-rollback version from the most recent successful query —
+        /// surfaced on the DEVICE dashboard so the user can see the standing
+        /// hard-brick factor before a flash, not only inside the consent
+        /// dialog. Null when never queried (or the device does not expose it).
+        /// </summary>
+        public int? LastKnownAntiVersion { get; private set; }
+
+        /// <summary>
         /// Query the device's anti-rollback version (Xiaomi/HyperOS: 'getvar anti').
         /// Returns null when the device does not expose it.
         /// </summary>
@@ -805,6 +813,7 @@ namespace SRFlasher.Services
                 var match = Regex.Match(output ?? string.Empty, @"anti:\s*(\d+)", RegexOptions.IgnoreCase);
                 if (match.Success && int.TryParse(match.Groups[1].Value, out var anti))
                 {
+                    LastKnownAntiVersion = anti;
                     return anti;
                 }
             }

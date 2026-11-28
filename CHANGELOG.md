@@ -19,6 +19,17 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
   on the ADDITIONAL FILES page — not only in a toast.
 - FLASH IMAGE captions and confirmations now always show the partition
   that will actually be written.
+- Critical-partition backup: BACKUP CRITICAL (DEVICE tab) read-only copies
+  persist/persistbak/modem/modemst1+2/fsc/fsg/dsp/bluetooth to the PC —
+  the files with no download source if sensor or radio data is ever
+  lost. Listed in the DEVICE dashboard and the backup inventory.
+- Device picker: with multiple adb devices attached (emulator vs phone),
+  the DEVICE tab shows an explicit picker. The user's choice wins over
+  every automatic rule; without a choice, real devices rank ahead of
+  emulator-* serials (an emulator no longer silently steals detection).
+- Anti-rollback on the DEVICE dashboard: the version is shown while in
+  fastboot mode and reported from the last flash otherwise. The
+  flash-time consent dialog now also warns specifically about downgrades.
 
 ### Changed
 - Root-patched file-name fallbacks corrected: Magisk-style patched names
@@ -30,6 +41,10 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
   partition to patch in the manager app.
 - BOTH-slots option extended to init_boot (root survives the next OTA
   slot flip for init_boot images too).
+
+### Project
+- Issue templates (bug report + device support report) and
+  CONTRIBUTING.md added to the repository.
 
 ## [1.1.0] — 2026-11-25
 

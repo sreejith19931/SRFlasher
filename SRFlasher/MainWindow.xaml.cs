@@ -1540,6 +1540,26 @@ namespace SRFlasher
         }
 
         // Rescue tools (fastboot/adb, small and targeted).
+        // v1.2: critical-partition backup — read-only insurance copy of the
+        // partitions no ROM package can restore.
+        private async void BtnBackupCritical_Click(object sender, RoutedEventArgs e)
+        {
+            if (!Confirm("Back up the critical partitions (persist, modem, modemst1/2, fsc, fsg, dsp, bluetooth)?\n\n" +
+                         "READ-ONLY — nothing on the phone is modified. The copies land in the PC backups folder " +
+                         "and are the ONLY source for sensor calibration and radio data if those partitions are " +
+                         "ever damaged.", "Confirm Critical Backup"))
+                return;
+            await _viewModel.BackupCriticalPartitionsAsync();
+        }
+
+        // v1.2: device picker — the user's choice wins over every automatic rule.
+        private async void DevicePickerCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            var serial = (sender as ComboBox)?.SelectedItem as string;
+            if (!string.IsNullOrWhiteSpace(serial))
+                await _viewModel.SelectKnownDeviceAsync(serial);
+        }
+
         private async void BtnEraseFrp_Click(object sender, RoutedEventArgs e)
         {
             if (!Confirm("Erase the FRP partition?\n\n" +

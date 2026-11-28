@@ -2016,6 +2016,17 @@
                         </StackPanel>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                             <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+                            <!-- v1.2 device picker: emulator vs phone (and any
+                                 multi-device situation) is an explicit choice -->
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10"
+                                        Visibility="{Binding DevicePickerVisibility}">
+                                <TextBlock Text="{Binding DevicePickerLabel}" FontSize="11" FontWeight="Bold"
+                                           Foreground="{DynamicResource AccentRed}" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" MaxWidth="360"/>
+                                <ComboBox x:Name="DevicePickerCombo" Height="30" MinWidth="180" Margin="12,0,0,0"
+                                          ItemsSource="{Binding KnownDeviceSerials}"
+                                          ToolTip="All devices seen over adb right now — your pick wins over the automatic choice"/>
+                            </StackPanel>
                             <Border Background="{DynamicResource PanelBackground}" BorderBrush="{StaticResource SectionAccentGreen}"
                                     BorderThickness="3,0,0,0" CornerRadius="8" Padding="18,14"
                                     utils:Motion.FadeInOnShow="True">
@@ -2069,6 +2080,10 @@
                                                 FontSize="11" Margin="0,0,8,8" Content="FASTBOOTD"
                                                 Click="BtnBootFastbootd_Click"
                                                 IsEnabled="{Binding BootFastbootdEnabled}" ToolTip="{Binding BootFastbootdReason}"/>
+                                        <Button x:Name="BtnBackupCritical" Style="{StaticResource GhostButton}" Height="30" MinWidth="120"
+                                                FontSize="11" Margin="0,0,8,8" Content="BACKUP CRITICAL"
+                                                Click="BtnBackupCritical_Click"
+                                                IsEnabled="{Binding CriticalBackupEnabled}" ToolTip="{Binding CriticalBackupReason}"/>
                                     </WrapPanel>
                                     <!-- Plain-language gloss of each tool, so the user never
                                          has to hover to know what a button touches. -->
@@ -2078,7 +2093,8 @@
                                         <Run Text="WIPE METADATA" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — erases the encryption keys; use when the phone is stuck encrypting or refuses to decrypt."/><LineBreak/>
                                         <Run Text="ERASE MISC" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — fixes a stuck recovery boot loop (bootloader booting recovery over and over)."/><LineBreak/>
                                         <Run Text="SWITCH SLOT" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — flips the active A/B slot; use when one slot keeps failing to boot."/><LineBreak/>
-                                        <Run Text="FASTBOOTD" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — reboots into userspace fastboot, needed to touch dynamic partitions (system, vendor, product)."/>
+                                        <Run Text="FASTBOOTD" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — reboots into userspace fastboot, needed to touch dynamic partitions (system, vendor, product)."/><LineBreak/>
+                                        <Run Text="BACKUP CRITICAL" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — copies persist/modem/modemst1+2/fsc/fsg/dsp/bluetooth to the PC. READ-ONLY: the phone is not modified. These files have no download source — save them today."/>
                                     </TextBlock>
                                     <!-- Hard-brick disclaimer: destructive fastboot writes -->
                                     <Border Style="{StaticResource BannerWarn}" Margin="0,10,0,0">

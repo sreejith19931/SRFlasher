@@ -1027,6 +1027,10 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(RecoveryCliFlashImageEnabled));
             OnPropertyChanged(nameof(RecoveryCliFlashImageReason));
             OnPropertyChanged(nameof(RecoveryStockRestoreEnabled));
+            OnPropertyChanged(nameof(CriticalBackupEnabled));
+            OnPropertyChanged(nameof(CriticalBackupReason));
+            OnPropertyChanged(nameof(VerifyRootEnabled));
+            OnPropertyChanged(nameof(VerifyRootReason));
             OnPropertyChanged(nameof(RecoveryBothSlotsVisibility));
             OnPropertyChanged(nameof(RecoveryBothSlotsEnabled));
             OnPropertyChanged(nameof(RecoveryBothSlotsReason));
@@ -1034,6 +1038,8 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(RecoveryBackupText));
             OnPropertyChanged(nameof(RecoveryBackupVisibility));
             ScanRecoveryBackup();
+            ScanCriticalBackup();
+            OnPropertyChanged(nameof(CriticalBackupStampDisplay));
             OnPropertyChanged(nameof(EraseFrpEnabled));
             OnPropertyChanged(nameof(EraseFrpReason));
             OnPropertyChanged(nameof(EraseMetadataEnabled));
@@ -3090,7 +3096,9 @@ namespace SRFlasher.ViewModels
                         "Flashing firmware built for an OLDER anti version will PERMANENTLY BRICK the device — " +
                         "the bootloader will refuse it and there is no recovery route. This cannot be undone.\n\n" +
                         "Most custom ROMs are fine — the danger is older official firmware or an old ROM release.\n\n" +
-                        "Flash anyway?",
+                        "!!If this package is a DOWNGRADE (older than what is on the phone now), STOP." +
+                        "\nCheck the package's release notes for its anti-rollback version before continuing." +
+                        "\n\nFlash anyway?",
                         "FLASH ANYWAY", "CANCEL — SAFER", danger: true);
                     tcs.SetResult(ok);
                 }
@@ -3465,6 +3473,25 @@ namespace SRFlasher.ViewModels
             await MonitorDeviceStateAsync();
         }
 
+        /// <summary>
+        /// v1.2 device picker: the user picked a serial on the DEVICE tab.
+        /// The preference wins over every automatic rule (including the
+        /// emulator-beats-phone ranking) until they pick differently.
+        /// </summary>
+        public async System.Threading.Tasks.Task SelectKnownDeviceAsync(string serial)
+        {
+            if (string.IsNullOrWhiteSpace(serial)) return;
+            if (string.Equals(serial, CurrentDeviceSerial, StringComparison.OrdinalIgnoreCase))
+            {
+                _preferredDeviceSerial = serial;
+                return;
+            }
+            _preferredDeviceSerial = serial;
+            Log("[Devices] Working with '" + serial + "' from now on — re-reading its state...");
+            if (!IsFlashing && !_isDetectingMode)
+                await MonitorDeviceStateAsync();
+        }
+
         private async Task MonitorDeviceStateAsync()
         {
             if (IsFlashing || _isDetectingMode)
@@ -3689,6 +3716,49 @@ namespace SRFlasher.ViewModels
             }
         }
 
+        // ==================== v1.2: device picker ====================
+        // With more than one adb device attached (emulator + phone is the
+        // common trap — an emulator used to steal detection), the user gets
+        // a picker on the DEVICE tab. Without an explicit choice the phone
+        // wins: emulator-* serials rank last, the user's manual preference
+        // ranks first.
+        private string _preferredDeviceSerial;
+        public System.Collections.ObjectModel.ObservableCollection<string> KnownDeviceSerials { get; private set; }
+            = new System.Collections.ObjectModel.ObservableCollection<string>();
+
+        public Visibility DevicePickerVisibility =>
+            KnownDeviceSerials != null && KnownDeviceSerials.Count > 1
+                ? Visibility.Visible : Visibility.Collapsed;
+
+        public string DevicePickerLabel => KnownDeviceSerials != null && KnownDeviceSerials.Count > 1
+            ? "MULTIPLE DEVICES ATTACHED — PICK WHICH ONE SR FLASHER WORKS WITH:"
+            : "";
+
+        private void UpdateKnownDevices(IEnumerable<(DeviceMode Mode, string Serial)> adbCandidates)
+        {
+            var serials = adbCandidates.Select(c => c.Serial)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var before = KnownDeviceSerials != null ? string.Join("|", KnownDeviceSerials) : "";
+            var after = string.Join("|", serials);
+            if (before != after)
+            {
+                KnownDeviceSerials = new System.Collections.ObjectModel.ObservableCollection<string>(serials);
+                OnPropertyChanged(nameof(KnownDeviceSerials));
+                OnPropertyChanged(nameof(DevicePickerVisibility));
+                OnPropertyChanged(nameof(DevicePickerLabel));
+            }
+        }
+
+        private (DeviceMode Mode, string Serial) PickDeviceCandidate(
+            List<(DeviceMode Mode, string Serial)> candidates)
+        {
+            return candidates
+                .OrderByDescending(c => string.Equals(c.Serial, _preferredDeviceSerial, StringComparison.OrdinalIgnoreCase))
+                .ThenBy(c => (c.Serial ?? "").StartsWith("emulator-", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .First();
+        }
+
         private async Task<(DeviceMode Mode, string Serial)> DetectConnectedDeviceAsync()
         {
             try
@@ -3699,6 +3769,9 @@ namespace SRFlasher.ViewModels
                     timeout: TimeSpan.FromSeconds(5));
 
                 // adb devices prints a header line, then "serial\tstate" rows.
+                // v1.2: collect ALL candidates instead of returning on the
+                // first one — the emulator-vs-phone trap.
+                var adbCandidates = new List<(DeviceMode Mode, string Serial)>();
                 if (!string.IsNullOrWhiteSpace(adbOutput))
                 {
                     foreach (var line in adbOutput.Split(new[] { "\r\n", "\r", "\n" },
@@ -3709,16 +3782,25 @@ namespace SRFlasher.ViewModels
                             continue;
                         var serial = parts[0].Trim();
                         var state = parts[1].Trim();
-                        if (state == "sideload") return (DeviceMode.Sideload, serial);
-                        if (state == "device") return (DeviceMode.AdbSystem, serial);
-                        if (state == "recovery") return (DeviceMode.AdbRecovery, serial);
+                        DeviceMode mode;
+                        if (state == "sideload") mode = DeviceMode.Sideload;
+                        else if (state == "device") mode = DeviceMode.AdbSystem;
+                        else if (state == "recovery") mode = DeviceMode.AdbRecovery;
                         // A freshly installed ROM starts with no authorized
                         // hosts: adb reports "unauthorized" until the RSA
                         // prompt is accepted on the phone. This must NOT read
                         // as Disconnected — the user would think the cable
                         // came loose during the most fragile moment.
-                        if (state == "unauthorized") return (DeviceMode.Unauthorized, serial);
+                        else if (state == "unauthorized") mode = DeviceMode.Unauthorized;
+                        else continue;
+                        adbCandidates.Add((mode, serial));
                     }
+                }
+
+                UpdateKnownDevices(adbCandidates);
+                if (adbCandidates.Count > 0)
+                {
+                    return PickDeviceCandidate(adbCandidates);
                 }
 
                 var fastbootOutput = await _processManager.GetOutputAsync(
@@ -4542,10 +4624,28 @@ namespace SRFlasher.ViewModels
                 AddDashboardRow(mini, "Serial", serial);
                 AddDashboardRow(mini, "Bootloader", _currentLockStatus);
                 AddDashboardRow(mini, "Active slot", _currentActiveSlot);
+
+                // v1.2: in fastboot the anti-rollback version is one getvar
+                // away — show the standing hard-brick factor on the page.
+                if (IsFastbootMode)
+                {
+                    var anti = await _flashService.QueryAntiRollbackAsync(serial, CancellationToken.None);
+                    AddDashboardRow(mini, "Anti-rollback",
+                        anti.HasValue ? anti.Value + (anti.Value > 0 ? " — ACTIVE: downgrades are permanently refused" : " — off (downgrades allowed)") : null);
+                }
+                else
+                {
+                    AddDashboardRow(mini, "Anti-rollback",
+                        _flashService.LastKnownAntiVersion.HasValue
+                            ? _flashService.LastKnownAntiVersion.Value + " (checked at the last flash)"
+                            : "checked at flash time");
+                }
                 AddDashboardRow(mini, "Recovery probe",
                     string.IsNullOrWhiteSpace(RecoveryProbeSummary) ? null : RecoveryProbeSummary);
                 AddDashboardRow(mini, "PC stock-recovery backup",
                     RecoveryBackupExists ? _recoveryBackupStamp + " (" + string.Join(", ", _recoveryBackupFiles.Keys) + ")" : "(none)");
+                AddDashboardRow(mini, "PC critical backup",
+                    string.IsNullOrEmpty(CriticalBackupStampDisplay) ? "(none)" : CriticalBackupStampDisplay);
                 DeviceDashboard = new ObservableCollection<DeviceInfoRow>(mini);
                 OnPropertyChanged(nameof(DeviceDashboard));
                 return;
@@ -4615,10 +4715,16 @@ namespace SRFlasher.ViewModels
                     }
                 }
 
+                AddDashboardRow(rows, "Anti-rollback",
+                    _flashService.LastKnownAntiVersion.HasValue
+                        ? _flashService.LastKnownAntiVersion.Value + " (checked at the last flash)"
+                        : "checked at flash time");
                 AddDashboardRow(rows, "Recovery probe",
                     string.IsNullOrWhiteSpace(RecoveryProbeSummary) ? null : RecoveryProbeSummary);
                 AddDashboardRow(rows, "PC stock-recovery backup",
                     RecoveryBackupExists ? _recoveryBackupStamp + " (" + string.Join(", ", _recoveryBackupFiles.Keys) + ")" : "(none)");
+                AddDashboardRow(rows, "PC critical backup",
+                    string.IsNullOrEmpty(CriticalBackupStampDisplay) ? "(none)" : CriticalBackupStampDisplay);
 
                 DeviceDashboard = new ObservableCollection<DeviceInfoRow>(rows);
                 OnPropertyChanged(nameof(DeviceDashboard));

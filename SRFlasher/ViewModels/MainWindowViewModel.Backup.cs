@@ -522,6 +522,123 @@ namespace SRFlasher.ViewModels
             }
         }
 
+        // --- CRITICAL PARTITION BACKUP (v1.2) ---
+        // persist/modem/modemst*/fsc/fsg/dsp/bluetooth hold sensor
+        // calibration, radio settings and device identity data. NOTHING
+        // in normal ROM flashing rewrites them — but a bad repair, a wrong
+        // 'modem' image or an over-curious wipe can. These are the files
+        // with no download source: lose them and the device keeps booting
+        // but may lose its fingerprint sensor, Wi-Fi/BT MACs or modem.
+        // Read-only operation (fastboot fetch) — the phone is not modified.
+        private static string[] CriticalBackupPartitions => new[]
+            { "persist", "persistbak", "modem", "modemst1", "modemst2", "fsc", "fsg", "dsp", "bluetooth" };
+
+        private string _criticalBackupStamp = string.Empty;
+        public string CriticalBackupStampDisplay =>
+            string.IsNullOrEmpty(_criticalBackupStamp) ? null : _criticalBackupStamp;
+
+        private void ScanCriticalBackup()
+        {
+            _criticalBackupStamp = string.Empty;
+            try
+            {
+                var dir = BackupDirForSerial(CurrentDeviceSerial);
+                if (!Directory.Exists(dir)) return;
+                string latest = null;
+                foreach (var f in Directory.GetFiles(dir, "*-critical-*.img"))
+                {
+                    var name = System.IO.Path.GetFileNameWithoutExtension(f) ?? "";
+                    var idx = name.IndexOf("-critical-", StringComparison.Ordinal);
+                    if (idx < 0) continue;
+                    var stamp = name.Substring(idx + 10);
+                    if (latest == null || string.CompareOrdinal(stamp, latest) > 0)
+                        latest = stamp;
+                }
+                if (latest != null)
+                    _criticalBackupStamp = latest.Insert(4, "/").Insert(7, "/");
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("Critical backup scan failed: {Message}", ex.Message);
+            }
+        }
+
+        public bool CriticalBackupEnabled => !IsFlashing && DeviceConnected &&
+            _currentLockStatus == "Unlocked";
+        public string CriticalBackupReason
+        {
+            get
+            {
+                if (IsFlashing) return "An operation is in progress";
+                if (!DeviceConnected) return "No device connected";
+                if (_currentLockStatus != "Unlocked") return "Bootloader must be unlocked";
+                return "Read-only: reboots to the bootloader, then copies persist/modem/modemst1+2/fsc/fsg/dsp/bluetooth to the PC — the files with no download source if sensor or radio data is ever lost";
+            }
+        }
+
+        public async System.Threading.Tasks.Task BackupCriticalPartitionsAsync()
+        {
+            if (IsFlashing || !CriticalBackupEnabled) return;
+            IsFlashing = true;
+            StartFlashStopwatch();
+            try
+            {
+                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                {
+                    ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
+                    return;
+                }
+                var dir = BackupDirForSerial(CurrentDeviceSerial);
+                Directory.CreateDirectory(dir);
+                var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                var ok = new List<string>();
+                foreach (var part in CriticalBackupPartitions)
+                {
+                    var file = System.IO.Path.Combine(dir, part + "-critical-" + stamp + ".img");
+                    Log("[Backup] Fetching " + part + " -> " + System.IO.Path.GetFileName(file) + " ...");
+                    var output = await GetCombinedToolOutputAsync(
+                        ToolPathResolver.GetToolPath("fastboot"),
+                        "-s \"" + CurrentDeviceSerial + "\" fetch " + part + " \"" + file + "\"",
+                        TimeSpan.FromMinutes(8), AbortToken);
+                    var exists = File.Exists(file) && new FileInfo(file).Length > 512;
+                    if (exists)
+                    {
+                        ok.Add(part);
+                        Log("[✓] " + part + " backed up (" + (new FileInfo(file).Length / 1024) + " KB).");
+                    }
+                    else
+                    {
+                        try { if (File.Exists(file)) File.Delete(file); } catch (Exception ex) { _logger.Debug("Backup temp file cleanup failed: {Message}", ex.Message); }
+                        Log("[Backup] " + part + " not fetchable on this device — skipped (" +
+                            (output ?? "no output").Trim() + ").");
+                    }
+                }
+                ScanCriticalBackup();
+                OnPropertyChanged(nameof(CriticalBackupStampDisplay));
+                RefreshBackupInventory();
+                if (ok.Count > 0)
+                {
+                    Log("[✓] Critical backup complete: " + string.Join(", ", ok) +
+                        " — under " + dir + ". Keep this folder safe: these files have no download source.");
+                    NoteSessionBackup("PC critical backup: " + string.Join(", ", ok));
+                    ShowToast("Success", "Critical partitions backed up",
+                            ok.Count + " partition(s) saved to the PC — keep the backups folder safe.");
+                }
+                else
+                {
+                    Log("[ERROR] None of the critical partitions could be fetched — this bootloader may not " +
+                        "expose them to fastboot. Nothing was changed on the phone.");
+                    ShowToast("Error", "Backup failed", "This bootloader refuses 'fetch' for the critical partitions — nothing was changed.");
+                }
+            }
+            finally
+            {
+                IsFlashing = false;
+                StopFlashStopwatch();
+                RefreshButtonStates();
+            }
+        }
+
         // --- VERIFY ROOT (v1.2 root flow) ---
         // After a patched init_boot/boot image has been flashed and the
         // device is back in adb, this asks the phone itself whether root
