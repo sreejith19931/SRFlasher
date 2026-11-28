@@ -32,6 +32,8 @@ namespace SRFlasher.Tests
         public static int Main()
         {
             GuessPartitionImageTests();
+            LooksLikePatchedImageTests();
+            BootImageHeaderTests();
             RecoveryInstallerZipTests();
             RootManagerZipTests();
             ParseBackupStampTests();
@@ -85,13 +87,100 @@ namespace SRFlasher.Tests
             CheckEqual("recovery.img", "recovery", g(@"C:\fw\recovery.img"));
             CheckEqual("dtbo.img", "dtbo", g(@"C:\fw\dtbo.img"));
             CheckEqual("boot.img", "boot", g(@"C:\fw\boot.img"));
-            CheckEqual("magisk_patched-30600", "boot", g(@"C:\dl\magisk_patched-30600.img"));
-            CheckEqual("patched-boot", "boot", g(@"C:\dl\patched-boot.img"));
-            CheckEqual("rootboot", "boot", g(@"C:\dl\rootboot.img"));
+            // v1.2 root flow: patched-name FALLBACKS (the image header is the
+            // ground truth — these only fire when the header cannot be read).
+            CheckEqual("magisk_patched-30600", "init_boot", g(@"C:\dl\magisk_patched-30600.img"));
+            CheckEqual("patched-boot", "init_boot", g(@"C:\dl\patched-boot.img"));
+            CheckEqual("rootboot", "init_boot", g(@"C:\dl\rootboot.img"));
+            CheckEqual("kernelsu_patched", "boot", g(@"C:\dl\kernelsu_patched.img"));
+            CheckEqual("apatch-boot", "boot", g(@"C:\dl\apatch-boot.img"));
+            CheckEqual("init_boot name beats patched", "init_boot", g(@"C:\dl\magisk_patched_init_boot.img"));
             CheckEqual("unknown name -> itself", "xxyyzz", g(@"C:\dl\xxyyzz.img"));
             CheckEqual("empty -> boot", "boot", g(""));
             CheckEqual("null path -> boot", "boot", g(null));
             Check("boot beats vendor for 'bootloader.img'", g(@"C:\fw\bootloader.img") == "boot");
+        }
+
+        private static void LooksLikePatchedImageTests()
+        {
+            Console.WriteLine("--- LooksLikePatchedImage ---");
+            Func<string, bool> p = n => AdditionalFileRules.LooksLikePatchedImage(n);
+            Check("magisk_patched-30600.img", p("magisk_patched-30600.img"));
+            Check("kernelsu_patched.img", p("KernelSU-Next_patched.img"));
+            Check("apatch image", p("APatch-boot_10686.img"));
+            Check("generic patched", p("my_patched_boot.img"));
+            Check("root in name", p("rootboot.img"));
+            Check("plain boot.img is NOT patched", !p("boot.img"));
+            Check("init_boot.img is NOT patched", !p("init_boot.img"));
+            Check("vbmeta.img is NOT patched", !p("vbmeta.img"));
+            Check("empty is NOT patched", !p(""));
+            Check("null is NOT patched", !p(null));
+            Check("manager name: KernelSU", AdditionalFileRules.ManagerNameForImage("KernelSU-Next_patched.img") == "KernelSU");
+            Check("manager name: APatch", AdditionalFileRules.ManagerNameForImage("APatch-boot.img") == "APatch");
+            Check("manager name: Magisk", AdditionalFileRules.ManagerNameForImage("magisk_patched-30600.img") == "Magisk");
+            Check("manager name: generic", AdditionalFileRules.ManagerNameForImage("xyz.img") == "Patched");
+        }
+
+        private static void BootImageHeaderTests()
+        {
+            Console.WriteLine("--- BootImageHeader ---");
+            var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "srf-hdr-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                System.IO.Directory.CreateDirectory(tmp);
+
+                // init_boot-style: ANDROID! magic, kernel_size == 0, then a
+                // plausible ramdisk size so the file is non-trivial.
+                var p1 = System.IO.Path.Combine(tmp, "init-style.img");
+                var b1 = new byte[64];
+                WriteAndroidMagic(b1); b1[8] = 0; b1[9] = 0; b1[10] = 0; b1[11] = 0; // kernel_size = 0
+                b1[12] = 64; // ramdisk_size little-endian low byte (64 bytes)
+                System.IO.File.WriteAllBytes(p1, b1);
+                Check("kernel_size 0 -> init_boot", BootImageHeader.DetectPartition(p1) == "init_boot");
+                Check("explain init_boot", BootImageHeader.Explain("init_boot").Contains("init_boot"));
+
+                // boot-style: ANDROID! magic, kernel_size > 0.
+                var p2 = System.IO.Path.Combine(tmp, "boot-style.img");
+                var b2 = new byte[64];
+                WriteAndroidMagic(b2); b2[8] = 64; b2[9] = 0x22; b2[10] = 0; b2[11] = 0; // 0x2240 = 8768 bytes
+                System.IO.File.WriteAllBytes(p2, b2);
+                Check("kernel_size > 0 -> boot", BootImageHeader.DetectPartition(p2) == "boot");
+                Check("explain boot", BootImageHeader.Explain("boot").Contains("boot"));
+
+                // Not a boot image: wrong magic.
+                var p3 = System.IO.Path.Combine(tmp, "garbage.img");
+                var b3 = new byte[128];
+                b3[0] = (byte)'X';
+                System.IO.File.WriteAllBytes(p3, b3);
+                Check("wrong magic -> null", BootImageHeader.DetectPartition(p3) == null);
+
+                // Too small to carry a header.
+                var p4 = System.IO.Path.Combine(tmp, "tiny.img");
+                System.IO.File.WriteAllBytes(p4, new byte[10]);
+                Check("10-byte file -> null", BootImageHeader.DetectPartition(p4) == null);
+
+                // Implausible kernel size (would be > 128 MB).
+                var p5 = System.IO.Path.Combine(tmp, "huge.img");
+                var b5 = new byte[64];
+                WriteAndroidMagic(b5); b5[8] = 0xFF; b5[9] = 0xFF; b5[10] = 0xFF; b5[11] = 0x7F; // 0x7FFFFFFF
+                System.IO.File.WriteAllBytes(p5, b5);
+                Check("implausible kernel_size -> null", BootImageHeader.DetectPartition(p5) == null);
+
+                // Missing file.
+                Check("missing file -> null", BootImageHeader.DetectPartition(System.IO.Path.Combine(tmp, "nope.img")) == null);
+                Check("null path -> null", BootImageHeader.DetectPartition(null) == null);
+                Check("empty path -> null", BootImageHeader.DetectPartition("") == null);
+            }
+            finally
+            {
+                try { System.IO.Directory.Delete(tmp, true); } catch { }
+            }
+        }
+
+        private static void WriteAndroidMagic(byte[] b)
+        {
+            var magic = "ANDROID!";
+            for (var i = 0; i < magic.Length; i++) b[i] = (byte)magic[i];
         }
 
         private static void RecoveryInstallerZipTests()

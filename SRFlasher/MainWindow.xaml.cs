@@ -1370,23 +1370,39 @@ namespace SRFlasher
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) ||
                 !Path.GetExtension(path).Equals(".img", StringComparison.OrdinalIgnoreCase))
                 return;
-            var partition = _viewModel.AdditionalImagePartition;
-            var n = Path.GetFileName(path).ToLowerInvariant();
-            var isRootBoot = partition.Equals("boot", StringComparison.OrdinalIgnoreCase) &&
-                (n.Contains("magisk") || n.Contains("patched") || n.Contains("root") || n.Contains("kernelsu") || n.Contains("apatch"));
-            var extra = isRootBoot
-                ? "\n\nThis looks like a PATCHED ROOT image. It must come from the boot image of the ROM " +
-                  "currently installed on the phone — a boot image patched from a different ROM can leave " +
-                  "the phone unable to boot. If you just installed a new ROM, let it boot to system first, " +
-                  "patch that ROM's boot image in the Magisk app, then flash the result."
-                : "";
-            if (_viewModel.AdditionalImageBothSlots && partition.Equals("boot", StringComparison.OrdinalIgnoreCase))
-                extra += "\n\nBOTH SLOTS: the image is written to boot_a AND boot_b — root survives the next OTA slot flip.";
-            if (!Confirm($"Flash '{Path.GetFileName(path)}' to the '{partition}' partition?{extra}\n\n" +
-                         "Requires the device in bootloader mode with an unlocked bootloader.",
-                         isRootBoot ? "Confirm Root Boot Flash" : "Confirm Image Flash"))
+
+            // v1.2 root flow: a root-manager patched image is confirmed in
+            // the dedicated dialog — the boot-image header decides the
+            // default partition (kernel_size == 0 -> init_boot), the user
+            // can override it, and the stock boot chain gets backed up
+            // before anything is written.
+            if (Utilities.AdditionalFileRules.LooksLikePatchedImage(Path.GetFileName(path)))
+            {
+                var detected = _viewModel.AdditionalImageDetectedPartition;
+                var chosen = Dialogs.RootFlashDialog.Show(this,
+                    "Confirm Root Flash",
+                    "Patching a root image from a DIFFERENT ROM can leave the phone unable to boot — " +
+                    "it must come from the ROM currently installed. If you just installed a new ROM, " +
+                    "let it boot first, patch THAT image, then flash the result.\n\n" +
+                    "!!Writing '" + Path.GetFileName(path) + "'",
+                    detected, _viewModel.CurrentActiveSlot, _viewModel.AdditionalImageBothSlots);
+                if (chosen == null) return;
+                await _viewModel.FlashDroppedImageAsync(isRootBoot: true, partitionOverride: chosen);
                 return;
-            await _viewModel.FlashDroppedImageAsync(isRootBoot: isRootBoot);
+            }
+
+            var partition = _viewModel.EffectiveAdditionalImagePartition;
+            if (!Confirm($"Flash '{Path.GetFileName(path)}' to the '{partition}' partition?\n\n" +
+                         "Requires the device in bootloader mode with an unlocked bootloader.",
+                         "Confirm Image Flash"))
+                return;
+            await _viewModel.FlashDroppedImageAsync(isRootBoot: false);
+        }
+
+        // v1.2 root flow: ask the phone whether root actually works.
+        private async void BtnVerifyRoot_Click(object sender, RoutedEventArgs e)
+        {
+            await _viewModel.VerifyRootAsync();
         }
 
         // P1: temporarily boot a custom recovery image (writes nothing).

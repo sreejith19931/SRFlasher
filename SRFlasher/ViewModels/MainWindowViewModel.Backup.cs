@@ -522,6 +522,83 @@ namespace SRFlasher.ViewModels
             }
         }
 
+        // --- VERIFY ROOT (v1.2 root flow) ---
+        // After a patched init_boot/boot image has been flashed and the
+        // device is back in adb, this asks the phone itself whether root
+        // actually works — instead of the user hoping and checking apps.
+        public bool VerifyRootEnabled => !IsFlashing && DeviceConnected && IsModeAdb;
+
+        // On-page outcome of the last VERIFY ROOT (not only a toast).
+        private string _verifyRootResultText = "";
+        public string VerifyRootResultText
+        {
+            get => _verifyRootResultText;
+            private set
+            {
+                if (SetField(ref _verifyRootResultText, value))
+                    OnPropertyChanged(nameof(VerifyRootResultVisibility));
+            }
+        }
+        public Visibility VerifyRootResultVisibility =>
+            string.IsNullOrEmpty(_verifyRootResultText) ? Visibility.Collapsed : Visibility.Visible;
+        public string VerifyRootReason
+        {
+            get
+            {
+                if (IsFlashing) return "An operation is in progress";
+                if (!DeviceConnected) return "No device connected";
+                if (!IsModeAdb) return "Needs the device connected over adb (system or recovery)";
+                return "Asks the phone over adb whether root works (su -> uid 0) and which manager answers";
+            }
+        }
+
+        public async System.Threading.Tasks.Task VerifyRootAsync()
+        {
+            if (IsFlashing || !DeviceConnected || !IsModeAdb) return;
+            Log("[Root] Checking root on the phone (su -> uid 0)...");
+            var adb = ToolPathResolver.GetToolPath("adb");
+            var id = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + CurrentDeviceSerial + "\" shell su -c id",
+                TimeSpan.FromSeconds(20), AbortToken);
+            var idOut = (id ?? "").Trim();
+            if (!idOut.Contains("uid=0"))
+            {
+                var denied = idOut.Length > 0 &&
+                    (idOut.ToLowerInvariant().Contains("not found") ||
+                     idOut.ToLowerInvariant().Contains("denied") ||
+                     idOut.ToLowerInvariant().Contains("permission"));
+                Log("[Root] No root yet: " + (idOut.Length > 0 ? idOut : "su gave no answer"));
+                VerifyRootResultText = "No root yet — " +
+                    (idOut.Length > 0 ? idOut : "su gave no answer") +
+                    ". The phone probably booted the unpatched image: patch the CURRENT ROM's init_boot " +
+                    "in the manager app and flash it again.";
+                ShowToast("Info", "No root yet",
+                    denied
+                        ? "su answered but refused — the phone probably booted the unpatched image. " +
+                          "Patch the CURRENT ROM's init_boot in the manager app and flash it again."
+                        : "su is not active — the phone probably booted the unpatched image. " +
+                          "Patch the CURRENT ROM's init_boot in the manager app and flash it again.");
+                return;
+            }
+
+            // uid 0 confirmed — identify the manager for a friendlier answer.
+            var mgr = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + CurrentDeviceSerial + "\" shell su -c magisk -v",
+                TimeSpan.FromSeconds(15), AbortToken);
+            if (!(mgr ?? "").Trim().ToLowerInvariant().Contains("magisk"))
+            {
+                mgr = await GetCombinedToolOutputAsync(adb,
+                    "-s \"" + CurrentDeviceSerial + "\" shell su -c ksud -V",
+                    TimeSpan.FromSeconds(15), AbortToken);
+            }
+            var manager = (mgr ?? "").Trim().Split('\r', '\n').FirstOrDefault()?.Trim();
+            var detail = string.IsNullOrWhiteSpace(manager) ? "" : " — " + manager;
+            Log("[✓] Root confirmed (uid 0)" + detail);
+            VerifyRootResultText = "Root confirmed (uid 0)" + detail +
+                " — the patched image works on this ROM.";
+            ShowToast("Success", "Root confirmed", "su runs as uid 0" + detail + ".");
+        }
+
         // --- SWITCH ACTIVE SLOT (A/B rescue) ---
         public bool SwitchSlotEnabled => !IsFlashing && DeviceConnected && IsAbDevice;
         public string SwitchSlotReason

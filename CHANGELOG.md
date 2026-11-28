@@ -4,6 +4,33 @@ All notable changes to SR Flasher are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 
+## [Unreleased]
+
+### Added
+- First-class root flow for root-manager patched images: the boot-image
+  header is parsed directly (a kernel-less image is an init_boot image,
+  a kernel-carrying one is a boot image) and the patched image is
+  confirmed in a dedicated dialog that states the detected partition,
+  the active slot, and allows an explicit override — never a silent
+  default. The stock boot chain is fetched to the PC before a patched
+  image is written.
+- VERIFY ROOT button: after flashing, asks the phone over adb whether
+  `su` runs as uid 0, identifies the root manager, and shows the result
+  on the ADDITIONAL FILES page — not only in a toast.
+- FLASH IMAGE captions and confirmations now always show the partition
+  that will actually be written.
+
+### Changed
+- Root-patched file-name fallbacks corrected: Magisk-style patched names
+  now default to init_boot (the root ramdisk lives there on Android 13+
+  A/B devices; boot was the old — wrong on modern devices — default),
+  KernelSU/APatch names default to boot. The image header overrides the
+  file name whenever it is readable.
+- Root patching guidance in logs and toasts now names init_boot as the
+  partition to patch in the manager app.
+- BOTH-slots option extended to init_boot (root survives the next OTA
+  slot flip for init_boot images too).
+
 ## [1.1.0] — 2026-11-25
 
 ### Added

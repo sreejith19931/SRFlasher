@@ -45,6 +45,8 @@ namespace SRFlasher.ViewModels
         private DeviceMode _currentPhoneMode = DeviceMode.Disconnected;
         private DateTime _lastEdlProbe = DateTime.MinValue;
         private string _currentActiveSlot = "Unknown";
+        // Read-only view for dialogs (root flash confirm shows the slot).
+        public string CurrentActiveSlot => _currentActiveSlot;
         private string _currentLockStatus = "Unknown";
         private string _selectedFilePath = string.Empty;
         private bool _isFlashing = false;
@@ -1008,9 +1010,12 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(AdditionalImageActionEnabled));
             OnPropertyChanged(nameof(AdditionalImageActionReason));
             OnPropertyChanged(nameof(AdditionalImagePartition));
+            OnPropertyChanged(nameof(EffectiveAdditionalImagePartition));
             OnPropertyChanged(nameof(AdditionalImageIsRecovery));
             OnPropertyChanged(nameof(AdditionalRecoveryVisibility));
             OnPropertyChanged(nameof(AdditionalPlainImageVisibility));
+            OnPropertyChanged(nameof(AdditionalRootImageText));
+            OnPropertyChanged(nameof(AdditionalRootImageVisibility));
             OnPropertyChanged(nameof(BootRecoveryImageEnabled));
             OnPropertyChanged(nameof(BootRecoveryImageReason));
             OnPropertyChanged(nameof(FlashRecoveryImageEnabled));
@@ -1936,6 +1941,56 @@ namespace SRFlasher.ViewModels
 
         // ==================== Custom recovery (TWRP / OrangeFox) ====================
         private string _recoveryFilePath = "";
+        // Cached boot-image header verdict for the staged .img (v1.2 root
+        // flow). Keyed by path so a changed file re-parses; cheap by design
+        // (64 bytes). Null when the staged file is not a parseable Android
+        // boot image — callers then fall back to the file-name guess.
+        private string _detectedPartitionPath;
+        private string _detectedPartition;
+        public string AdditionalImageDetectedPartition
+        {
+            get
+            {
+                var path = _recoveryFilePath;
+                if (string.IsNullOrWhiteSpace(path) ||
+                    !System.IO.Path.GetExtension(path).Equals(".img", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                if (_detectedPartitionPath == path) return _detectedPartition;
+                _detectedPartition = Utilities.BootImageHeader.DetectPartition(path);
+                _detectedPartitionPath = path;
+                return _detectedPartition;
+            }
+        }
+
+        // The partition a root-patched image will actually be written to:
+        // the header verdict when readable, the file-name guess otherwise.
+        public string EffectiveAdditionalImagePartition =>
+            AdditionalImageDetectedPartition ?? AdditionalImagePartition;
+
+        // Root strip on ADDITIONAL FILES: names the manager, the detection
+        // and the target partition BEFORE the flash dialog does.
+        public string AdditionalRootImageText
+        {
+            get
+            {
+                var path = _recoveryFilePath;
+                if (string.IsNullOrWhiteSpace(path) ||
+                    !System.IO.Path.GetExtension(path).Equals(".img", StringComparison.OrdinalIgnoreCase) ||
+                    !Utilities.AdditionalFileRules.LooksLikePatchedImage(System.IO.Path.GetFileName(path)))
+                    return "";
+                var detected = AdditionalImageDetectedPartition;
+                var manager = Utilities.AdditionalFileRules.ManagerNameForImage(System.IO.Path.GetFileName(path));
+                var target = EffectiveAdditionalImagePartition;
+                return manager + " image detected — " + Utilities.BootImageHeader.Explain(detected) +
+                       ". FLASH writes it to '" + target + "'" +
+                       (IsAbDevice ? " (active slot)" : "") +
+                       ". The stock boot chain is backed up to the PC first.";
+            }
+        }
+
+        public Visibility AdditionalRootImageVisibility =>
+            string.IsNullOrEmpty(AdditionalRootImageText) ? Visibility.Collapsed : Visibility.Visible;
+
         public string RecoveryFilePath
         {
             get => _recoveryFilePath;
@@ -1943,6 +1998,12 @@ namespace SRFlasher.ViewModels
             {
                 if (SetField(ref _recoveryFilePath, value))
                 {
+                    _detectedPartitionPath = null;
+                    _detectedPartition = null;
+                    OnPropertyChanged(nameof(AdditionalImageDetectedPartition));
+                    OnPropertyChanged(nameof(EffectiveAdditionalImagePartition));
+                    OnPropertyChanged(nameof(AdditionalRootImageText));
+                    OnPropertyChanged(nameof(AdditionalRootImageVisibility));
                     OnPropertyChanged(nameof(RecoveryFileName));
                     OnPropertyChanged(nameof(RecoveryFileEmptyVisibility));
                     OnPropertyChanged(nameof(RecoveryFileLoadedVisibility));
@@ -2117,7 +2178,8 @@ namespace SRFlasher.ViewModels
             }
         }
         public bool AdditionalImageBothSlotsVisible =>
-            AdditionalImagePartition.Equals("boot", StringComparison.OrdinalIgnoreCase) &&
+            (AdditionalImagePartition.Equals("boot", StringComparison.OrdinalIgnoreCase) ||
+             AdditionalImagePartition.Equals("init_boot", StringComparison.OrdinalIgnoreCase)) &&
             IsAbDevice && IsFastbootMode && _currentLockStatus == "Unlocked";
 
         // Accepts a dropped/browsed file for the unified slot — enforces the
@@ -2185,11 +2247,15 @@ namespace SRFlasher.ViewModels
 
         /// <summary>
         /// One-press image flash: writes the added .img to the partition its
-        /// name indicates (boot.img -> boot, magisk_patched -> boot, ...).
+        /// name indicates (boot.img -> boot, magisk_patched -> init_boot,
+        /// ...) — or to <paramref name="partitionOverride"/> when the root
+        /// confirm dialog chose the target explicitly. For root-patched
+        /// images the stock boot chain is fetched to the PC first.
         /// Requires the device in fastboot/bootloader mode with an unlocked
         /// bootloader. Flashes to the ACTIVE slot (no explicit suffix).
         /// </summary>
-        public async System.Threading.Tasks.Task FlashDroppedImageAsync(bool isRootBoot = false)
+        public async System.Threading.Tasks.Task FlashDroppedImageAsync(
+            bool isRootBoot = false, string partitionOverride = null)
         {
             if (IsFlashing) return;
             var path = _recoveryFilePath;
@@ -2206,7 +2272,7 @@ namespace SRFlasher.ViewModels
                 return;
             }
 
-            var partition = AdditionalImagePartition;
+            var partition = partitionOverride ?? EffectiveAdditionalImagePartition;
             IsFlashing = true;
             StartFlashStopwatch();
             try
@@ -2233,6 +2299,18 @@ namespace SRFlasher.ViewModels
                     Log("[Files] Device is in fastboot/bootloader mode.");
                 }
 
+                // v1.2 root flow: before a patched image is written, fetch the
+                // stock boot chain to the PC — the way back if the phone
+                // bootloops. Failures are loud but not fatal (the user already
+                // confirmed the flash; their ROM zip is the last resort).
+                if (isRootBoot)
+                {
+                    var backed = await BackupStockRecoveryAutoAsync(CurrentDeviceSerial);
+                    if (!backed)
+                        Log("[WARNING] No stock boot-chain backup was possible — keep the ROM zip you are " +
+                            "flashing safe: it is the way back if this image does not boot.");
+                }
+
                 Log("[Files] Flashing " + System.IO.Path.GetFileName(path) + " -> " + partition);
                 AdditionalLastMapping.Clear();
                 AdditionalLastMapping.Add("  " + System.IO.Path.GetFileName(path) + "  ->  " + partition);
@@ -2247,10 +2325,12 @@ namespace SRFlasher.ViewModels
                     flashTask = _flashService.FlashVbmetaDisabledAsync(
                         CurrentDeviceSerial, partition, path, null, _cts?.Token ?? CancellationToken.None);
                 }
-                else if (_additionalImageBothSlots && partition.Equals("boot", StringComparison.OrdinalIgnoreCase) && IsAbDevice)
+                else if (_additionalImageBothSlots && IsAbDevice &&
+                         (partition.Equals("boot", StringComparison.OrdinalIgnoreCase) ||
+                          partition.Equals("init_boot", StringComparison.OrdinalIgnoreCase)))
                 {
                     // Write the image to both A/B slots so root survives the
-                    // next OTA slot flip.
+                    // next OTA slot flip (boot AND init_boot are slotted).
                     flashTask = FlashBootBothSlotsAsync(path);
                 }
                 else
@@ -2266,9 +2346,10 @@ namespace SRFlasher.ViewModels
                             ? " with verity/verification DISABLED." : "."));
                     if (isRootBoot)
                     {
-                        Log("[Root] Patched boot written. On the first boot the kernel applies root — " +
-                            "open the Magisk app afterwards to confirm it shows Installed; if the phone does not boot, " +
-                            "flash the unpatched boot image back (it is part of the ROM's payload).");
+                        Log("[Root] Patched image written to '" + partition + "'. On the first boot the root " +
+                            "manager applies root — open its app afterwards to confirm it shows Installed. " +
+                            "If the phone does not boot, RESTORE STOCK RECOVERY (DEVICE tab) writes the " +
+                            "backed-up stock boot chain back.");
                     }
 
                     // One-press chain part 2: straight back into the system on
@@ -3507,9 +3588,11 @@ namespace SRFlasher.ViewModels
                                 "The stock-recovery backup from " + _recoveryBackupStamp + " is on the PC if you need the old recovery back.");
                         _lastFlashFingerprint = currentFingerprint?.Trim();
                         SaveSessionReport();
-                        Log("[Root] To root this ROM: install the Magisk app on the phone, let it patch the NEW boot image " +
-                            "(Magisk \u2192 Install \u2192 Select and Patch a File), then drop magisk_patched-*.img " +
-                            "on ADDITIONAL FILES and FLASH IMAGE \u2014 it maps to boot.");
+                        Log("[Root] To root this ROM: install the Magisk app on the phone, let it patch the NEW " +
+                            "init_boot image (Magisk \u2192 Install \u2192 Select and Patch a File \u2014 on Android 13+ " +
+                            "A/B devices the root ramdisk lives in init_boot; if the extracted set has no init_boot, " +
+                            "patch boot instead), then drop magisk_patched-*.img on ADDITIONAL FILES and FLASH IMAGE \u2014 " +
+                            "the app reads the image header and writes it to the right partition.");
                         UpdateProgress(100, "System is up — install complete");
                             RomStepText = "STEP 4: Install complete — the ROM is installed and the system booted (100%).";
                             Journal("System booted — payload install complete (100%, sideload link had dropped).");
@@ -4033,10 +4116,13 @@ namespace SRFlasher.ViewModels
                     return;
                 }
                 Log("[Extract] Extracted to " + outDir + ": " + string.Join(", ", extracted));
-                Log("[Root] Next: install the Magisk app on the phone, patch the extracted boot image " +
-                    "(Magisk -> Install -> Select and Patch a File), then drop magisk_patched-*.img on ADDITIONAL FILES.");
+                Log("[Root] Next: install the Magisk app on the phone and patch the extracted init_boot image " +
+                    "(Magisk -> Install -> Select and Patch a File — Android 13+ A/B: the root ramdisk lives in " +
+                    "init_boot; no init_boot in the set means patch boot instead), then drop the patched .img " +
+                    "on ADDITIONAL FILES.");
                 ShowToast("Success", "Boot image extracted",
-                    "Saved to " + outDir + " — patch it in the Magisk app, then flash the patched image.");
+                    "Saved to " + outDir + " — patch init_boot (or boot if init_boot is absent) in the Magisk app, " +
+                    "then flash the patched image.");
             }
             catch (Exception ex)
             {

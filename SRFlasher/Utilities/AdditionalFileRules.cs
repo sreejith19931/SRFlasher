@@ -15,6 +15,12 @@ namespace SRFlasher.Utilities
         /// Guess the target partition for a dropped .img from its file name.
         /// Unknown names fall back to the name itself (the user can see and
         /// correct it in the flash button caption).
+        ///
+        /// Root-patched names: this is only the FALLBACK when the image
+        /// header cannot be read (Utilities.BootImageHeader is the ground
+        /// truth). Magisk-patched names default to init_boot — the root
+        /// ramdisk lives there on Android 13+ A/B devices. KernelSU/APatch
+        /// names default to boot — those patch the kernel.
         /// </summary>
         public static string GuessPartitionImage(string path)
         {
@@ -31,11 +37,40 @@ namespace SRFlasher.Utilities
                 if (n.Contains("vendor")) return "vendor";
                 if (n.Contains("recovery")) return "recovery";
                 if (n.Contains("dtbo")) return "dtbo";
+                if (n.Contains("kernelsu") || n.Contains("apatch")) return "boot";
+                if (n.Contains("magisk") || n.Contains("patched") || n.Contains("root")) return "init_boot";
                 if (n.Contains("boot")) return "boot";
-                if (n.Contains("magisk") || n.Contains("patched") || n.Contains("root")) return "boot";
                 return string.IsNullOrWhiteSpace(n) ? "boot" : n;
             }
             catch { return "boot"; }
+        }
+
+        /// <summary>
+        /// Friendly manager name for a root-patched image file name — used
+        /// for wording only; routing is decided by the image header.
+        /// </summary>
+        public static string ManagerNameForImage(string fileName)
+        {
+            var name = (fileName ?? "").ToLowerInvariant();
+            if (name.Contains("kernelsu")) return "KernelSU";
+            if (name.Contains("apatch")) return "APatch";
+            if (name.Contains("magisk")) return "Magisk";
+            return "Patched";
+        }
+
+        /// <summary>
+        /// A dropped .img whose name says it was produced by a root manager
+        /// (Magisk patched, KernelSU(-Next), APatch or a generic "patched"/
+        /// "root" name). The caller routes these through the root confirm
+        /// dialog and the boot-image header detection instead of the plain
+        /// image flow.
+        /// </summary>
+        public static bool LooksLikePatchedImage(string fileName)
+        {
+            var name = (fileName ?? "").ToLowerInvariant();
+            return name.Contains("magisk") || name.Contains("kernelsu") ||
+                   name.Contains("apatch") || name.Contains("patched") ||
+                   name.Contains("root");
         }
 
         /// <summary>

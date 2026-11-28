@@ -1760,11 +1760,23 @@
 
                                 <!-- Contextual next step for a plain .img -->
                                 <StackPanel Visibility="{Binding AdditionalPlainImageVisibility}" Margin="0,12,0,0">
+                                    <!-- v1.2 root flow: states the header detection and
+                                         the real target BEFORE the confirm dialog -->
+                                    <TextBlock Text="{Binding AdditionalRootImageText, Mode=OneWay}"
+                                               Visibility="{Binding AdditionalRootImageVisibility}"
+                                               Foreground="{DynamicResource AccentRed}" FontSize="11" FontWeight="Bold"
+                                               TextWrapping="Wrap" Margin="0,0,0,8"/>
                                     <Button x:Name="BtnFlashAdditionalImage" Style="{StaticResource PrimaryButton}" Height="36"
                                             Click="BtnFlashAdditionalImage_Click"
                                             IsEnabled="{Binding AdditionalImageActionEnabled}" ToolTip="{Binding AdditionalImageActionReason}">
-                                        <TextBlock><Run Text="FLASH IMAGE"/><Run Text="  →  "/><Run Text="{Binding AdditionalImagePartition, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
+                                        <TextBlock><Run Text="FLASH IMAGE"/><Run Text="  →  "/><Run Text="{Binding EffectiveAdditionalImagePartition, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
                                     </Button>
+                                    <Button x:Name="BtnVerifyRoot" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
+                                            Padding="14,0" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                            Content="VERIFY ROOT ON THE PHONE"
+                                            Click="BtnVerifyRoot_Click"
+                                            IsEnabled="{Binding VerifyRootEnabled}"
+                                            ToolTip="{Binding VerifyRootReason}"/>
                                     <CheckBox x:Name="ChkBootBothSlots" Content="Write to BOTH slots (root survives the next OTA slot flip)"
                                               FontSize="11" Margin="0,6,0,0"
                                               IsChecked="{Binding AdditionalImageBothSlots, Mode=TwoWay}"
@@ -1772,6 +1784,16 @@
                                     <TextBlock Text="{Binding AdditionalImageActionReason, Mode=OneWay}" Style="{StaticResource TextCaption}"
                                                TextWrapping="Wrap" Margin="0,6,0,0"/>
                                 </StackPanel>
+
+                                <!-- Root result strip (v1.2): shown once a VERIFY ROOT
+                                     answered, so the outcome is on the page, not only in a toast -->
+                                <Border Visibility="{Binding VerifyRootResultVisibility}" Margin="0,10,0,0"
+                                        CornerRadius="6" Padding="10,8"
+                                        Background="{DynamicResource SuccessTintBg}"
+                                        BorderBrush="{DynamicResource SuccessTintBorder}" BorderThickness="1">
+                                    <TextBlock Text="{Binding VerifyRootResultText}" FontSize="10.5"
+                                               Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                </Border>
 
                                 <!-- Stock recovery backup (safety net) -->
                                 <Border Margin="0,12,0,0" CornerRadius="6" Padding="10,8"
