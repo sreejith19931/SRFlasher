@@ -1810,6 +1810,11 @@ namespace SRFlasher
         {
             try
             {
+                // Applying twice would re-parent the previous wrapper while it
+                // is still the window's content → "already the logical child
+                // of another element". One chrome per window.
+                if (ReferenceEquals(window.Tag, "themed-chrome")) return;
+
                 window.WindowStyle = WindowStyle.None;
 
                 var header = new System.Windows.Controls.Border { Height = 34 };
@@ -1860,6 +1865,7 @@ namespace SRFlasher
                 outer.Children.Add(header);
                 outer.Children.Add(existing);
                 window.Content = outer;
+                window.Tag = "themed-chrome";
             }
             catch (Exception ex)
             {

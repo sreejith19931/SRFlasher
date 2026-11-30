@@ -5702,6 +5702,17 @@ namespace SRFlasher.ViewModels
                 // drop right as the package finishes (the device reboots),
                 // which adb reports as an error even on success.
                 _sideloadAttemptFailed = !result.Success && _payloadSessionActive && _payloadStage == 1;
+                if (_sideloadAttemptFailed)
+                {
+                    // Say the honest thing up front: "connection reset" here
+                    // is usually the device dropping the link AS IT REBOOTS
+                    // with the package applied — not a failed install. The
+                    // monitor confirms the real outcome (fingerprint/slot)
+                    // as soon as the phone comes back.
+                    Log("[Plan] The adb link dropped mid-transfer — this often happens as the device reboots " +
+                        "right after applying the package. Watching for the phone to come back; the real " +
+                        "outcome (installed or not) is confirmed automatically.");
+                }
                 if (result.Success)
                 {
                     if (_payloadSessionActive && _payloadStage == 1)
