@@ -5412,6 +5412,21 @@ namespace SRFlasher.ViewModels
                 return;
             }
 
+            // A second INSTALL ROM while the payload session is between stages
+            // (waiting for recovery/sideload) would re-flash the boot chain and
+            // kick the phone out of the sideload it is already waiting in —
+            // exactly the double-start that strands the user. Stage 2 applies
+            // automatically; add-ons belong on ADDITIONAL FILES.
+            if (_payloadSessionActive && (_payloadStage == 1 || _romInstallWaitingRecovery))
+            {
+                Log("[Flash] Stage 2 (ROM install) is already in progress — the package applies " +
+                    "automatically once the phone is in sideload. Do not re-flash; add extra zips " +
+                    "on ADDITIONAL FILES if needed.");
+                ShowToast("Info", "Install already in progress",
+                    "Stage 2 applies automatically — no need to press INSTALL ROM again.");
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(SelectedFilePath))
             {
                 Log("[ERROR] No ROM file selected.");
@@ -5652,7 +5667,12 @@ namespace SRFlasher.ViewModels
         {
             if (IsFlashing)
             {
-                Log("[Sideload] A flash operation is already in progress.");
+                // Two detection paths can both see the phone reach sideload
+                // within the same second — the first starts the transfer, this
+                // second call is a no-op. Say so, instead of a scary refusal.
+                Log("[Sideload] A sideload transfer is already running — this second detection is ignored. " +
+                    "If the phone sits in sideload with NO transfer moving for over a minute, " +
+                    "press ABORT, then INSTALL ROM again.");
                 return false;
             }
 
