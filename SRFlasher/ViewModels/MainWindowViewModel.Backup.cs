@@ -795,6 +795,34 @@ namespace SRFlasher.ViewModels
             var idOut = (id ?? "").Trim();
             if (!idOut.Contains("uid=0"))
             {
+                // KernelSU does NOT give the adb shell a root su by default —
+                // it grants root per-app through its manager. Root can be
+                // fully ACTIVE while `su` is missing from the shell. Before
+                // declaring failure, look for a root manager's package on the
+                // phone (exact, renamed or spoofed names all count).
+                var packages = await GetCombinedToolOutputAsync(adb,
+                    "-s \"" + CurrentDeviceSerial + "\" shell pm list packages",
+                    TimeSpan.FromSeconds(30), AbortToken);
+                var managerHit = "";
+                foreach (var candidate in new[] { Services.ManagerApps.KernelSU, Services.ManagerApps.Magisk, Services.ManagerApps.APatch })
+                {
+                    var hit = Services.ManagerApps.FindInstalledPackage(candidate, packages);
+                    if (hit != null) { managerHit = candidate.Name + " app installed (" + hit + ")"; break; }
+                }
+                if (managerHit.Length > 0)
+                {
+                    Log("[Root] su is not available to the adb shell, but " + managerHit + " — root is " +
+                        "very likely ACTIVE. KernelSU-style root is granted per-app, not to the shell.");
+                    VerifyRootResultText = "Root is very likely ACTIVE — " + managerHit + ".\n" +
+                        "The adb shell has no su: KernelSU-style managers grant root PER-APP, not to the " +
+                        "PC's shell. Check the manager on the phone: it should report the patched image as " +
+                        "Working. Apps that need root get it through the manager's allowlist. If you want " +
+                        "shell root for the PC, check the manager's settings for a shell/ADB grant option.";
+                    ShowToast("Success", "Root looks active",
+                        managerHit + " — the adb shell has no su by design; the manager grants root per-app.");
+                    return;
+                }
+
                 var denied = idOut.Length > 0 &&
                     (idOut.ToLowerInvariant().Contains("not found") ||
                      idOut.ToLowerInvariant().Contains("denied") ||
@@ -802,14 +830,16 @@ namespace SRFlasher.ViewModels
                 Log("[Root] No root yet: " + (idOut.Length > 0 ? idOut : "su gave no answer"));
                 VerifyRootResultText = "No root yet — " +
                     (idOut.Length > 0 ? idOut : "su gave no answer") +
-                    ". The phone probably booted the unpatched image: patch the CURRENT ROM's init_boot " +
-                    "in the manager app and flash it again.";
+                    ". No root manager package was found on the phone either: the phone probably booted " +
+                    "the unpatched image — patch the CURRENT ROM's init_boot (or boot) in the manager app " +
+                    "and flash it again.";
                 ShowToast("Info", "No root yet",
                     denied
-                        ? "su answered but refused — the phone probably booted the unpatched image. " +
-                          "Patch the CURRENT ROM's init_boot in the manager app and flash it again."
-                        : "su is not active — the phone probably booted the unpatched image. " +
-                          "Patch the CURRENT ROM's init_boot in the manager app and flash it again.");
+                        ? "su answered but refused and no manager app is installed — the phone probably " +
+                          "booted the unpatched image."
+                        : "su is not active and no manager app is on the phone — the phone probably booted " +
+                          "the unpatched image. Patch the CURRENT ROM's init_boot in the manager app and " +
+                          "flash it again.");
                 return;
             }
 

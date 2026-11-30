@@ -13,6 +13,11 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
   output for OKAY/FAILED instead of reporting success on a failed command.
 
 ### Added
+- VERIFY ROOT understands KernelSU-style root: when su is not available
+  to the adb shell but a root manager app is installed (including
+  renamed/spoofed packages), the check reports root as very likely
+  ACTIVE instead of failing — KernelSU grants root per-app, not to the
+  PC's shell.
 - GET MANAGER APP button (root flow): when a patched image is staged, the
   app checks the phone for the manager's package (including renamed/
   spoofed names), and when it is missing downloads the official APK from
