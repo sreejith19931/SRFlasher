@@ -2507,23 +2507,16 @@
                             <ColumnDefinition Width="40"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- Laptop (vertically centered like the phone) -->
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,-8,0">
-                            <!-- Body right-aligned so its edge physically meets the
-                                 cable start — centered left a visible gap. -->
+                        <!-- Laptop (vertically centered like the phone). No negative
+                             margins: shapes must never overlap — the overlap trick
+                             rendered as a stray red pill hanging off the body on
+                             some setups. The cable spans the clean gap instead. -->
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
                             <Border Width="72" Height="48" CornerRadius="4,4,0,0" HorizontalAlignment="Right"
                                     Background="{DynamicResource ControlInputBg}"
                                     BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1.5">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="*"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="14"
-                                               Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    <Border Grid.Row="1" Height="4" Margin="8,0,8,4" CornerRadius="1"
-                                            Background="{DynamicResource AccentRed}" Opacity="0.8"/>
-                                </Grid>
+                                <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                           Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <Border Width="84" Height="6" CornerRadius="2,2,3,3" Margin="0,2,0,0"
                                     Background="{DynamicResource BorderMedium}"/>
@@ -2556,7 +2549,7 @@
                         </Ellipse>
 
                         <!-- Phone (vertically centered like the laptop) -->
-                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="-8,0,0,0">
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
                             <Border Width="40" Height="78" CornerRadius="8"
                                     Background="{DynamicResource ControlInputBg}"
                                     BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1.5"
