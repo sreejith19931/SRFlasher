@@ -1033,6 +1033,10 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(UpdateDownloadReason));
             OnPropertyChanged(nameof(VerifyRootEnabled));
             OnPropertyChanged(nameof(VerifyRootReason));
+            OnPropertyChanged(nameof(ManagerAppActionEnabled));
+            OnPropertyChanged(nameof(ManagerAppActionReason));
+            OnPropertyChanged(nameof(ManagerAppActionVisible));
+            OnPropertyChanged(nameof(VerifyRootReason));
             OnPropertyChanged(nameof(RecoveryBothSlotsVisibility));
             OnPropertyChanged(nameof(RecoveryBothSlotsEnabled));
             OnPropertyChanged(nameof(RecoveryBothSlotsReason));

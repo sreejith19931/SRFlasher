@@ -1777,6 +1777,12 @@
                                             Click="BtnVerifyRoot_Click"
                                             IsEnabled="{Binding VerifyRootEnabled}"
                                             ToolTip="{Binding VerifyRootReason}"/>
+                                    <Button x:Name="BtnGetManagerApp" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
+                                            Padding="14,0" Margin="8,8,0,0" HorizontalAlignment="Left"
+                                            Content="GET MANAGER APP"
+                                            Click="BtnGetManagerApp_Click"
+                                            IsEnabled="{Binding ManagerAppActionEnabled}"
+                                            ToolTip="{Binding ManagerAppActionReason}"/>
                                     <CheckBox x:Name="ChkBootBothSlots" Content="Write to BOTH slots (root survives the next OTA slot flip)"
                                               FontSize="11" Margin="0,6,0,0"
                                               IsChecked="{Binding AdditionalImageBothSlots, Mode=TwoWay}"

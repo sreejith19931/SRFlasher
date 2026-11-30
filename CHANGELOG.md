@@ -4,6 +4,28 @@ All notable changes to SR Flasher are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 
+## [Unreleased]
+
+### Fixed
+- REBOOT TO SYSTEM from the bootloader did nothing: fastboot has no
+  'reboot system' target — the app now sends a bare 'reboot' (fastboot's
+  own way back to the system) and, for every fastboot reboot, checks the
+  output for OKAY/FAILED instead of reporting success on a failed command.
+
+### Added
+- GET MANAGER APP button (root flow): when a patched image is staged, the
+  app checks the phone for the manager's package (including renamed/
+  spoofed names), and when it is missing downloads the official APK from
+  the manager's GitHub releases (Magisk / KernelSU Next / APatch) and
+  installs it via adb install — no manual APK hunting.
+- Overlay transfer diagram cleanup: no more stray red pill or overlapping
+  shapes; the cable connects cleanly.
+- Honest sideload messaging: the duplicate-detector no-op says "transfer
+  already running" instead of a scary refusal, and a genuinely stuck
+  state says exactly how to recover. INSTALL ROM refuses to re-flash the
+  boot chain while Stage 2 is already waiting (which used to kick the
+  phone out of sideload).
+
 ## [1.2.0] — 2026-11-28
 
 ### Added

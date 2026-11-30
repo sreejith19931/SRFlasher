@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -636,6 +636,121 @@ namespace SRFlasher.ViewModels
                 IsFlashing = false;
                 StopFlashStopwatch();
                 RefreshButtonStates();
+            }
+        }
+
+        // --- GET MANAGER APP (v1.2 root flow) ---
+        // A patched image roots the phone, but root is useless without the
+        // manager APK — and the user usually does not know whether it is
+        // already installed (KernelSU Next lets the package be renamed, so
+        // "open the app" is not always an answer). This checks the phone for
+        // a known manager, and when none is found downloads the official
+        // APK from the manager's GitHub releases and installs it via adb.
+        public bool ManagerAppActionVisible =>
+            !string.IsNullOrEmpty(AdditionalRootImageText);
+
+        public bool ManagerAppActionEnabled => !IsFlashing && DeviceConnected && IsModeAdb &&
+            ManagerApps.ForImageName(System.IO.Path.GetFileName(_recoveryFilePath ?? "")) != null;
+
+        public string ManagerAppActionReason
+        {
+            get
+            {
+                if (IsFlashing) return "An operation is in progress";
+                var app = ManagerApps.ForImageName(System.IO.Path.GetFileName(_recoveryFilePath ?? ""));
+                if (app == null)
+                    return string.IsNullOrEmpty(AdditionalRootImageText)
+                        ? "Add a patched root image first"
+                        : "Unknown manager — install its APK manually";
+                if (!DeviceConnected) return "Needs the phone connected over adb";
+                if (_currentPhoneMode == DeviceMode.Unauthorized)
+                    return "Accept the USB debugging prompt on the phone first";
+                if (!IsModeAdb) return "Needs the phone in adb (system) mode";
+                return "Checks whether " + app.Name + "'s app is already on the phone; if not, downloads the " +
+                    "official APK from its GitHub releases and installs it (adb install)";
+            }
+        }
+
+        public async System.Threading.Tasks.Task GetManagerAppAsync()
+        {
+            if (IsFlashing) return;
+            var fileName = System.IO.Path.GetFileName(_recoveryFilePath ?? "");
+            var app = ManagerApps.ForImageName(fileName);
+            if (app == null)
+            {
+                ShowToast("Info", "Unknown manager",
+                    "This patched image's manager is not one the app can fetch — install its APK manually.");
+                return;
+            }
+            if (!DeviceConnected || _currentPhoneMode == DeviceMode.Unauthorized || !IsModeAdb)
+            {
+                ShowToast("Info", "Phone not ready",
+                    "Connect the phone over adb and accept the debugging prompt, then try again.");
+                return;
+            }
+
+            var adb = ToolPathResolver.GetToolPath("adb");
+            Log("[Root] Checking whether " + app.Name + "'s app is installed on the phone...");
+            var packages = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + CurrentDeviceSerial + "\" shell pm list packages",
+                TimeSpan.FromSeconds(30), AbortToken);
+            var found = ManagerApps.FindInstalledPackage(app, packages);
+            if (found != null)
+            {
+                Log("[✓] " + app.Name + " app found on the phone: " + found);
+                ShowToast("Success", "Manager already installed",
+                    found + " is on the phone — open it and confirm root shows as installed. " +
+                    "If root is NOT active, use VERIFY ROOT and re-flash the patched image.");
+                return;
+            }
+            Log("[Root] No " + app.Name + " package found on the phone — fetching the official APK...");
+
+            var apkUrl = await ManagerApps.FetchLatestApkUrlAsync(app, AbortToken);
+            if (string.IsNullOrEmpty(apkUrl))
+            {
+                Log("[Root] Could not find an APK in " + app.Name + "'s latest GitHub release — the page is " + app.ReleasesPage);
+                ShowToast("Info", "No APK found",
+                    "The latest release lists no APK — grab it from " + app.ReleasesPage);
+                return;
+            }
+
+            var downloadsDir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "SRFlasher", "Downloads");
+            Directory.CreateDirectory(downloadsDir);
+            var apkPath = System.IO.Path.Combine(downloadsDir,
+                app.Name + "-manager-latest.apk");
+            Log("[Root] Downloading " + System.IO.Path.GetFileName(apkUrl) + " ...");
+            var ok = await Services.UpdateChecker.DownloadFileAsync(apkUrl, apkPath,
+                AbortToken);
+            if (!ok)
+            {
+                Log("[ERROR] Manager APK download failed — the releases page has it: " + app.ReleasesPage);
+                ShowToast("Error", "Download failed", "The APK download did not complete — grab it from " + app.ReleasesPage);
+                return;
+            }
+            Log("[✓] APK downloaded to " + apkPath);
+
+            Log("[Root] Installing on the phone (adb install)...");
+            var install = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + CurrentDeviceSerial + "\" install -r \"" + apkPath + "\"",
+                TimeSpan.FromMinutes(4), AbortToken);
+            var installOut = (install ?? "").Trim();
+            if (installOut.IndexOf("Success", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                Log("[✓] " + app.Name + " app installed on the phone.");
+                ShowToast("Success", "Manager installed",
+                    "Open " + app.Name + " on the phone — it detects the patched image's root and offers " +
+                    "to finish setup. If it complains about a version mismatch, the patched image was " +
+                    "made by a different manager version.");
+            }
+            else
+            {
+                Log("[ERROR] adb install failed: " + installOut);
+                Log("    Common cause: a SPOOFED or renamed manager is already installed under a different " +
+                    "package name — uninstall that one on the phone first, or just open the app you already have.");
+                ShowToast("Error", "Install failed",
+                    "adb install reported a problem — details in the LOGS tab.");
             }
         }
 

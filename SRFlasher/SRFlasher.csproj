@@ -98,6 +98,7 @@
     <Compile Include="Services\DeviceDetailsService.cs" />
     <Compile Include="Services\FlashService.cs" />
     <Compile Include="Services\LoggingService.cs" />
+    <Compile Include="Services\ManagerApps.cs" />
     <Compile Include="Services\ProcessManager.cs" />
     <Compile Include="Services\RecentFilesManager.cs" />
     <Compile Include="Services\RomValidator.cs" />

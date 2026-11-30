@@ -1399,6 +1399,12 @@ namespace SRFlasher
             await _viewModel.FlashDroppedImageAsync(isRootBoot: false);
         }
 
+        // v1.2 root flow: manager app — check, download, adb install.
+        private async void BtnGetManagerApp_Click(object sender, RoutedEventArgs e)
+        {
+            await _viewModel.GetManagerAppAsync();
+        }
+
         // v1.2 root flow: ask the phone whether root actually works.
         private async void BtnVerifyRoot_Click(object sender, RoutedEventArgs e)
         {

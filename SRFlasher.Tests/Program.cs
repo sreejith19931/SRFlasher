@@ -35,6 +35,7 @@ namespace SRFlasher.Tests
             LooksLikePatchedImageTests();
             BootImageHeaderTests();
             UpdateAssetExtractionTests();
+            ManagerAppTests();
             RecoveryInstallerZipTests();
             RootManagerZipTests();
             ParseBackupStampTests();
@@ -215,6 +216,40 @@ namespace SRFlasher.Tests
             Check("no assets -> null zip url", info3 != null && info3.PortableZipUrl == null);
             Check("null json -> null", SRFlasher.Services.UpdateChecker.ExtractPortableZipUrl(null) == null);
             Check("empty json -> null", SRFlasher.Services.UpdateChecker.ExtractPortableZipUrl("") == null);
+        }
+
+        private static void ManagerAppTests()
+        {
+            Console.WriteLine("--- ManagerApps ---");
+            Check("magisk image -> Magisk app", SRFlasher.Services.ManagerApps.ForImageName("magisk_patched-30600.img") == SRFlasher.Services.ManagerApps.Magisk);
+            Check("kernelsu image -> KernelSU app", SRFlasher.Services.ManagerApps.ForImageName("KernelSU-Next_patched.img") == SRFlasher.Services.ManagerApps.KernelSU);
+            Check("apatch image -> APatch app", SRFlasher.Services.ManagerApps.ForImageName("APatch-boot.img") == SRFlasher.Services.ManagerApps.APatch);
+            Check("unknown manager -> null", SRFlasher.Services.ManagerApps.ForImageName("xyz_patched.img") == null);
+            Check("null name -> null", SRFlasher.Services.ManagerApps.ForImageName(null) == null);
+
+            var pmList = "package:com.android.chrome\npackage:com.topjohnwu.magisk\npackage:org.fdroid.fdroid\n";
+            Check("magisk found by exact hint", SRFlasher.Services.ManagerApps.FindInstalledPackage(SRFlasher.Services.ManagerApps.Magisk, pmList) == "com.topjohnwu.magisk");
+            Check("kernelsu not installed", SRFlasher.Services.ManagerApps.FindInstalledPackage(SRFlasher.Services.ManagerApps.KernelSU, pmList) == null);
+
+            // Spoofed KernelSU: the package was renamed, but keeps the token.
+            var spoofed = "package:com.android.chrome\npackage:com.somegame.helper.kernelsu\n";
+            var ksu = SRFlasher.Services.ManagerApps.FindInstalledPackage(SRFlasher.Services.ManagerApps.KernelSU, spoofed);
+            Check("spoofed kernelsu flagged", ksu != null && ksu.Contains("com.somegame.helper.kernelsu"));
+            Check("spoofed flagged text", ksu != null && ksu.Contains("possibly spoofed"));
+            Check("null pm list -> null", SRFlasher.Services.ManagerApps.FindInstalledPackage(SRFlasher.Services.ManagerApps.Magisk, null) == null);
+
+            const string releaseJson =
+                "{\"tag_name\":\"v1.2\"," +
+                "\"assets\": [" +
+                "{\"name\":\"notes.md\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.2/notes.md\"}," +
+                "{\"name\":\"manager.apk\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.2/app-debug.apk\"}," +
+                "{\"name\":\"KernelSU_Next.apk\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.2/KernelSU_Next.apk\"}]}";
+            Check("apk preferred by token", SRFlasher.Services.ManagerApps.ExtractApkUrl(releaseJson, "kernelsu") ==
+                "https://github.com/o/r/releases/download/v1.2/KernelSU_Next.apk");
+            Check("apk falls back to first", SRFlasher.Services.ManagerApps.ExtractApkUrl(releaseJson, "apatch") ==
+                "https://github.com/o/r/releases/download/v1.2/app-debug.apk");
+            Check("no apk -> null", SRFlasher.Services.ManagerApps.ExtractApkUrl("{\"assets\":[]}", "magisk") == null);
+            Check("null json -> null", SRFlasher.Services.ManagerApps.ExtractApkUrl(null, "magisk") == null);
         }
 
         private static void RecoveryInstallerZipTests()

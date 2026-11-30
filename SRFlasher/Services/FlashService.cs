@@ -500,12 +500,34 @@ namespace SRFlasher.Services
             ReportProgress(95, step, null, $"Rebooting device to {target}...");
             Log($"Rebooting device to {target}.");
 
+            // fastboot's valid reboot targets are bare (system), recovery,
+            // bootloader and fastboot — 'reboot system' errors with
+            // "unknown reboot target" and the phone never moves.
+            var targetArg = string.Equals(target, "system", StringComparison.OrdinalIgnoreCase)
+                ? "reboot"                     // bare reboot goes to the system
+                : "reboot " + target.ToLowerInvariant();
             var args = string.IsNullOrWhiteSpace(serial)
-                ? $"reboot {target}"
-                : $"-s \"{serial}\" reboot {target}";
+                ? targetArg
+                : $"-s \"{serial}\" {targetArg}";
             var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(30));
             if (output == null)
                 return FlashResult.Fail($"Reboot to {target} was cancelled.");
+
+            // fastboot writes OKAY/FAILED to stderr — a silent "success" with
+            // an error inside is exactly how REBOOT TO SYSTEM used to do
+            // nothing while claiming victory.
+            var lowerOut = (output ?? "").ToLowerInvariant();
+            var failed = lowerOut.Contains("unknown reboot target") ||
+                         lowerOut.Contains("usage:") ||
+                         lowerOut.Contains("failed") ||
+                         lowerOut.Contains("error:");
+            if (failed)
+            {
+                var details = (output ?? "").Trim();
+                Log($"[ERROR] fastboot reboot to {target} failed: {details}");
+                return FlashResult.Fail($"Reboot to {target} failed.", details,
+                    _errorTranslator.TranslateFastbootError("unknown reboot target"));
+            }
 
             ReportProgress(100, step, null, $"Rebooted to {target}.");
             return FlashResult.Ok($"Device rebooted to {target}.");
