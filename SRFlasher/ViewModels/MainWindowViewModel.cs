@@ -2516,11 +2516,36 @@ namespace SRFlasher.ViewModels
         public Visibility FlashProgressVisibility =>
             (IsFlashing || _payloadSessionActive || _romInstallWaitingRecovery) ? Visibility.Visible : Visibility.Collapsed;
 
-        // Full-content flash overlay: shown only while an operation is actively
-        // running (IsFlashing). During the session's "waiting for sideload"
-        // stretch the window stays interactive — the guidance dialog covers it.
+        // Full-content flash overlay: covers the tab content for the WHOLE
+        // install session — active operations (IsFlashing) AND the reboot
+        // waits between the two payload stages. The stage-wait previously
+        // dropped the overlay and the flashing view “moved away”, which read
+        // as the install being over. The RECOVERY BOOTED guidance window
+        // (a separate owned window) floats above the overlay with the
+        // “Apply from ADB” instructions, so the user can still act on the
+        // phone without the app looking finished.
         public Visibility FlashOverlayVisibility =>
-            IsFlashing ? Visibility.Visible : Visibility.Collapsed;
+            (IsFlashing || _payloadSessionActive || _romInstallWaitingRecovery)
+                ? Visibility.Visible : Visibility.Collapsed;
+
+        // Overlay headline that follows the session state.
+        public string FlashOverlayTitle
+        {
+            get
+            {
+                if (IsFlashing) return "FLASHING IN PROGRESS";
+                if (_payloadStage >= 2) return "ROM INSTALLED — WAITING FOR SYSTEM BOOT";
+                if (_payloadStage == 1 || _romInstallWaitingRecovery)
+                    return "STAGE 1 COMPLETE — WAITING FOR RECOVERY";
+                return "FLASHING IN PROGRESS";
+            }
+        }
+
+        private void RaiseFlashOverlayChanged()
+        {
+            OnPropertyChanged(nameof(FlashOverlayVisibility));
+            OnPropertyChanged(nameof(FlashOverlayTitle));
+        }
 
         // ---------- Full-page welcome (sidebar becomes a full view) ----------
         // The app opens on a full-width page that shows only the device status.
@@ -2570,8 +2595,17 @@ namespace SRFlasher.ViewModels
             _romInstallWaitingRecovery = value;
             OnPropertyChanged(nameof(FlashProgressVisibility));
             OnPropertyChanged(nameof(FooterAbortEnabled));
+            RaiseFlashOverlayChanged();
         }
         public bool PayloadSessionActive => _payloadSessionActive;
+
+        /// <summary>Stage transition — the overlay headline follows it.</summary>
+        private void SetPayloadStage(int stage)
+        {
+            if (_payloadStage == stage) return;
+            _payloadStage = stage;
+            RaiseFlashOverlayChanged();
+        }
         public bool FooterAbortEnabled => IsFlashing || _payloadSessionActive || _romInstallWaitingRecovery;
 
         // Reads the device's build fingerprint over adb (null when the device
@@ -2634,7 +2668,7 @@ namespace SRFlasher.ViewModels
         private void EndPayloadSession()
         {
             _payloadSessionActive = false;
-            _payloadStage = 0;
+            SetPayloadStage(0);
             SetRomInstallWaitingRecovery(false);
             _additionalFilesSwitched = false;
             OnPropertyChanged(nameof(PayloadSessionActive));
@@ -5481,7 +5515,7 @@ namespace SRFlasher.ViewModels
                         // Stage 1 of 2 only: the ROM itself is still not
                         // installed — do NOT announce completion here. The bar
                         // parks at 15% until the sideload stage streams the ROM.
-                        _payloadStage = 1;
+                        SetPayloadStage(1);  // overlay headline follows
                         Journal("Stage 1 complete — boot chain written.");
                         Journal("Stage 2 — waiting for recovery, then sideloading the same package.");
                         // The install is still running: keep the flashing
@@ -5584,7 +5618,7 @@ namespace SRFlasher.ViewModels
             if (_romInstallWaitingRecovery)
             {
                 SetRomInstallWaitingRecovery(false);
-                _payloadStage = 0;
+                SetPayloadStage(0);
                 Log("[Flash] Stage-2 install wait ended by user.");
             }
             // Cancel any in-flight CLI-side operation (twrp install/backup,
@@ -5673,7 +5707,7 @@ namespace SRFlasher.ViewModels
                     if (_payloadSessionActive && _payloadStage == 1)
                     {
                         // The ROM itself is now installed: exactly 90%.
-                        _payloadStage = 2;
+                        SetPayloadStage(2);  // overlay headline follows
                         UpdateProgress(90, "ROM installed — 90%");
                         // The package applied — the reboot to the new system
                         // is the last slice of the install.
@@ -5705,7 +5739,7 @@ namespace SRFlasher.ViewModels
                     else if (_payloadSessionActive && _payloadStage == 2)
                     {
                         // An add-on zip (GAPPS etc.) is applied: exactly 95%.
-                        _payloadStage = 3;
+                        SetPayloadStage(3);  // overlay headline follows
                         UpdateProgress(95, "GAPPS applied — 95%");
                         RomStepText = "STEP 4: Add-on package applied — 95%. The device is rebooting. " +
                             "The install completes at 100% as soon as the system is up.";
@@ -5720,7 +5754,7 @@ namespace SRFlasher.ViewModels
                         // boot: mark the ROM as applied instead of stranding the
                         // bar at 90%.
                         if (_payloadSessionActive && _payloadStage == 0)
-                            _payloadStage = 2;
+                            SetPayloadStage(2);  // overlay headline follows
                         // Settle the bar: the ramp stops holding "SIDELOADING…"
                         // and the phase chips show the transfer completed.
                         UpdateProgress(90, "PACKAGE APPLIED");

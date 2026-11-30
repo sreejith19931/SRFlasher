@@ -17,6 +17,10 @@ namespace SRFlasher.Dialogs
         private SideloadGuideDialog()
         {
             InitializeComponent();
+            // The flash overlay covers the main window for the whole install
+            // session now — the instructions must float above it at all times,
+            // even when focus moves between windows.
+            Topmost = true;
         }
 
         /// <summary>Show the guide without blocking the calling flow.</summary>

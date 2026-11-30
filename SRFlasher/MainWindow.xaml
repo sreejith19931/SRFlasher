@@ -2493,8 +2493,9 @@
                     Background="{DynamicResource PanelBackground}" Opacity="0.96"
                     Visibility="{Binding FlashOverlayVisibility}">
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
-                    <TextBlock Text="FLASHING IN PROGRESS" Foreground="{DynamicResource TextPrimary}"
-                               FontSize="18" FontWeight="Bold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{Binding FlashOverlayTitle}" Foreground="{DynamicResource TextPrimary}"
+                               FontSize="18" FontWeight="Bold" HorizontalAlignment="Center"
+                               TextWrapping="Wrap" TextAlignment="Center"/>
                     <!-- Transfer diagram: laptop sends, the phone fills with
                          the install percentage. The cable is a solid line
                          touching both shells; a bright pulse travels along it
