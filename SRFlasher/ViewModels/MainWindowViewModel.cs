@@ -1,4 +1,4 @@
-using SRFlasher.Services;
+﻿using SRFlasher.Services;
 using SRFlasher.Utilities;
 using System;
 using System.Collections.Generic;
@@ -2880,6 +2880,73 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(FlashPhaseWriteLabel)); OnPropertyChanged(nameof(FlashBarIndeterminate));
         }
 
+        // FlashService ProgressChanged handler body — always invoked on the
+        // Dispatcher thread (the subscription marshals when needed).
+        private void OnFlashProgress(Services.FlashProgressEventArgs e)
+        {
+            double percent = e.Percent;
+            string text = null;
+            // Payload session remap: the sideload stages occupy a fixed
+            // slice of the whole install so the bar hits exactly 90% when
+            // the ROM is applied and 95% when an add-on zip is applied.
+            if (_payloadSessionActive)
+            {
+                if (_payloadStage == 0 && e.Step != "Sideload")
+                {
+                    // Stage 1: partition flashes occupy 0-15% of the whole
+                    // install. Sideload events are EXCLUDED here — a raw
+                    // device "1%" mapped into this slice would show ~1%
+                    // instead of the slice start.
+                    percent = e.Percent * 0.15;
+                }
+                else if (e.Step == "Sideload")
+                {
+                    // Sideload events at ANY stage: the slice contract wins.
+                    // Stage 0 (shouldn't happen) and stage 1 park/track on
+                    // 15-90; stage 2 (add-on zip) tracks on 90-95.
+                    var isRomStage = _payloadStage < 2;
+                    var sliceBase = isRomStage ? 15.0 : 90.0;
+                    var sliceWidth = isRomStage ? 0.75 : 0.05;
+                    if (e.Percent <= 5)
+                    {
+                        // The fixed "Applying update via ADB sideload..."
+                        // kickoff event — park the bar on the slice start;
+                        // the ramp timer takes it from here.
+                        percent = sliceBase;
+                    }
+                    else
+                    {
+                        // adb streamed the device's real install percentage:
+                        // track the same 0-100 the recovery screen shows,
+                        // mapped onto the stage slice (15-90 / 90-95).
+                        _sideloadRampStreamedPct = e.Percent;
+                        percent = sliceBase + e.Percent * sliceWidth;
+                    }
+                    // Bar and text must agree — and the status text carries
+                    // no percentage: the phone's own screen shows the ROM's
+                    // progress. Raw device values never leak into the text.
+                    text = _payloadStage < 2
+                        ? "SIDELOADING ROM…"
+                        : "APPLYING ADD-ON ZIP…";
+                }
+                else if (_payloadStage >= 2)
+                {
+                    percent = _payloadStage == 2 ? 90 : 95;
+                    text = _payloadStage == 2
+                        ? "ROM installed — waiting for system boot"
+                        : "Add-on installed — waiting for system boot";
+                }
+            }
+            if (text == null)
+                text = string.IsNullOrWhiteSpace(e.Message)
+                    ? $"{Math.Round(percent)}%"
+                    : e.Message;
+            if (!string.IsNullOrWhiteSpace(e.Partition))
+                text = $"[{e.Partition}] {text}";
+            UpdateProgress(percent, text);
+            UpdateFlashPhases((int)Math.Round(percent), e.Step, e.Partition, e.Message);
+        }
+
         private void UpdateFlashPhases(int percent, string step, string partition, string message)
         {
             step = step ?? string.Empty;
@@ -3208,70 +3275,24 @@ namespace SRFlasher.ViewModels
 
             InitStepTrail();
 
-            // Wire flash service progress and logging to the UI.
+            // Wire flash service progress and logging to the UI. Progress
+            // events arrive on the flash pipeline thread after the consent
+            // await hops off the dispatcher — marshal everything to the UI
+            // thread here, in one place, so no handler can ever mutate UI
+            // state off-thread.
             _flashService.ProgressChanged += (s, e) =>
             {
-                double percent = e.Percent;
-                string text = null;
-                // Payload session remap: the sideload stages occupy a fixed
-                // slice of the whole install so the bar hits exactly 90% when
-                // the ROM is applied and 95% when an add-on zip is applied.
-                if (_payloadSessionActive)
+                // Progress events arrive on the flash pipeline thread after
+                // the consent await hops off the dispatcher — marshal to the
+                // UI thread in ONE place so no handler can ever mutate UI
+                // state off-thread.
+                var dispatcher = System.Windows.Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess())
                 {
-                    if (_payloadStage == 0 && e.Step != "Sideload")
-                    {
-                        // Stage 1: partition flashes occupy 0-15% of the whole
-                        // install. Sideload events are EXCLUDED here — a raw
-                        // device "1%" mapped into this slice would show ~1%
-                        // instead of the slice start.
-                        percent = e.Percent * 0.15;
-                    }
-                    else if (e.Step == "Sideload")
-                    {
-                        // Sideload events at ANY stage: the slice contract wins.
-                        // Stage 0 (shouldn't happen) and stage 1 park/track on
-                        // 15-90; stage 2 (add-on zip) tracks on 90-95.
-                        var isRomStage = _payloadStage < 2;
-                        var sliceBase = isRomStage ? 15.0 : 90.0;
-                        var sliceWidth = isRomStage ? 0.75 : 0.05;
-                        if (e.Percent <= 5)
-                        {
-                            // The fixed "Applying update via ADB sideload..."
-                            // kickoff event — park the bar on the slice start;
-                            // the ramp timer takes it from here.
-                            percent = sliceBase;
-                        }
-                        else
-                        {
-                            // adb streamed the device's real install percentage:
-                            // track the same 0-100 the recovery screen shows,
-                            // mapped onto the stage slice (15-90 / 90-95).
-                            _sideloadRampStreamedPct = e.Percent;
-                            percent = sliceBase + e.Percent * sliceWidth;
-                        }
-                        // Bar and text must agree — and the status text carries
-                        // no percentage: the phone's own screen shows the ROM's
-                        // progress. Raw device values never leak into the text.
-                        text = _payloadStage < 2
-                            ? "SIDELOADING ROM…"
-                            : "APPLYING ADD-ON ZIP…";
-                    }
-                    else if (_payloadStage >= 2)
-                    {
-                        percent = _payloadStage == 2 ? 90 : 95;
-                        text = _payloadStage == 2
-                            ? "ROM installed — waiting for system boot"
-                            : "Add-on installed — waiting for system boot";
-                    }
+                    dispatcher.Invoke(() => OnFlashProgress(e));
+                    return;
                 }
-                if (text == null)
-                    text = string.IsNullOrWhiteSpace(e.Message)
-                        ? $"{Math.Round(percent)}%"
-                        : e.Message;
-                if (!string.IsNullOrWhiteSpace(e.Partition))
-                    text = $"[{e.Partition}] {text}";
-                UpdateProgress(percent, text);
-                UpdateFlashPhases((int)Math.Round(percent), e.Step, e.Partition, e.Message);
+                OnFlashProgress(e);
             };
             _flashService.LogMessage += (s, m) => Log(m);
 
@@ -4546,6 +4567,25 @@ namespace SRFlasher.ViewModels
         }
 
         public void Log(string message)
+        {
+            // FlashService events can arrive on the flash pipeline thread —
+            // the anti-rollback consent await inside FlashService continues
+            // off the UI thread (ConfigureAwait(false)). Bound collections
+            // must only be touched on the Dispatcher thread, or WPF throws
+            // "This type of CollectionView does not support changes to its
+            // SourceCollection from a thread different from the Dispatcher
+            // thread" — exactly the crash that aborted flashes right after
+            // the consent dialog was accepted.
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                dispatcher.Invoke(() => LogOnDispatcher(message));
+                return;
+            }
+            LogOnDispatcher(message);
+        }
+
+        private void LogOnDispatcher(string message)
         {
             var timestamp = DateTime.Now.ToString("HH:mm:ss");
             var logEntry = $"[{timestamp}] {message}";

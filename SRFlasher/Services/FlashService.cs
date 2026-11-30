@@ -166,8 +166,12 @@ namespace SRFlasher.Services
 
         private void Log(string message)
         {
+            // The ViewModel subscribes to LogMessage and persists the line
+            // itself — writing here too doubled every line in the log file.
+            // Log directly only when nobody is listening.
+            if (LogMessage == null)
+                _logger.Information(message);
             LogMessage?.Invoke(this, message);
-            _logger.Information(message);
         }
 
         /// <summary>
