@@ -1,4 +1,4 @@
-using SRFlasher.Utilities;
+﻿using SRFlasher.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -127,6 +127,18 @@ namespace SRFlasher.Services
             return string.IsNullOrWhiteSpace(serial) || SerialRegex.IsMatch(serial);
         }
 
+        /// <summary>
+        /// fastboot serial argument. A wireless-adb TLS serial
+        /// ("adb-&lt;ip&gt;-&lt;port&gt;-&lt;id&gt;") never matches a fastboot device — after
+        /// the phone reboots to the bootloader from a wireless adb session,
+        /// fastboot must run serial-less and address the single connected
+        /// device. With no serial (or a TLS one) the argument is omitted.
+        /// </summary>
+        private static string Fb(string serial)
+            => string.IsNullOrWhiteSpace(serial) || serial.StartsWith("adb-", StringComparison.OrdinalIgnoreCase)
+                ? ""
+                : $"-s \"{serial}\" ";
+
         public FlashService()
         {
             _processManager = new ProcessManager();
@@ -242,7 +254,7 @@ namespace SRFlasher.Services
         /// </summary>
         public async Task<bool> IsDeviceInFastbootAsync(string serial, CancellationToken ct)
         {
-            var args = string.IsNullOrWhiteSpace(serial) ? "devices" : $"-s \"{serial}\" devices";
+            var args = string.IsNullOrWhiteSpace(serial) ? "devices" : $"{Fb(serial)}devices";
             var output = await RunToolAsync(FastbootPath, args, ct);
             if (output == null)
                 return false;
@@ -273,7 +285,7 @@ namespace SRFlasher.Services
             {
                 var args = string.IsNullOrWhiteSpace(serial)
                     ? "getvar unlocked"
-                    : $"-s \"{serial}\" getvar unlocked";
+                    : $"{Fb(serial)}getvar unlocked";
                 var output = await RunToolAsync(FastbootPath, args, ct, verbose: verbose);
 
                 if (output != null)
@@ -287,7 +299,7 @@ namespace SRFlasher.Services
 
                 var oemArgs = string.IsNullOrWhiteSpace(serial)
                     ? "oem device-info"
-                    : $"-s \"{serial}\" oem device-info";
+                    : $"{Fb(serial)}oem device-info";
                 var oemOutput = await RunToolAsync(FastbootPath, oemArgs, ct, verbose: verbose);
                 if (oemOutput != null)
                 {
@@ -316,7 +328,7 @@ namespace SRFlasher.Services
             {
                 var args = string.IsNullOrWhiteSpace(serial)
                     ? "getvar current-slot"
-                    : $"-s \"{serial}\" getvar current-slot";
+                    : $"{Fb(serial)}getvar current-slot";
                 var output = await RunToolAsync(FastbootPath, args, ct, verbose: verbose);
                 if (output == null)
                     return "Unknown";
@@ -508,7 +520,7 @@ namespace SRFlasher.Services
                 : "reboot " + target.ToLowerInvariant();
             var args = string.IsNullOrWhiteSpace(serial)
                 ? targetArg
-                : $"-s \"{serial}\" {targetArg}";
+                : $"{Fb(serial)}{targetArg}";
             var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(30));
             if (output == null)
                 return FlashResult.Fail($"Reboot to {target} was cancelled.");
@@ -581,7 +593,7 @@ namespace SRFlasher.Services
 
             var args = string.IsNullOrWhiteSpace(serial)
                 ? "erase cache"
-                : $"-s \"{serial}\" erase cache";
+                : $"{Fb(serial)}erase cache";
             var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(60));
             if (output == null)
                 return FlashResult.Fail("Cache wipe was cancelled.");
@@ -595,7 +607,7 @@ namespace SRFlasher.Services
                 // cache partition still aborts the flash.
                 var probeArgs = string.IsNullOrWhiteSpace(serial)
                     ? "getvar partition-size:cache"
-                    : $"-s \"{serial}\" getvar partition-size:cache";
+                    : $"{Fb(serial)}getvar partition-size:cache";
                 var probe = await RunToolAsync(FastbootPath, probeArgs, ct, timeout: TimeSpan.FromSeconds(15));
                 var probeLower = (probe ?? string.Empty).ToLowerInvariant();
                 var hasCache = !probeLower.Contains("not found") && !probeLower.Contains("failed");
@@ -648,7 +660,7 @@ namespace SRFlasher.Services
 
             var args = string.IsNullOrWhiteSpace(serial)
                 ? $"flash \"{targetPartition}\" \"{imagePath}\""
-                : $"-s \"{serial}\" flash \"{targetPartition}\" \"{imagePath}\"";
+                : $"{Fb(serial)}flash \"{targetPartition}\" \"{imagePath}\"";
 
             var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(300));
             if (output == null)
@@ -686,7 +698,7 @@ namespace SRFlasher.Services
 
             var args = string.IsNullOrWhiteSpace(serial)
                 ? $"--disable-verity --disable-verification flash \"{targetPartition}\" \"{imagePath}\""
-                : $"-s \"{serial}\" --disable-verity --disable-verification flash \"{targetPartition}\" \"{imagePath}\"";
+                : $"{Fb(serial)}--disable-verity --disable-verification flash \"{targetPartition}\" \"{imagePath}\"";
 
             var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(300));
             if (output == null)
@@ -735,7 +747,7 @@ namespace SRFlasher.Services
 
             var args = string.IsNullOrWhiteSpace(serial)
                 ? $"boot \"{imagePath}\""
-                : $"-s \"{serial}\" boot \"{imagePath}\"";
+                : $"{Fb(serial)}boot \"{imagePath}\"";
 
             var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(60));
             if (output == null)
@@ -803,7 +815,7 @@ namespace SRFlasher.Services
             Log("[WIPE] Performing factory wipe (fastboot -w): userdata + cache will be ERASED.");
             ReportProgress(10, "Factory wipe", null, "Erasing userdata and cache...");
 
-            var args = string.IsNullOrWhiteSpace(serial) ? "-w" : $"-s \"{serial}\" -w";
+            var args = string.IsNullOrWhiteSpace(serial) ? "-w" : $"{Fb(serial)}-w";
             var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromMinutes(10));
             if (output == null)
                 return FlashResult.Fail("Factory wipe was cancelled.");
@@ -834,7 +846,7 @@ namespace SRFlasher.Services
         {
             try
             {
-                var args = string.IsNullOrWhiteSpace(serial) ? "getvar anti" : $"-s \"{serial}\" getvar anti";
+                var args = string.IsNullOrWhiteSpace(serial) ? "getvar anti" : $"{Fb(serial)}getvar anti";
                 var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(10));
                 var match = Regex.Match(output ?? string.Empty, @"anti:\s*(\d+)", RegexOptions.IgnoreCase);
                 if (match.Success && int.TryParse(match.Groups[1].Value, out var anti))
@@ -1526,7 +1538,7 @@ namespace SRFlasher.Services
             if (await IsDeviceInFastbootAsync(serial, ct))
                 return "Fastboot";
 
-            var adbArgs = string.IsNullOrWhiteSpace(serial) ? "devices" : $"-s \"{serial}\" devices";
+            var adbArgs = string.IsNullOrWhiteSpace(serial) ? "devices" : $"{Fb(serial)}devices";
             var adbOutput = await RunToolAsync(AdbPath, adbArgs, ct, timeout: TimeSpan.FromSeconds(10));
             if (adbOutput == null)
                 return "Disconnected";

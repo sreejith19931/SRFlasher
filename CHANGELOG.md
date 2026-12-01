@@ -7,6 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 ## [Unreleased]
 
 ### Fixed
+- Wireless adb → fastboot handoff: a wireless TLS serial
+  (adb-<ip>-<port>-<id>) never matches a fastboot device, so every wait
+  loop and fastboot command after 'adb reboot bootloader' failed until
+  USB was plugged in. Fastboot now runs serial-less for TLS/no serial —
+  flashing, wipe, reboot and lock-state checks all work from a wireless
+  session.
+- EDL (hard-brick) detection no longer fails silently every 8 seconds on
+  machines where pnputil is not reachable — it resolves from System32,
+  and if it still cannot run the monitor logs it once and stops probing
+  (everything else unaffected).
 - REBOOT TO SYSTEM from the bootloader did nothing: fastboot has no
   'reboot system' target — the app now sends a bare 'reboot' (fastboot's
   own way back to the system) and, for every fastboot reboot, checks the

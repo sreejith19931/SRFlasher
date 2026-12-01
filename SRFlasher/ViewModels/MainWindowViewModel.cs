@@ -44,6 +44,9 @@ namespace SRFlasher.ViewModels
 
         private DeviceMode _currentPhoneMode = DeviceMode.Disconnected;
         private DateTime _lastEdlProbe = DateTime.MinValue;
+        /// <summary>Set once when pnputil cannot run on this machine — the
+        /// monitor then stops probing for EDL devices every 8 seconds.</summary>
+        private bool _edlProbeUnavailable;
         private string _currentActiveSlot = "Unknown";
         // Read-only view for dialogs (root flash confirm shows the slot).
         public string CurrentActiveSlot => _currentActiveSlot;
@@ -3903,18 +3906,26 @@ namespace SRFlasher.ViewModels
             // 9008): a hard-bricked phone looks exactly like "cable came
             // loose" unless we name it. Throttled — pnputil is cheap but
             // not free, and this only runs while nothing else is connected.
-            if ((DateTime.Now - _lastEdlProbe).TotalSeconds >= 8)
+            if ((DateTime.Now - _lastEdlProbe).TotalSeconds >= 8 && !_edlProbeUnavailable)
             {
                 _lastEdlProbe = DateTime.Now;
                 try
                 {
-                    var pnp = await GetCombinedToolOutputAsync("pnputil", "/enum-devices /connected",
+                    // pnputil lives in System32 and is not always on PATH —
+                    // probing by bare name failed on real machines with
+                    // "file not found" every 8 seconds.
+                    var pnputil = System.IO.Path.Combine(Environment.SystemDirectory, "pnputil.exe");
+                    var pnp = await GetCombinedToolOutputAsync(pnputil, "/enum-devices /connected",
                         TimeSpan.FromSeconds(4));
                     if (!string.IsNullOrWhiteSpace(pnp) &&
                         pnp.ToUpperInvariant().Contains("VID_05C6&PID_9008"))
                         return (DeviceMode.Edl, "9008");
                 }
-                catch { }
+                catch
+                {
+                    _edlProbeUnavailable = true;
+                    Log("[Monitor] EDL (hard-brick) detection unavailable — pnputil could not run on this machine. Everything else is unaffected.");
+                }
             }
 
             return (DeviceMode.Disconnected, string.Empty);
