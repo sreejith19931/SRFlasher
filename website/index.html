@@ -233,7 +233,7 @@ footer{border-top:1px solid var(--border);padding:34px 0;color:var(--muted);font
       <a class="btn btn-red" href="https://github.com/sreejith19931/SRFlasher/releases/latest" target="_blank" rel="noopener">⬇ Download the portable zip</a>
       <a class="btn btn-ghost" href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">★ View on GitHub</a>
     </div>
-    <div class="version-chip rv d4">Latest release: <b>v1.2</b> · Windows 10/11 · .NET Framework 4.8 · no install, no admin</div>
+    <div class="version-chip rv d4">Latest release: <b>v1.2.1</b> · Windows 10/11 · .NET Framework 4.8 · no install, no admin</div>
 
     <div class="trail rv d5" id="trail">
       <div class="step"><div class="dot">✓</div><div class="lbl">CONNECT</div></div>
@@ -325,6 +325,15 @@ footer{border-top:1px solid var(--border);padding:34px 0;color:var(--muted);font
   <div class="wrap">
     <div class="sec-head rv"><h2>Changelog</h2><p>Every release, honestly labelled.</p></div>
     <div class="log">
+      <div class="rel rv"><span class="v">v1.2.1</span><span class="date">Dec 2026</span>
+        <ul>
+          <li><b>GET MANAGER APP</b> — checks the phone for the root manager's package (renamed/spoofed names too) and installs the official APK via adb if it is missing</li>
+          <li><b>VERIFY ROOT understands KernelSU</b> — root granted per-app, not to the PC's shell, is now reported as active instead of missing</li>
+          <li><b>Wireless adb → fastboot</b> — flashing after a wireless session no longer needs a USB plug to reach the bootloader</li>
+          <li><b>REBOOT TO SYSTEM from the bootloader fixed</b> — fastboot now gets a bare <code>reboot</code>, and failed commands say so instead of claiming success</li>
+          <li>Clean LOGS: UTF-8 output, no more mojibake or progress-bar escape garbage; EDL detection failures logged once, honestly</li>
+        </ul>
+      </div>
       <div class="rel rv"><span class="v">v1.2</span><span class="date">Nov 2026</span>
         <ul>
           <li><b>Root flow</b> — header-based partition routing (init_boot/boot), plain-language root confirm dialog, stock boot-chain backup before flashing, VERIFY ROOT check</li>
