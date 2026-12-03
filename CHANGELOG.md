@@ -4,13 +4,32 @@ All notable changes to SR Flasher are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 
-## [Unreleased]
+## [1.2.1] — 2026-12-03
+
+### Added
+- GET MANAGER APP button (root flow): when a patched image is staged, the
+  app checks the phone for the manager's package (including renamed/
+  spoofed names), and when it is missing downloads the official APK from
+  the manager's GitHub releases (Magisk / KernelSU Next / APatch) and
+  installs it via adb install — no manual APK hunting.
+- VERIFY ROOT understands KernelSU-style root: when su is not available
+  to the adb shell but a root manager app is installed (including
+  renamed/spoofed packages), the check reports root as very likely
+  ACTIVE instead of failing — KernelSU grants root per-app, not to the
+  PC's shell.
+- Overlay transfer diagram cleanup: no more stray red pill or overlapping
+  shapes; the cable connects cleanly.
+- Honest sideload messaging: the duplicate-detector no-op says "transfer
+  already running" instead of a scary refusal, and a genuinely stuck
+  state says exactly how to recover. INSTALL ROM refuses to re-flash the
+  boot chain while Stage 2 is already waiting (which used to kick the
+  phone out of sideload).
 
 ### Fixed
-- Clean tool output in the LOGS tab and file log: tool processes are now
-  decoded as UTF-8 (no more 'â€¦' mojibake from fastboot/payload-dumper-go
-  messages) and ANSI progress-bar escapes (cursor moves, erase-line) are
-  stripped before anything is logged.
+- REBOOT TO SYSTEM from the bootloader did nothing: fastboot has no
+  'reboot system' target — the app now sends a bare 'reboot' (fastboot's
+  own way back to the system) and, for every fastboot reboot, checks the
+  output for OKAY/FAILED instead of reporting success on a failed command.
 - Wireless adb → fastboot handoff: a wireless TLS serial
   (adb-<ip>-<port>-<id>) never matches a fastboot device, so every wait
   loop and fastboot command after 'adb reboot bootloader' failed until
@@ -21,29 +40,10 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
   machines where pnputil is not reachable — it resolves from System32,
   and if it still cannot run the monitor logs it once and stops probing
   (everything else unaffected).
-- REBOOT TO SYSTEM from the bootloader did nothing: fastboot has no
-  'reboot system' target — the app now sends a bare 'reboot' (fastboot's
-  own way back to the system) and, for every fastboot reboot, checks the
-  output for OKAY/FAILED instead of reporting success on a failed command.
-
-### Added
-- VERIFY ROOT understands KernelSU-style root: when su is not available
-  to the adb shell but a root manager app is installed (including
-  renamed/spoofed packages), the check reports root as very likely
-  ACTIVE instead of failing — KernelSU grants root per-app, not to the
-  PC's shell.
-- GET MANAGER APP button (root flow): when a patched image is staged, the
-  app checks the phone for the manager's package (including renamed/
-  spoofed names), and when it is missing downloads the official APK from
-  the manager's GitHub releases (Magisk / KernelSU Next / APatch) and
-  installs it via adb install — no manual APK hunting.
-- Overlay transfer diagram cleanup: no more stray red pill or overlapping
-  shapes; the cable connects cleanly.
-- Honest sideload messaging: the duplicate-detector no-op says "transfer
-  already running" instead of a scary refusal, and a genuinely stuck
-  state says exactly how to recover. INSTALL ROM refuses to re-flash the
-  boot chain while Stage 2 is already waiting (which used to kick the
-  phone out of sideload).
+- Clean tool output in the LOGS tab and file log: tool processes are now
+  decoded as UTF-8 (no more 'â€¦' mojibake from fastboot/payload-dumper-go
+  messages) and ANSI progress-bar escapes (cursor moves, erase-line) are
+  stripped before anything is logged.
 
 ## [1.2.0] — 2026-11-28
 
