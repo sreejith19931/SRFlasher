@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
@@ -18,6 +18,14 @@ namespace SRFlasher.Services
         // powershell children). Used to reap hung tools when the app exits —
         // a hung "twrp install" wait must not outlive its parent.
         private readonly ConcurrentDictionary<int, Process> _children = new ConcurrentDictionary<int, Process>();
+        /// <summary>Removes ANSI escape sequences (cursor moves, colours,
+        /// erase-line) that progress-bar tools paint their output with.</summary>
+        private static readonly System.Text.RegularExpressions.Regex AnsiEscapeRegex =
+            new System.Text.RegularExpressions.Regex("\x1B\\[[0-9;?]*[ -/]*[@-~]",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static string StripAnsi(string line)
+            => AnsiEscapeRegex.Replace(line, string.Empty);
 
         public ProcessManager()
         {
@@ -101,6 +109,12 @@ namespace SRFlasher.Services
                     CreateNoWindow = true
                 };
 
+                // adb, fastboot and payload-dumper-go all emit UTF-8;
+                // decoding with the console codepage turned "…" into
+                // "â€¦" in every log line.
+                processInfo.StandardOutputEncoding = new UTF8Encoding(false);
+                processInfo.StandardErrorEncoding = new UTF8Encoding(false);
+
                 using (var process = new Process { StartInfo = processInfo, EnableRaisingEvents = true })
                 {
                     // Setup output handlers
@@ -108,8 +122,9 @@ namespace SRFlasher.Services
                     {
                         if (e.Data != null)
                         {
-                            outputBuilder.AppendLine(e.Data);
-                            outputCallback?.Invoke(e.Data);
+                            var clean = StripAnsi(e.Data);
+                            outputBuilder.AppendLine(clean);
+                            outputCallback?.Invoke(clean);
                         }
                     };
 
@@ -117,8 +132,9 @@ namespace SRFlasher.Services
                     {
                         if (e.Data != null)
                         {
-                            errorBuilder.AppendLine(e.Data);
-                            outputCallback?.Invoke(e.Data);
+                            var clean = StripAnsi(e.Data);
+                            errorBuilder.AppendLine(clean);
+                            outputCallback?.Invoke(clean);
                         }
                     };
 

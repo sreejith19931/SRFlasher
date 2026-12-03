@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 ## [Unreleased]
 
 ### Fixed
+- Clean tool output in the LOGS tab and file log: tool processes are now
+  decoded as UTF-8 (no more 'â€¦' mojibake from fastboot/payload-dumper-go
+  messages) and ANSI progress-bar escapes (cursor moves, erase-line) are
+  stripped before anything is logged.
 - Wireless adb → fastboot handoff: a wireless TLS serial
   (adb-<ip>-<port>-<id>) never matches a fastboot device, so every wait
   loop and fastboot command after 'adb reboot bootloader' failed until
