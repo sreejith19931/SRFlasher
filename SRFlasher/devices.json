@@ -1,0 +1,9 @@
+[
+  {
+    "name": "POCO F7",
+    "codename": "onyx",
+    "status": "VERIFIED",
+    "note": "Full dirty flash, recovery handoff, sideload and root verified on hardware",
+    "by": "sreejith"
+  }
+]

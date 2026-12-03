@@ -645,10 +645,17 @@ namespace SRFlasher
             _viewModel.StartDeviceMonitoring();
             LoggingService.Instance.Information("Device monitoring started");
 
+            // First-run guided tour: once, only when it has never been shown.
+            _viewModel.StartTourIfNeeded();
+
             // Fire-and-forget update check: throttled to once a day, silent on
             // failure (the About card on SETTINGS always offers CHECK NOW).
             var updateCheck = _viewModel.CheckForUpdatesAsync(manual: false);
         }
+
+        // Guided tour navigation.
+        private void BtnTourNext_Click(object sender, RoutedEventArgs e) => _viewModel.TourNext();
+        private void BtnTourSkip_Click(object sender, RoutedEventArgs e) => _viewModel.TourEnd();
 
         private void MainWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
@@ -1397,6 +1404,15 @@ namespace SRFlasher
                          "Confirm Image Flash"))
                 return;
             await _viewModel.FlashDroppedImageAsync(isRootBoot: false);
+        }
+
+        // Wireless debugging: pair + connect over Wi-Fi.
+        private async void BtnWirelessPair_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = Dialogs.WirelessPairDialog.Show(this);
+            if (dlg == null)
+                return;
+            await _viewModel.PairWirelessAsync(dlg.PairAddress, dlg.PairCode, dlg.ConnectAddress);
         }
 
         // v1.2 root flow: manager app — check, download, adb install.

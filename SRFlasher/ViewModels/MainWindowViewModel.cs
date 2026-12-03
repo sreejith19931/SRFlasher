@@ -128,6 +128,7 @@ namespace SRFlasher.ViewModels
                 {
                     RaiseRomGate();
                     RefreshButtonStates();
+                    RefreshVerifiedDeviceMatch();
                 }
             }
         }
@@ -3113,7 +3114,9 @@ namespace SRFlasher.ViewModels
             {
                 var levelNote = _logLevelFilter == "All"
                     ? ""
-                    : _logLevelFilter == "Errors" ? " with severity ERRORS" : " with severity WARNINGS";
+                    : _logLevelFilter == "Errors" ? " with severity ERRORS"
+                    : _logLevelFilter == "Warnings" ? " with severity WARNINGS"
+                    : " showing flashing steps only";
                 if (!string.IsNullOrWhiteSpace(_logSearchTerm))
                     return $"No log lines match \u201c{_logSearchTerm.Trim()}\u201d{levelNote}. Clear the log search or the severity filter to see everything again.";
                 return "No log output yet — connect a device or select a ROM to see adb/fastboot activity here.";
@@ -3366,6 +3369,7 @@ namespace SRFlasher.ViewModels
             _logBuffer = new List<string>();
             FilteredLogs = new ObservableCollection<string>();
             RecentFiles = new ObservableCollection<string>();
+            LoadVerifiedDevices();
             RecentAdditional = new ObservableCollection<string>();
             BackupInventory = new System.Collections.ObjectModel.ObservableCollection<BackupInventoryItem>();
             RomLooseImages = new ObservableCollection<string>();
@@ -3953,6 +3957,122 @@ namespace SRFlasher.ViewModels
                 sb.Append(result.Error);
             }
             return sb.ToString();
+        }
+
+        // ==================== First-run guided tour ====================
+        // The website's Easy Flow trail, ported into the app for first
+        // launch: five steps in plain words, dismissed once, never nagging.
+        private static readonly string[] TourTitles =
+        {
+            "WELCOME TO SR FLASHER",
+            "STEP 1 · PICK YOUR ROM",
+            "STEP 2 · CONNECT THE PHONE",
+            "STEP 3 · FLASH",
+            "STEP 4 · ROOT & AFTER-CARE",
+        };
+
+        private static readonly string[] TourBodies =
+        {
+            "This app drives the whole flashing pipeline: fastboot commands, " +
+                "the recovery handoff, sideload, progress and safety checks — " +
+                "so you make decisions, not shell commands.\n\n" +
+                "Five tabs carry the flow: ROM → DEVICE → FLASH → ADDITIONAL FILES → LOGS. " +
+                "This tour takes about a minute — skip any time.",
+
+            "On the ROM tab, choose a .zip fastboot ROM (a payload.bin package). " +
+                "The app reads the payload itself and shows exactly which partitions it will touch.\n\n" +
+                "DIRTY keeps your apps and data; CLEAN erases everything and is required when " +
+                "crossing ROM families. The app asks before anything destructive.",
+
+            "Enable Developer options and USB debugging on the phone, then plug in USB — " +
+                "the DEVICE tab shows the phone's state live.\n\n" +
+                "No cable handy? CONNECT OVER WI-FI on the DEVICE tab pairs the PC with " +
+                "the phone's wireless debugging using a code from the phone's screen.",
+
+            "On the FLASH tab choose DIRTY or CLEAN and press FLASH. The app: backs up the " +
+                "stock boot chain, drives Stage 1, hands off to recovery, and walks you " +
+                "through the sideload step with on-screen instructions.\n\n" +
+                "The overlay stays up the whole time — when it says WAITING FOR RECOVERY, " +
+                "the LOGS tab and the guide dialog tell you exactly what to do.",
+
+            "Rooting: drop the manager's patched .img on ADDITIONAL FILES — the image " +
+                "header decides init_boot vs boot automatically. GET MANAGER APP installs " +
+                "the manager APK if it is missing; VERIFY ROOT checks the phone.\n\n" +
+                "And while the phone is healthy: BACKUP CRITICAL saves persist, modem and " +
+                "radio data to the PC. Do it now — it cannot be done after a mistake.",
+        };
+
+        private int _tourStepIndex;
+        private Visibility _tourVisibility = Visibility.Collapsed;
+
+        public Visibility TourVisibility
+        {
+            get => _tourVisibility;
+            private set { if (SetField(ref _tourVisibility, value)) OnPropertyChanged(nameof(TourVisibility)); }
+        }
+
+        public string TourTitle => TourTitles[_tourStepIndex];
+        public string TourBody => TourBodies[_tourStepIndex];
+        public string TourStepIndicator => $"STEP {_tourStepIndex + 1} OF {TourTitles.Length}";
+        public string TourNextCaption => _tourStepIndex == TourTitles.Length - 1 ? "GOT IT" : "NEXT";
+
+        /// <summary>Trail-dot opacity: the active step is solid, the rest dim.</summary>
+        public double TourDot0 => _tourStepIndex == 0 ? 1 : 0.25;
+        public double TourDot1 => _tourStepIndex == 1 ? 1 : 0.25;
+        public double TourDot2 => _tourStepIndex == 2 ? 1 : 0.25;
+        public double TourDot3 => _tourStepIndex == 3 ? 1 : 0.25;
+        public double TourDot4 => _tourStepIndex == 4 ? 1 : 0.25;
+
+        public void StartTourIfNeeded()
+        {
+            if (Properties.Settings.Default.TourDone || IsFlashing)
+                return;
+            _tourStepIndex = 0;
+            TourVisibility = Visibility.Visible;
+            RaiseTourChanged();
+        }
+
+        public void TourNext()
+        {
+            if (_tourVisibility != Visibility.Visible) return;
+            if (_tourStepIndex >= TourTitles.Length - 1)
+            {
+                EndTour();
+                return;
+            }
+            _tourStepIndex++;
+            RaiseTourChanged();
+        }
+
+        public void TourEnd()
+        {
+            if (_tourVisibility != Visibility.Visible) return;
+            EndTour();
+        }
+
+        private void EndTour()
+        {
+            TourVisibility = Visibility.Collapsed;
+            try
+            {
+                Properties.Settings.Default.TourDone = true;
+                Properties.Settings.Default.Save();
+            }
+            catch { /* settings storage failure must never block the app */ }
+        }
+
+        private void RaiseTourChanged()
+        {
+            OnPropertyChanged(nameof(TourTitle));
+            OnPropertyChanged(nameof(TourBody));
+            OnPropertyChanged(nameof(TourStepIndicator));
+            OnPropertyChanged(nameof(TourNextCaption));
+            OnPropertyChanged(nameof(TourVisibility));
+            OnPropertyChanged(nameof(TourDot0));
+            OnPropertyChanged(nameof(TourDot1));
+            OnPropertyChanged(nameof(TourDot2));
+            OnPropertyChanged(nameof(TourDot3));
+            OnPropertyChanged(nameof(TourDot4));
         }
 
         // ==================== Settings page (gear icon) ====================
@@ -4773,6 +4893,52 @@ namespace SRFlasher.ViewModels
         }
 
         // ==================== 4.1: device dashboard ====================
+        /// <summary>One community-verified device chip on the DEVICE tab.</summary>
+        public class VerifiedDeviceChip
+        {
+            public string Text { get; set; }
+            public string Status { get; set; }
+            public string Note { get; set; }
+            public string MatchText { get; set; } = "";
+            public System.Windows.Visibility MatchVisibility { get; set; }
+                = System.Windows.Visibility.Collapsed;
+        }
+
+        public ObservableCollection<VerifiedDeviceChip> VerifiedDeviceChips { get; }
+            = new ObservableCollection<VerifiedDeviceChip>();
+
+        public System.Windows.Visibility VerifiedDevicesVisibility
+            => VerifiedDeviceChips.Count > 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+
+        private void LoadVerifiedDevices()
+        {
+            foreach (var device in Utilities.VerifiedDevices.Load())
+            {
+                VerifiedDeviceChips.Add(new VerifiedDeviceChip
+                {
+                    Text = device.Name + " · " + device.Codename,
+                    Status = string.IsNullOrEmpty(device.Status) ? "VERIFIED" : device.Status,
+                    Note = string.IsNullOrEmpty(device.Note)
+                        ? "Community-verified device"
+                        : device.Note + (string.IsNullOrEmpty(device.By) ? "" : " — by " + device.By),
+                });
+            }
+            OnPropertyChanged(nameof(VerifiedDevicesVisibility));
+            RefreshVerifiedDeviceMatch();
+        }
+
+        private void RefreshVerifiedDeviceMatch()
+        {
+            var codename = (_deviceCodename ?? "").Trim();
+            foreach (var chip in VerifiedDeviceChips)
+            {
+                var match = codename.Length > 0 &&
+                            chip.Text.EndsWith("· " + codename, System.StringComparison.OrdinalIgnoreCase);
+                chip.MatchText = match ? "THIS DEVICE ✓" : "";
+                chip.MatchVisibility = match ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            }
+        }
+
         public class DeviceInfoRow
         {
             public string Label { get; set; }
@@ -4989,8 +5155,35 @@ namespace SRFlasher.ViewModels
                 levelOk = entry.IndexOf("[ERROR]", StringComparison.OrdinalIgnoreCase) >= 0
                        || entry.IndexOf("[WARNING]", StringComparison.OrdinalIgnoreCase) >= 0
                        || entry.IndexOf("[WARN]", StringComparison.OrdinalIgnoreCase) >= 0;
+            else if (_logLevelFilter == "Steps")
+                levelOk = IsFlashStepLine(entry);
 
             return termOk && levelOk;
+        }
+
+        /// <summary>
+        /// Keywords that mark a line as one of the flash pipeline's own
+        /// steps (the STEPS filter chip): partition writes, stage
+        /// transitions, reboots, sideload progress and extraction.
+        /// </summary>
+        private static readonly string[] FlashStepMarkers =
+        {
+            "OKAY", "Writing '", "Sending '", "erasing", "erase ", "wipe",
+            "[Stage", "Stage 1", "Stage 2", "sideload", "Sideload",
+            "payload-dumper-go", "payload.bin", "slot", "SLOT",
+            "reboot", "Reboot", "REBOOT", "[✓]", "reached fastboot",
+            "bootloader lock", "set_active", "fastboot flash",
+        };
+
+        /// <summary>True when a log line is one of the pipeline's steps.</summary>
+        private static bool IsFlashStepLine(string entry)
+        {
+            foreach (var marker in FlashStepMarkers)
+            {
+                if (entry.IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>

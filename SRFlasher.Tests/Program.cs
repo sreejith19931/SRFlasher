@@ -36,6 +36,7 @@ namespace SRFlasher.Tests
             BootImageHeaderTests();
             UpdateAssetExtractionTests();
             ManagerAppTests();
+            VerifiedDevicesTests();
             RecoveryInstallerZipTests();
             RootManagerZipTests();
             ParseBackupStampTests();
@@ -216,6 +217,21 @@ namespace SRFlasher.Tests
             Check("no assets -> null zip url", info3 != null && info3.PortableZipUrl == null);
             Check("null json -> null", SRFlasher.Services.UpdateChecker.ExtractPortableZipUrl(null) == null);
             Check("empty json -> null", SRFlasher.Services.UpdateChecker.ExtractPortableZipUrl("") == null);
+        }
+
+        private static void VerifiedDevicesTests()
+        {
+            Console.WriteLine("--- VerifiedDevices ---");
+            var devices = SRFlasher.Utilities.VerifiedDevices.Load();
+            Check("devices.json parses to at least one device", devices.Count >= 1);
+            Check("POCO F7 verified entry present", devices.Exists(d =>
+                d.Name == "POCO F7" && d.Codename == "onyx"));
+            Check("every entry has name+codename+status", devices.TrueForAll(d =>
+                d.Name.Length > 0 && d.Codename.Length > 0 && d.Status.Length > 0));
+            Check("no duplicate codenames", devices.TrueForAll(d =>
+                devices.FindAll(x => x.Codename == d.Codename).Count == 1));
+            Check("status is VERIFIED or PENDING", devices.TrueForAll(d =>
+                d.Status == "VERIFIED" || d.Status == "PENDING"));
         }
 
         private static void ManagerAppTests()

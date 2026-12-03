@@ -85,6 +85,7 @@
     <Reference Include="WindowsBase" />
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
+    <EmbeddedResource Include="devices.json" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml">
@@ -113,6 +114,7 @@
     <Compile Include="Utilities\AdditionalFileRules.cs" />
     <Compile Include="Utilities\BootImageHeader.cs" />
     <Compile Include="Utilities\Motion.cs" />
+    <Compile Include="Utilities\VerifiedDevices.cs" />
     <Compile Include="Utilities\ProgressToPhoneFillConverter.cs" />
     <Compile Include="ViewModels\MainWindowViewModel.cs" />
     <Compile Include="ViewModels\MainWindowViewModel.Backup.cs" />
@@ -125,6 +127,9 @@
     </Compile>
     <Compile Include="Dialogs\SideloadGuideDialog.xaml.cs">
       <DependentUpon>SideloadGuideDialog.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Dialogs\WirelessPairDialog.xaml.cs">
+      <DependentUpon>WirelessPairDialog.xaml</DependentUpon>
     </Compile>
     <Page Include="MainWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
@@ -152,6 +157,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Dialogs\SideloadGuideDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Dialogs\WirelessPairDialog.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>

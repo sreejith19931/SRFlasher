@@ -4,6 +4,21 @@ All notable changes to SR Flasher are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 
+## [Unreleased]
+
+### Added
+- STEPS filter chip on the LOGS tab: one press shows only the flash
+  pipeline's own steps — partition writes, stage transitions, reboots,
+  sideload progress and extraction.
+- CONNECT OVER WI-FI on the DEVICE tab: pair and connect over wireless
+  debugging (adb pair + adb connect) from one dialog, with instructions
+  copied from the phone's own screens and plain-word failure reasons.
+- First-run guided tour: five steps in the website's Easy Flow style,
+  shown once (START TOUR state saved), skippable, never nagging.
+- Verified-device chips on the DEVICE tab, loaded from the embedded
+  devices.json — new verified devices are a data edit, and the chip for
+  the connected phone says THIS DEVICE.
+
 ## [1.2.1] — 2026-12-03
 
 ### Added

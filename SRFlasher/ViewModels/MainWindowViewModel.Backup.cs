@@ -754,6 +754,54 @@ namespace SRFlasher.ViewModels
             }
         }
 
+        // --- WIRELESS DEBUGGING (pair + connect) ---
+        // adb 11+ needs two steps: 'adb pair' with the address + 6-digit code
+        // from the phone's pairing screen, then 'adb connect' to the stable
+        // debug port. Addresses and the code are validated in the dialog;
+        // this method just runs the two commands and reports honestly.
+        public bool WirelessPairingEnabled => !IsFlashing;
+
+        public async System.Threading.Tasks.Task PairWirelessAsync(string pairAddress, string pairCode, string connectAddress)
+        {
+            if (IsFlashing) return;
+            var adb = ToolPathResolver.GetToolPath("adb");
+            Log("[Wi-Fi] Pairing with " + pairAddress + " ...");
+            var pairOut = (await GetCombinedToolOutputAsync(adb,
+                "pair \"" + pairAddress + "\" \"" + pairCode + "\"",
+                TimeSpan.FromSeconds(20), AbortToken) ?? "").Trim();
+            if (pairOut.IndexOf("Successfully paired", StringComparison.OrdinalIgnoreCase) < 0 &&
+                pairOut.IndexOf("paired with", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                Log("[ERROR] Pairing failed: " + pairOut);
+                Log("    The pairing screen on the phone CLOSES the code every time — reopen 'Pair device with pairing code' and enter the fresh values.");
+                ShowToast("Error", "Pairing failed",
+                    "adb pair did not succeed — the pairing code expires fast. Reopen the pairing screen on the phone and try again.");
+                return;
+            }
+            Log("[✓] Paired with the phone.");
+
+            Log("[Wi-Fi] Connecting to " + connectAddress + " ...");
+            var connectOut = (await GetCombinedToolOutputAsync(adb,
+                "connect \"" + connectAddress + "\"",
+                TimeSpan.FromSeconds(20), AbortToken) ?? "").Trim();
+            var connected = connectOut.IndexOf("connected to", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                            connectOut.IndexOf("cannot connect", StringComparison.OrdinalIgnoreCase) < 0;
+            if (connected)
+            {
+                Log("[✓] " + connectOut);
+                Log("[Wi-Fi] The phone is now connected over Wi-Fi — it appears on the DEVICE tab within a few seconds. The PC and the phone must stay on the same network.");
+                ShowToast("Success", "Connected over Wi-Fi",
+                    "The phone is connected over Wi-Fi. Wireless debugging must stay on in Developer options.");
+            }
+            else
+            {
+                Log("[ERROR] adb connect failed: " + connectOut);
+                Log("    Pairing succeeded, so this is usually the wrong connect PORT — the phone's Wireless debugging screen shows the current one.");
+                ShowToast("Error", "Connect failed",
+                    "Paired, but the connect step failed — check the connect IP:PORT on the phone's Wireless debugging screen and press the button again.");
+            }
+        }
+
         // --- VERIFY ROOT (v1.2 root flow) ---
         // After a patched init_boot/boot image has been flashed and the
         // device is back in adb, this asks the phone itself whether root

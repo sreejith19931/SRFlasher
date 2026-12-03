@@ -2032,6 +2032,44 @@
                                 <ComboBox x:Name="DevicePickerCombo" Height="30" MinWidth="180" Margin="12,0,0,0"
                                           ItemsSource="{Binding KnownDeviceSerials}"
                                           ToolTip="All devices seen over adb right now — your pick wins over the automatic choice"/>
+                                <Button x:Name="BtnWirelessPair" Style="{StaticResource GhostButton}" Height="30" FontSize="10.5"
+                                        Padding="12,0" Margin="10,0,0,0" VerticalAlignment="Center"
+                                        Content="CONNECT OVER WI-FI"
+                                        Click="BtnWirelessPair_Click"
+                                        IsEnabled="{Binding WirelessPairingEnabled}"
+                                        ToolTip="Pair and connect over wireless debugging (adb pair + adb connect) — the phone and PC must be on the same network"/>
+                            </StackPanel>
+                            <!-- Community-verified devices: what was actually
+                                 tested on real hardware, and by whom. -->
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10"
+                                        Visibility="{Binding VerifiedDevicesVisibility}">
+                                <TextBlock Text="VERIFIED DEVICES" FontSize="10.5" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <ItemsControl ItemsSource="{Binding VerifiedDeviceChips}" VerticalAlignment="Center">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource ControlInputBg}"
+                                                    BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1"
+                                                    CornerRadius="12" Padding="10,4" Margin="0,0,8,0"
+                                                    ToolTip="{Binding Note}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Status}" FontSize="9.5" FontWeight="Bold"
+                                                               Foreground="{DynamicResource AccentRed}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Text}" FontSize="10.5" FontWeight="Bold"
+                                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                    <TextBlock Text="{Binding MatchText}" FontSize="9.5" FontWeight="Bold"
+                                                               Foreground="{DynamicResource AccentRed}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                                               Visibility="{Binding MatchVisibility}"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                             <Border Background="{DynamicResource PanelBackground}" BorderBrush="{StaticResource SectionAccentGreen}"
                                     BorderThickness="3,0,0,0" CornerRadius="8" Padding="18,14"
@@ -2167,6 +2205,9 @@
                                         <RadioButton Content="{Binding WarningsChipText}" GroupName="LogLevel" Style="{StaticResource ChipRadio}"
                                                      Tag="Warnings" Checked="LogLevelChip_Checked"
                                                      ToolTip="Show warnings and errors"/>
+                                        <RadioButton Content="STEPS" GroupName="LogLevel" Style="{StaticResource ChipRadio}"
+                                                     Tag="Steps" Checked="LogLevelChip_Checked"
+                                                     ToolTip="Show only the flash pipeline's own steps: partition writes, stages, reboots, sideload progress"/>
                                         <ToggleButton x:Name="FollowToggle" Content="FOLLOW" FontSize="10"
                                                       IsChecked="{Binding FollowLogs, Mode=TwoWay}"
                                                       ToolTip="Keep the log scrolled to the newest line"
@@ -2491,6 +2532,41 @@
                     </ScrollViewer>
                 </TabItem>
             </TabControl>
+
+            <!-- FIRST-RUN GUIDED TOUR: the website's Easy Flow trail, in-app.
+                 Shown once above everything (but under the flash progress
+                 panel); dismissed with NEXT/GOT IT or SKIP, never nagging. -->
+            <Border Grid.Row="0" Grid.RowSpan="2" Panel.ZIndex="45"
+                    Background="{DynamicResource PanelBackground}" Opacity="0.97"
+                    Visibility="{Binding TourVisibility}">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
+                    <TextBlock Text="{Binding TourStepIndicator}" Foreground="{DynamicResource TextSecondary}"
+                               FontSize="11" FontWeight="Bold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{Binding TourTitle}" Foreground="{DynamicResource TextPrimary}"
+                               FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,6,0,0"
+                               TextWrapping="Wrap" TextAlignment="Center"/>
+                    <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource BorderMedium}"
+                            BorderThickness="1" CornerRadius="10" Padding="22,16" Margin="0,16,0,0">
+                        <TextBlock Text="{Binding TourBody}" Foreground="{DynamicResource TextSecondary}"
+                                   FontSize="12.5" LineHeight="19" TextWrapping="Wrap" MaxWidth="410"/>
+                    </Border>
+                    <!-- Easy Flow trail dots: the active step fills red, like
+                         the website trail lighting up -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+                        <Ellipse Width="8" Height="8" Margin="4,0" Fill="{DynamicResource AccentRed}" Opacity="{Binding TourDot0}"/>
+                        <Ellipse Width="8" Height="8" Margin="4,0" Fill="{DynamicResource AccentRed}" Opacity="{Binding TourDot1}"/>
+                        <Ellipse Width="8" Height="8" Margin="4,0" Fill="{DynamicResource AccentRed}" Opacity="{Binding TourDot2}"/>
+                        <Ellipse Width="8" Height="8" Margin="4,0" Fill="{DynamicResource AccentRed}" Opacity="{Binding TourDot3}"/>
+                        <Ellipse Width="8" Height="8" Margin="4,0" Fill="{DynamicResource AccentRed}" Opacity="{Binding TourDot4}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+                        <Button x:Name="BtnTourSkip" Content="SKIP" Style="{StaticResource GhostButton}" Width="88" Height="34" FontSize="12"
+                                Click="BtnTourSkip_Click" ToolTip="Close the tour — it never shows again"/>
+                        <Button x:Name="BtnTourNext" Content="{Binding TourNextCaption}" Style="{StaticResource PrimaryButton}" Width="110" Height="34" FontSize="12"
+                                Margin="10,0,0,0" Click="BtnTourNext_Click" ToolTip="Next step of the tour"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <!-- FLASH OVERLAY: while an operation is running, the tab content is
                  covered so nothing can be clicked mid-flash (also hides the step
