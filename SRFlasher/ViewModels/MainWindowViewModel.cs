@@ -2575,6 +2575,10 @@ namespace SRFlasher.ViewModels
             if (_appEntered) return;
             _appEntered = true;
             OnPropertyChanged(nameof(WelcomeVisibility));
+            // First-run guided tour: starts when the user leaves the welcome
+            // page (the welcome screen owns the very first moment; the tour
+            // explains what comes after). Shown once ever, skippable.
+            StartTourIfNeeded();
         }
 
         public void EnterAppFlashRom() { EnterAppCore(); SelectedTabIndex = 0; }

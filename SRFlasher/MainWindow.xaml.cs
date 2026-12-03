@@ -645,8 +645,9 @@ namespace SRFlasher
             _viewModel.StartDeviceMonitoring();
             LoggingService.Instance.Information("Device monitoring started");
 
-            // First-run guided tour: once, only when it has never been shown.
-            _viewModel.StartTourIfNeeded();
+            // The first-run guided tour starts when the user leaves the
+            // welcome page (EnterAppCore), not here — the welcome screen owns
+            // the first moment.
 
             // Fire-and-forget update check: throttled to once a day, silent on
             // failure (the About card on SETTINGS always offers CHECK NOW).
