@@ -93,6 +93,16 @@ SRFlasher.Tests\bin\Debug\SRFlasher.Tests.exe
 
 A **Release** build also produces the portable zip automatically at `SRFlasher\bin\Release\Dist\SRFlasher_v1.0_Portable.zip`.
 
+## Verified devices
+
+Community-verified hardware, as shown on the DEVICE tab (data: `SRFlasher/devices.json` — add your device there or via the `device_report.md` issue template).
+
+| Device | Codename | Status | Verified by |
+|---|---|---|---|
+| POCO F7 | `onyx` | VERIFIED — full dirty flash, recovery handoff, sideload, root | sreejith |
+
+Other A/B and A-only fastboot devices work with the same pipeline; "verified" means someone ran it end-to-end on real hardware and reported back.
+
 ## How it works
 
 SR Flasher drives the standard Android tooling — `adb` and `fastboot` — plus `payload-dumper-go` for OTA payloads. Every operation's exact command line is written to the LOGS tab, so you can audit (or reproduce) each step. Device state is polled continuously; the UI only enables the actions the current mode can perform, and mode switches are chained for you with retry-on-unauthorized handling.
