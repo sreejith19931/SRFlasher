@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 ## [Unreleased]
 
 ### Added
+- COPY REPORT on the LOGS tab: a forum-ready Markdown report — device
+  state, outcome counters and the recent log in a collapsible block, with
+  the serial redacted to its last four characters so it can be pasted
+  publicly.
+- The guided tour gained SHOW ME (jump to the tab the step describes) and
+  a RESTART TOUR button on SETTINGS.
 - Rooting, step by step: a plain-words card on ADDITIONAL FILES walks the
   whole loop — install the manager, save the stock init_boot, patch it in
   the manager, flash the patched result, verify. No prior knowledge

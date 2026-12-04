@@ -2260,6 +2260,8 @@
                                                 Click="BtnOpenLogs_Click" ToolTip="Open the current log file in Explorer"/>
                                         <Button Content="DIAGNOSTICS" Style="{StaticResource GhostButton}" Width="100" Height="26" FontSize="10" Padding="0" Margin="0,0,8,0"
                                                 Click="BtnCopyDiagnostics_Click" ToolTip="Copy a support bundle: app version, device state, backups and the log tail"/>
+                                        <Button Content="COPY REPORT" Style="{StaticResource GhostButton}" Width="100" Height="26" FontSize="10" Padding="0" Margin="0,0,8,0"
+                                                Click="BtnCopyMarkdownReport_Click" ToolTip="Copy a forum-ready Markdown report: device state, errors, warnings and the recent log"/>
                                         <Button Content="CLEAR" Style="{StaticResource GhostButton}" Width="70" Height="26" FontSize="10" Padding="0"
                                                 Click="BtnClearLogs_Click" ToolTip="Clear the log view"/>
                                     </StackPanel>
@@ -2550,6 +2552,10 @@
                                         <Button x:Name="BtnCheckUpdates" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
                                                 Padding="12,0" Content="CHECK FOR UPDATES"
                                                 Click="BtnCheckUpdates_Click"/>
+                                        <Button x:Name="BtnRestartTour" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
+                                                Padding="12,0" Margin="8,0,0,0" Content="RESTART TOUR"
+                                                Click="BtnRestartTour_Click"
+                                                ToolTip="Show the first-run walkthrough again"/>
                                         <Button x:Name="BtnDownloadUpdate" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
                                                 Padding="12,0" Margin="8,0,0,0" Content="DOWNLOAD UPDATE"
                                                 Visibility="{Binding UpdateAvailableVisibility}"
@@ -2601,6 +2607,9 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
                         <Button x:Name="BtnTourSkip" Content="SKIP" Style="{StaticResource GhostButton}" Width="88" Height="34" FontSize="12"
                                 Click="BtnTourSkip_Click" ToolTip="Close the tour — it never shows again"/>
+                        <Button x:Name="BtnTourShowMe" Content="SHOW ME" Style="{StaticResource GhostButton}" Width="96" Height="34" FontSize="12"
+                                Margin="10,0,0,0" Click="BtnTourShowMe_Click" Visibility="{Binding TourShowMeVisibility}"
+                                ToolTip="Jump to the tab this step describes — ends the tour"/>
                         <Button x:Name="BtnTourNext" Content="{Binding TourNextCaption}" Style="{StaticResource PrimaryButton}" Width="110" Height="34" FontSize="12"
                                 Margin="10,0,0,0" Click="BtnTourNext_Click" ToolTip="Next step of the tour"/>
                     </StackPanel>

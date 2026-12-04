@@ -2686,12 +2686,23 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(FooterAbortEnabled));
         }
 
+        private bool _backupNudged;
+
         private void EndPayloadSession()
         {
             _payloadSessionActive = false;
             SetPayloadStage(0);
             SetRomInstallWaitingRecovery(false);
             _additionalFilesSwitched = false;
+            // One gentle nudge per app run, exactly when it matters: the
+            // phone is healthy RIGHT NOW, and persist/modem/radio cannot be
+            // re-downloaded after a mistake.
+            if (!_backupNudged)
+            {
+                _backupNudged = true;
+                Log("[Plan] The phone is healthy right now — a good moment for BACKUP CRITICAL (DEVICE tab): " +
+                    "persist, modem and radio data cannot be re-downloaded once lost.");
+            }
             OnPropertyChanged(nameof(PayloadSessionActive));
             OnPropertyChanged(nameof(FlashProgressVisibility));
             OnPropertyChanged(nameof(FooterAbortEnabled));
@@ -3696,10 +3707,9 @@ namespace SRFlasher.ViewModels
                                 "The stock-recovery backup from " + _recoveryBackupStamp + " is on the PC if you need the old recovery back.");
                         _lastFlashFingerprint = currentFingerprint?.Trim();
                         SaveSessionReport();
-                        Log("[Root] To root this ROM: install the Magisk app on the phone, let it patch the NEW " +
-                            "init_boot image (Magisk \u2192 Install \u2192 Select and Patch a File \u2014 on Android 13+ " +
-                            "A/B devices the root ramdisk lives in init_boot; if the extracted set has no init_boot, " +
-                            "patch boot instead), then drop magisk_patched-*.img on ADDITIONAL FILES and FLASH IMAGE \u2014 " +
+                        Log("[Root] To root this ROM: the ADDITIONAL FILES tab walks the whole loop step by step \u2014 " +
+                            "GET MANAGER APP installs the manager APK, SAVE STOCK INIT_BOOT saves the stock image, " +
+                            "the manager patches it, then drop the patched image on ADDITIONAL FILES and FLASH IMAGE \u2014 " +
                             "the app reads the image header and writes it to the right partition.");
                         UpdateProgress(100, "System is up — install complete");
                             RomStepText = "STEP 4: Install complete — the ROM is installed and the system booted (100%).";
@@ -4064,6 +4074,45 @@ namespace SRFlasher.ViewModels
             EndTour();
         }
 
+        /// <summary>SETTINGS · RESTART TOUR — show the walkthrough again on
+        /// demand (does not touch the saved TourDone flag).</summary>
+        public void RestartTour()
+        {
+            _tourStepIndex = 0;
+            TourVisibility = Visibility.Visible;
+            RaiseTourChanged();
+        }
+
+        /// <summary>The tab a tour step points at, or -1 to stay put.
+        /// Tab order: ROM=0, ADDITIONAL FILES=1, DEVICE=2, LOGS=3, SETTINGS=4.</summary>
+        public int TourShowMeTab
+        {
+            get
+            {
+                switch (_tourStepIndex)
+                {
+                    case 1: return 0;  // PICK YOUR ROM -> ROM tab
+                    case 2: return 2;  // CONNECT THE PHONE -> DEVICE tab
+                    case 3: return 0;  // FLASH -> ROM tab (the FLASH button lives there)
+                    case 4: return 1;  // ROOT & AFTER-CARE -> ADDITIONAL FILES tab
+                    default: return -1;
+                }
+            }
+        }
+
+        public Visibility TourShowMeVisibility =>
+            TourShowMeTab >= 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>SHOW ME: jump to the tab this step describes. Ends the
+        /// tour — the tab is the explanation.</summary>
+        public void TourShowMe()
+        {
+            var tab = TourShowMeTab;
+            if (tab < 0) return;
+            SelectedTabIndex = tab;
+            EndTour();
+        }
+
         private void EndTour()
         {
             TourVisibility = Visibility.Collapsed;
@@ -4082,6 +4131,7 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(TourStepIndicator));
             OnPropertyChanged(nameof(TourNextCaption));
             OnPropertyChanged(nameof(TourVisibility));
+            OnPropertyChanged(nameof(TourShowMeVisibility));
             OnPropertyChanged(nameof(TourDot0));
             OnPropertyChanged(nameof(TourDot1));
             OnPropertyChanged(nameof(TourDot2));
@@ -4601,6 +4651,47 @@ namespace SRFlasher.ViewModels
             foreach (var b in _sessionBackups) sb.AppendLine("  - " + b);
             sb.AppendLine();
             sb.AppendLine("Stock recovery backups on the PC live under " + BackupDirForSerial(CurrentDeviceSerial));
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Forum-ready Markdown report for XDA/Telegram/GitHub: device state,
+        /// outcome counters and the recent log — serial redacted to its last
+        /// four characters so it can be pasted publicly without leaking the
+        /// full device identifier.
+        /// </summary>
+        public string BuildMarkdownReport()
+        {
+            var serial = CurrentDeviceSerial ?? "";
+            var shortSerial = serial.Length > 4 ? "\u2025\u2025" + serial.Substring(serial.Length - 4) : serial;
+            var sb = new StringBuilder();
+            sb.AppendLine("## SR Flasher report");
+            try { sb.AppendLine("- App: v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version); } catch { }
+            sb.AppendLine("- When: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            sb.AppendLine("- Device: " + DeviceName + " (" + DeviceCodename + ")" +
+                " \u00b7 mode " + DeviceModeDisplay +
+                " \u00b7 bootloader " + _currentLockStatus +
+                " \u00b7 slot " + _currentActiveSlot +
+                " \u00b7 serial " + (string.IsNullOrWhiteSpace(shortSerial) ? "(none)" : shortSerial));
+            sb.AppendLine("- ROM: " + (_sessionRomFile ?? "(none selected this run)"));
+            sb.AppendLine("- Errors: " + _errorCount + " \u00b7 Warnings: " + _warningCount);
+            if (_sessionBackups.Count > 0)
+                sb.AppendLine("- Backups this session: " + string.Join(", ", _sessionBackups));
+            sb.AppendLine();
+            sb.AppendLine("<details><summary>Log (last 80 lines)</summary>");
+            sb.AppendLine();
+            sb.AppendLine("```text");
+            try
+            {
+                var tail = FilteredLogs.Skip(Math.Max(0, FilteredLogs.Count - 80));
+                foreach (var line in tail) sb.AppendLine(line);
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("(log tail unavailable: " + ex.Message + ")");
+            }
+            sb.AppendLine("```");
+            sb.AppendLine("</details>");
             return sb.ToString();
         }
 

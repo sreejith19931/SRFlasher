@@ -1,4 +1,4 @@
-using SRFlasher.Dialogs;
+﻿using SRFlasher.Dialogs;
 using SRFlasher.Services;
 using SRFlasher.Utilities;
 using SRFlasher.ViewModels;
@@ -657,6 +657,8 @@ namespace SRFlasher
         // Guided tour navigation.
         private void BtnTourNext_Click(object sender, RoutedEventArgs e) => _viewModel.TourNext();
         private void BtnTourSkip_Click(object sender, RoutedEventArgs e) => _viewModel.TourEnd();
+        private void BtnTourShowMe_Click(object sender, RoutedEventArgs e) => _viewModel.TourShowMe();
+        private void BtnRestartTour_Click(object sender, RoutedEventArgs e) => _viewModel.RestartTour();
 
         private void MainWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
@@ -1523,6 +1525,22 @@ namespace SRFlasher
             catch (Exception ex)
             {
                 Services.LoggingService.Instance.Warning("Diagnostics copy failed: {Message}", ex.Message);
+            }
+        }
+
+        // Forum-ready Markdown report (serial redacted, log in a collapsible
+        // block) for XDA / Telegram / GitHub issues.
+        private void BtnCopyMarkdownReport_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                Clipboard.SetText(_viewModel.BuildMarkdownReport());
+                _viewModel.ShowToast("Success", "Report copied",
+                    "A Markdown report (device state, errors, warnings, recent log — serial redacted) is on the clipboard. Paste it into your post.");
+            }
+            catch (Exception ex)
+            {
+                Services.LoggingService.Instance.Warning("Report copy failed: {Message}", ex.Message);
             }
         }
 
