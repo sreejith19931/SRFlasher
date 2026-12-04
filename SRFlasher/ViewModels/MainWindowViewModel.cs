@@ -990,6 +990,8 @@ namespace SRFlasher.ViewModels
             RaiseRomPlan();
             OnPropertyChanged(nameof(RebootBootloaderEnabled));
             OnPropertyChanged(nameof(RebootBootloaderReason));
+            OnPropertyChanged(nameof(SaveStockBootImageEnabled));
+            OnPropertyChanged(nameof(SaveStockBootImageReason));
             OnPropertyChanged(nameof(FlashEnabled));
             OnPropertyChanged(nameof(FlashReason));
             OnPropertyChanged(nameof(AdditionalFlashEnabled));
@@ -1020,6 +1022,7 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(AdditionalPlainImageVisibility));
             OnPropertyChanged(nameof(AdditionalRootImageText));
             OnPropertyChanged(nameof(AdditionalRootImageVisibility));
+            OnPropertyChanged(nameof(RootingGuideVisibility));
             OnPropertyChanged(nameof(BootRecoveryImageEnabled));
             OnPropertyChanged(nameof(BootRecoveryImageReason));
             OnPropertyChanged(nameof(FlashRecoveryImageEnabled));
@@ -1040,6 +1043,7 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(ManagerAppActionEnabled));
             OnPropertyChanged(nameof(ManagerAppActionReason));
             OnPropertyChanged(nameof(ManagerAppActionVisible));
+            OnPropertyChanged(nameof(RootingGuideVisibility));
             OnPropertyChanged(nameof(VerifyRootReason));
             OnPropertyChanged(nameof(RecoveryBothSlotsVisibility));
             OnPropertyChanged(nameof(RecoveryBothSlotsEnabled));
@@ -2006,6 +2010,11 @@ namespace SRFlasher.ViewModels
 
         public Visibility AdditionalRootImageVisibility =>
             string.IsNullOrEmpty(AdditionalRootImageText) ? Visibility.Collapsed : Visibility.Visible;
+
+        /// <summary>The step-by-step rooting card shows until a patched image
+        /// is staged — then the staged-image block takes over the flow.</summary>
+        public Visibility RootingGuideVisibility =>
+            AdditionalRootImageVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
         public string RecoveryFilePath
         {
@@ -3999,9 +4008,10 @@ namespace SRFlasher.ViewModels
                 "The overlay stays up the whole time — when it says WAITING FOR RECOVERY, " +
                 "the LOGS tab and the guide dialog tell you exactly what to do.",
 
-            "Rooting: drop the manager's patched .img on ADDITIONAL FILES — the image " +
-                "header decides init_boot vs boot automatically. GET MANAGER APP installs " +
-                "the manager APK if it is missing; VERIFY ROOT checks the phone.\n\n" +
+            "Rooting: the ADDITIONAL FILES tab shows the whole loop step by step — " +
+                "GET MANAGER APP installs the manager APK, SAVE STOCK INIT_BOOT saves the " +
+                "image the manager patches, and the patched result flashes back here with " +
+                "the partition chosen automatically. VERIFY ROOT checks the phone.\n\n" +
                 "And while the phone is healthy: BACKUP CRITICAL saves persist, modem and " +
                 "radio data to the PC. Do it now — it cannot be done after a mistake.",
         };

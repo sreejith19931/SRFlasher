@@ -1758,6 +1758,45 @@
                                                TextWrapping="Wrap" Margin="0,6,0,0"/>
                                 </StackPanel>
 
+                                <!-- v1.3 noob flow: the rooting loop, written out.
+                                     Visible until a patched image is staged — then
+                                     the staged-image block takes over with the
+                                     same buttons plus FLASH. -->
+                                <Border Margin="0,12,0,0" CornerRadius="6" Padding="14,12"
+                                        Background="{DynamicResource PanelBackground}"
+                                        BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1"
+                                        Visibility="{Binding RootingGuideVisibility}">
+                                    <StackPanel>
+                                        <TextBlock Text="ROOTING, STEP BY STEP" FontSize="11.5" FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}"
+                                                   TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="17">
+                                            <Run Text="1.  Flash your ROM and let it boot once."/><LineBreak/>
+                                            <Run Text="2.  GET MANAGER APP — installs the manager APK on the phone over adb."/><LineBreak/>
+                                            <Run Text="3.  SAVE STOCK INIT_BOOT — saves the stock image to the PC. Copy it to the"/><LineBreak/>
+                                            <Run Text="     phone, open the manager → Install → 'Select and Patch a File', pick it."/><LineBreak/>
+                                            <Run Text="4.  Copy the PATCHED image the manager produces back to the PC and drop it here"/><LineBreak/>
+                                            <Run Text="     — the app detects it and picks the right partition automatically."/><LineBreak/>
+                                            <Run Text="5.  FLASH IMAGE → reboot → VERIFY ROOT. Done."/>
+                                        </TextBlock>
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <Button x:Name="BtnGetManagerAppGuide" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
+                                                    Padding="14,0" Content="GET MANAGER APP"
+                                                    Click="BtnGetManagerApp_Click"
+                                                    IsEnabled="{Binding ManagerAppActionEnabled}"
+                                                    ToolTip="{Binding ManagerAppActionReason}"/>
+                                            <Button x:Name="BtnSaveStockBoot" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
+                                                    Padding="14,0" Margin="8,0,0,0" Content="SAVE STOCK INIT_BOOT"
+                                                    Click="BtnSaveStockBoot_Click"
+                                                    IsEnabled="{Binding SaveStockBootImageEnabled}"
+                                                    ToolTip="{Binding SaveStockBootImageReason}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="The patched image must come from the ROM that is currently installed — patching a foreign ROM's image can leave the phone unable to boot."
+                                                   FontSize="10" Foreground="{DynamicResource TextSecondary}"
+                                                   TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </Border>
+
                                 <!-- Contextual next step for a plain .img -->
                                 <StackPanel Visibility="{Binding AdditionalPlainImageVisibility}" Margin="0,12,0,0">
                                     <!-- v1.2 root flow: states the header detection and

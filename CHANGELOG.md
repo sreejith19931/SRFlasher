@@ -7,6 +7,19 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 ## [Unreleased]
 
 ### Added
+- Rooting, step by step: a plain-words card on ADDITIONAL FILES walks the
+  whole loop — install the manager, save the stock init_boot, patch it in
+  the manager, flash the patched result, verify. No prior knowledge
+  assumed.
+- SAVE STOCK INIT_BOOT button: fetches the phone's own stock init_boot
+  (boot on A-only devices) to the PC — the file the manager app needs for
+  'Select and Patch a File'. This was the missing piece of the rooting
+  loop; until now nothing told a newcomer where that image comes from.
+- GET MANAGER APP works standalone: with no patched image staged it asks
+  which manager to install (KernelSU Next / Magisk / APatch), checks the
+  phone first, and only downloads the official APK when nothing is
+  installed. The manager must exist before a patched image can be made —
+  the old requirement to stage an image first was backwards.
 - STEPS filter chip on the LOGS tab: one press shows only the flash
   pipeline's own steps — partition writes, stage transitions, reboots,
   sideload progress and extraction.

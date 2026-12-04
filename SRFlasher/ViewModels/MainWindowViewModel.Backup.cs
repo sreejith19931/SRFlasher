@@ -21,9 +21,15 @@ namespace SRFlasher.ViewModels
         // Shared fastboot runner for the small tools.
         private async System.Threading.Tasks.Task<string> RunFastbootAsync(string args, TimeSpan timeout)
         {
+            // A wireless TLS serial never matches a fastboot device — serial-less
+            // fastboot addresses the single connected phone instead.
+            var serialArg = string.IsNullOrWhiteSpace(CurrentDeviceSerial) ||
+                            CurrentDeviceSerial.StartsWith("adb-", StringComparison.OrdinalIgnoreCase)
+                ? ""
+                : "-s \"" + CurrentDeviceSerial + "\" ";
             return await GetCombinedToolOutputAsync(
                 ToolPathResolver.GetToolPath("fastboot"),
-                "-s \"" + CurrentDeviceSerial + "\" " + args, timeout, AbortToken);
+                serialArg + args, timeout, AbortToken);
         }
 
         private static bool FastbootFailed(string output)
@@ -646,36 +652,48 @@ namespace SRFlasher.ViewModels
         // "open the app" is not always an answer). This checks the phone for
         // a known manager, and when none is found downloads the official
         // APK from the manager's GitHub releases and installs it via adb.
+        // Works standalone too: with no patched image staged the app checks
+        // the phone for any known manager and, on the user's explicit pick,
+        // installs the official APK — the manager must exist BEFORE a patched
+        // image can be made.
         public bool ManagerAppActionVisible =>
             !string.IsNullOrEmpty(AdditionalRootImageText);
 
         public bool ManagerAppActionEnabled => !IsFlashing && DeviceConnected && IsModeAdb &&
-            ManagerApps.ForImageName(System.IO.Path.GetFileName(_recoveryFilePath ?? "")) != null;
+            _currentPhoneMode != DeviceMode.Unauthorized;
 
         public string ManagerAppActionReason
         {
             get
             {
                 if (IsFlashing) return "An operation is in progress";
-                var app = ManagerApps.ForImageName(System.IO.Path.GetFileName(_recoveryFilePath ?? ""));
-                if (app == null)
-                    return string.IsNullOrEmpty(AdditionalRootImageText)
-                        ? "Add a patched root image first"
-                        : "Unknown manager — install its APK manually";
                 if (!DeviceConnected) return "Needs the phone connected over adb";
                 if (_currentPhoneMode == DeviceMode.Unauthorized)
                     return "Accept the USB debugging prompt on the phone first";
                 if (!IsModeAdb) return "Needs the phone in adb (system) mode";
-                return "Checks whether " + app.Name + "'s app is already on the phone; if not, downloads the " +
-                    "official APK from its GitHub releases and installs it (adb install)";
+                var app = ManagerApps.ForImageName(System.IO.Path.GetFileName(_recoveryFilePath ?? ""));
+                if (app != null)
+                    return "Checks whether " + app.Name + "'s app is already on the phone; if not, downloads the " +
+                        "official APK from its GitHub releases and installs it (adb install)";
+                return "Checks whether a root manager app is on the phone; if not, asks which one to install " +
+                    "and fetches its official APK (adb install)";
             }
         }
 
-        public async System.Threading.Tasks.Task GetManagerAppAsync()
+        /// <summary>The manager whose patched image is staged, or null.</summary>
+        public string StagedManagerName =>
+            ManagerApps.ForImageName(System.IO.Path.GetFileName(_recoveryFilePath ?? ""))?.Name;
+
+        /// <summary>Resolves the manager to act on from the staged image, or null
+        /// when the user should choose (no staged hint).</summary>
+        public string ResolveManagerAppName() => StagedManagerName;
+
+        public async System.Threading.Tasks.Task GetManagerAppAsync(string managerOverride = null)
         {
             if (IsFlashing) return;
-            var fileName = System.IO.Path.GetFileName(_recoveryFilePath ?? "");
-            var app = ManagerApps.ForImageName(fileName);
+            var app = managerOverride != null
+                ? ManagerApps.ByName(managerOverride)
+                : ManagerApps.ForImageName(System.IO.Path.GetFileName(_recoveryFilePath ?? ""));
             if (app == null)
             {
                 ShowToast("Info", "Unknown manager",
@@ -799,6 +817,95 @@ namespace SRFlasher.ViewModels
                 Log("    Pairing succeeded, so this is usually the wrong connect PORT — the phone's Wireless debugging screen shows the current one.");
                 ShowToast("Error", "Connect failed",
                     "Paired, but the connect step failed — check the connect IP:PORT on the phone's Wireless debugging screen and press the button again.");
+            }
+        }
+
+        // --- SAVE STOCK BOOT IMAGE (v1.3 noob flow) ---
+        // The one file a root manager needs that the user cannot download:
+        // the phone's OWN stock init_boot (or boot on A-only devices). The
+        // manager patches that file; the patched result is what the app
+        // flashes. Without this button a noob has no idea where the stock
+        // image comes from.
+        public bool SaveStockBootImageEnabled => !IsFlashing && DeviceConnected && IsFastbootMode;
+
+        public string SaveStockBootImageReason
+        {
+            get
+            {
+                if (IsFlashing) return "An operation is in progress";
+                if (!DeviceConnected) return "Needs the phone connected";
+                if (!IsFastbootMode) return "Needs the phone in bootloader (fastboot) mode";
+                return IsAbDevice
+                    ? "Saves the phone's stock init_boot image to the PC — copy it to the phone, patch it in the manager app"
+                    : "Saves the phone's stock boot image to the PC — copy it to the phone, patch it in the manager app";
+            }
+        }
+
+        /// <summary>The boot-chain partition the manager must patch: init_boot on
+        /// A/B devices (kernel-less ramdisk), boot on A-only. Testable.</summary>
+        public static string StockPatchPartition(bool isAbDevice) => isAbDevice ? "init_boot" : "boot";
+
+        public async System.Threading.Tasks.Task SaveStockBootImageAsync()
+        {
+            if (IsFlashing || !SaveStockBootImageEnabled) return;
+            var partition = StockPatchPartition(IsAbDevice);
+            var dir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "SRFlasher", "SavedImages",
+                string.IsNullOrWhiteSpace(CurrentDeviceSerial) ? "unknown" : CurrentDeviceSerial);
+            Directory.CreateDirectory(dir);
+
+            // Slot-suffixed first (A/B); some bootloaders accept the bare name.
+            var candidates = IsAbDevice && !string.IsNullOrWhiteSpace(_currentActiveSlot)
+                ? new[] { partition + _currentActiveSlot.Trim().ToLowerInvariant(), partition }
+                : new[] { partition };
+
+            IsFlashing = true;
+            try
+            {
+                string savedPath = null;
+                foreach (var part in candidates)
+                {
+                    var file = System.IO.Path.Combine(dir, part + ".img");
+                    Log("[Root] Saving the stock " + part + " image to the PC...");
+                    var output = await RunFastbootAsync("fetch " + part + " \"" + file + "\"",
+                        TimeSpan.FromMinutes(8));
+                    if (File.Exists(file) && new FileInfo(file).Length > 512)
+                    {
+                        savedPath = file;
+                        Log("[✓] Stock " + part + " saved: " + file + " (" +
+                            (new FileInfo(file).Length / 1024) + " KB).");
+                        break;
+                    }
+                    try { if (File.Exists(file)) File.Delete(file); } catch { }
+                    Log("[Root] " + part + " not fetchable on this device" +
+                        (candidates.Length > 1 ? " — trying the next name" : "") + ".");
+                }
+
+                if (savedPath != null)
+                {
+                    Log("[Root] NEXT STEP: copy " + System.IO.Path.GetFileName(savedPath) +
+                        " to the phone (USB or any file manager), open the manager app → Install → " +
+                        "'Select and Patch a File', pick it, then copy the PATCHED image it produces " +
+                        "back to the PC and drop it on this tab.");
+                    NoteSessionBackup("Stock " + System.IO.Path.GetFileName(savedPath) + " saved for patching");
+                    ShowToast("Success", "Stock image saved",
+                        System.IO.Path.GetFileName(savedPath) + " is in the PC folder — the next step is in the LOGS tab.");
+                    try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + savedPath + "\""); } catch { }
+                }
+                else
+                {
+                    Log("[ERROR] The stock " + partition + " image could not be fetched — this bootloader may not " +
+                        "expose it. The ROM zip's payload also contains it: extract with the ROM flash, or use " +
+                        "a payload dumper.");
+                    ShowToast("Error", "Could not save the image",
+                        "fastboot fetch refused — the LOGS tab lists alternatives.");
+                }
+            }
+            finally
+            {
+                IsFlashing = false;
+                RefreshButtonStates();
             }
         }
 

@@ -58,6 +58,20 @@ namespace SRFlasher.Services
             new[] { "com.bpatch.android.ui" },
             "apatch", "apatch");
 
+        /// <summary>All known managers, in the order the picker shows them.</summary>
+        public static readonly ManagerApp[] All = { KernelSU, Magisk, APatch };
+
+        /// <summary>The manager by display name, or null.</summary>
+        public static ManagerApp ByName(string name)
+        {
+            foreach (var app in All)
+            {
+                if (string.Equals(app.Name, name, StringComparison.OrdinalIgnoreCase))
+                    return app;
+            }
+            return null;
+        }
+
         /// <summary>
         /// The manager whose patched image is staged — routed from the same
         /// name language the root confirm dialog uses. Null for unknown

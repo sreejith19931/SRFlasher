@@ -37,6 +37,7 @@ namespace SRFlasher.Tests
             UpdateAssetExtractionTests();
             ManagerAppTests();
             VerifiedDevicesTests();
+            ManagerPickTests();
             RecoveryInstallerZipTests();
             RootManagerZipTests();
             ParseBackupStampTests();
@@ -232,6 +233,20 @@ namespace SRFlasher.Tests
                 devices.FindAll(x => x.Codename == d.Codename).Count == 1));
             Check("status is VERIFIED or PENDING", devices.TrueForAll(d =>
                 d.Status == "VERIFIED" || d.Status == "PENDING"));
+        }
+
+        private static void ManagerPickTests()
+        {
+            Console.WriteLine("--- ManagerApps.ByName / stock partition ---");
+            Check("ByName KernelSU", SRFlasher.Services.ManagerApps.ByName("KernelSU") == SRFlasher.Services.ManagerApps.KernelSU);
+            Check("ByName magisk case-insensitive", SRFlasher.Services.ManagerApps.ByName("magisk") == SRFlasher.Services.ManagerApps.Magisk);
+            Check("ByName APatch", SRFlasher.Services.ManagerApps.ByName("APatch") == SRFlasher.Services.ManagerApps.APatch);
+            Check("ByName unknown -> null", SRFlasher.Services.ManagerApps.ByName("SuperSU") == null);
+            Check("ByName null -> null", SRFlasher.Services.ManagerApps.ByName(null) == null);
+            Check("All has three managers", SRFlasher.Services.ManagerApps.All.Length == 3);
+            Check("names unique", SRFlasher.Services.ManagerApps.All.Select(a => a.Name).Distinct().Count() == 3);
+            Check("stock partition A/B -> init_boot", SRFlasher.ViewModels.MainWindowViewModel.StockPatchPartition(true) == "init_boot");
+            Check("stock partition A-only -> boot", SRFlasher.ViewModels.MainWindowViewModel.StockPatchPartition(false) == "boot");
         }
 
         private static void ManagerAppTests()

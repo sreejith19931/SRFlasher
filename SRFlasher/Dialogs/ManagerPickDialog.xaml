@@ -1,0 +1,106 @@
+<Window x:Class="SRFlasher.Dialogs.ManagerPickDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Which root manager?"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{DynamicResource WindowBackground}"
+        FontFamily="Segoe UI"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <Style x:Key="DialogButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="FontFamily" Value="Segoe UI Semibold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="104"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Bg" Background="{DynamicResource ControlInputBg}"
+                                    BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="9"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentRed}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentRed}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ManagerChoiceButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
+            <Setter Property="Height" Value="52"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+    </Window.Resources>
+
+    <Border BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
+        <Grid Width="470">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header doubles as the drag handle (the window has no chrome). -->
+            <Border Grid.Row="0" Background="{DynamicResource PanelBackground}"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <Grid Margin="20,12,10,12">
+                    <TextBlock x:Name="TitleText" Text="Which root manager?"
+                               Foreground="{DynamicResource TextPrimary}" FontSize="14" FontWeight="Bold"
+                               VerticalAlignment="Center" Margin="0,0,32,0" TextTrimming="CharacterEllipsis"/>
+                    <Button Content="✕" Style="{StaticResource DialogButton}" Width="26" Height="24"
+                            MinWidth="0" Padding="0" FontSize="10"
+                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Click="Cancel_Click" ToolTip="Cancel"/>
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Row="1" Margin="20,12,20,0">
+                <TextBlock Text="Pick the manager whose app should be installed on the phone. The app checks the phone first — nothing is downloaded if a manager is already there."
+                           Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap"/>
+                <Button x:Name="BtnKernelSU" Style="{StaticResource ManagerChoiceButton}" Margin="0,12,0,0" Click="Pick_Click" Tag="KernelSU"
+                        ToolTip="KernelSU Next — kernel-based root; the patched image usually targets init_boot">
+                    <StackPanel>
+                        <TextBlock Text="KERNELSU NEXT" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Kernel-based root · rifsxd/KernelSU-Next" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="BtnMagisk" Style="{StaticResource ManagerChoiceButton}" Click="Pick_Click" Tag="Magisk"
+                        ToolTip="Magisk — the classic systemless root; the patched image usually targets init_boot on Android 13+">
+                    <StackPanel>
+                        <TextBlock Text="MAGISK" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Systemless root · topjohnwu/Magisk" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="BtnAPatch" Style="{StaticResource ManagerChoiceButton}" Click="Pick_Click" Tag="APatch"
+                        ToolTip="APatch — kernel-patch based root; the patched image usually targets boot">
+                    <StackPanel>
+                        <TextBlock Text="APATCH" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Kernel patch root · bmax121/APatch" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,4,20,14">
+                <Button x:Name="CancelButton" Content="CANCEL" Style="{StaticResource DialogButton}"
+                        IsCancel="True" IsDefault="True"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

@@ -131,6 +131,9 @@
     <Compile Include="Dialogs\WirelessPairDialog.xaml.cs">
       <DependentUpon>WirelessPairDialog.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Dialogs\ManagerPickDialog.xaml.cs">
+      <DependentUpon>ManagerPickDialog.xaml</DependentUpon>
+    </Compile>
     <Page Include="MainWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -161,6 +164,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Dialogs\WirelessPairDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Dialogs\ManagerPickDialog.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>

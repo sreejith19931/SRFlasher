@@ -1416,10 +1416,23 @@ namespace SRFlasher
             await _viewModel.PairWirelessAsync(dlg.PairAddress, dlg.PairCode, dlg.ConnectAddress);
         }
 
-        // v1.2 root flow: manager app — check, download, adb install.
+        // v1.2 root flow: manager app — check, download, adb install. With no
+        // staged patched image naming a manager, the user picks one first.
         private async void BtnGetManagerApp_Click(object sender, RoutedEventArgs e)
         {
-            await _viewModel.GetManagerAppAsync();
+            var staged = _viewModel.ResolveManagerAppName();
+            if (staged == null)
+            {
+                staged = Dialogs.ManagerPickDialog.Show(this);
+                if (staged == null) return;
+            }
+            await _viewModel.GetManagerAppAsync(staged);
+        }
+
+        // v1.3 noob flow: save the stock init_boot/boot for the manager to patch.
+        private async void BtnSaveStockBoot_Click(object sender, RoutedEventArgs e)
+        {
+            await _viewModel.SaveStockBootImageAsync();
         }
 
         // v1.2 root flow: ask the phone whether root actually works.
