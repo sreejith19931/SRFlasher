@@ -1780,6 +1780,13 @@
                                             <Run Text="5.  FLASH IMAGE → reboot → VERIFY ROOT. Done."/>
                                         </TextBlock>
                                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <Button x:Name="BtnGuidedRoot" Style="{StaticResource PrimaryButton}" Height="32" FontSize="11.5"
+                                                    Padding="14,0" Content="GUIDED ROOT — THE APP DRIVES"
+                                                    Click="BtnGuidedRoot_Click"
+                                                    IsEnabled="{Binding GuidedRootEnabled}"
+                                                    ToolTip="{Binding GuidedRootReason}"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                             <Button x:Name="BtnGetManagerAppGuide" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
                                                     Padding="14,0" Content="GET MANAGER APP"
                                                     Click="BtnGetManagerApp_Click"

@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 ## [Unreleased]
 
 ### Added
+- GUIDED ROOT — one button drives the whole rooting loop: it saves the
+  stock image (rebooting to the bootloader and back automatically if
+  needed), installs/updates and OPENS the manager app on the phone, PUSHES
+  the stock init_boot into the phone's Download folder, waits while the
+  user patches it in the manager (the only manual step), PULLS the patched
+  image back, stages it, confirms the partition, flashes it and reboots to
+  the system. VERIFY ROOT then gives the final answer.
 - COPY REPORT on the LOGS tab: a forum-ready Markdown report — device
   state, outcome counters and the recent log in a collapsible block, with
   the serial redacted to its last four characters so it can be pasted

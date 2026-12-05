@@ -848,6 +848,42 @@ namespace SRFlasher.ViewModels
         public async System.Threading.Tasks.Task SaveStockBootImageAsync()
         {
             if (IsFlashing || !SaveStockBootImageEnabled) return;
+            IsFlashing = true;
+            try
+            {
+                var savedPath = await FetchStockImageCoreAsync();
+                if (savedPath != null)
+                {
+                    Log("[Root] NEXT STEP: copy " + System.IO.Path.GetFileName(savedPath) +
+                        " to the phone (USB or any file manager), open the manager app → Install → " +
+                        "'Select and Patch a File', pick it, then copy the PATCHED image it produces " +
+                        "back to the PC and drop it on this tab — or use GUIDED ROOT, which does the " +
+                        "copying for you.");
+                    NoteSessionBackup("Stock " + System.IO.Path.GetFileName(savedPath) + " saved for patching");
+                    ShowToast("Success", "Stock image saved",
+                        System.IO.Path.GetFileName(savedPath) + " is in the PC folder — the next step is in the LOGS tab.");
+                    try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + savedPath + "\""); } catch { }
+                }
+                else
+                {
+                    Log("[ERROR] The stock " + StockPatchPartition(IsAbDevice) + " image could not be fetched — this bootloader may not " +
+                        "expose it. The ROM zip's payload also contains it: extract with the ROM flash, or use " +
+                        "a payload dumper.");
+                    ShowToast("Error", "Could not save the image",
+                        "fastboot fetch refused — the LOGS tab lists alternatives.");
+                }
+            }
+            finally
+            {
+                IsFlashing = false;
+                RefreshButtonStates();
+            }
+        }
+
+        /// <summary>The fetch itself: slot-aware candidates, size check,
+        /// logging — no toasts, no dialogs. Returns the saved path or null.</summary>
+        private async System.Threading.Tasks.Task<string> FetchStockImageCoreAsync()
+        {
             var partition = StockPatchPartition(IsAbDevice);
             var dir = System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
@@ -860,53 +896,265 @@ namespace SRFlasher.ViewModels
                 ? new[] { partition + _currentActiveSlot.Trim().ToLowerInvariant(), partition }
                 : new[] { partition };
 
-            IsFlashing = true;
-            try
+            string savedPath = null;
+            foreach (var part in candidates)
             {
-                string savedPath = null;
-                foreach (var part in candidates)
+                var file = System.IO.Path.Combine(dir, part + ".img");
+                Log("[Root] Saving the stock " + part + " image to the PC...");
+                var output = await RunFastbootAsync("fetch " + part + " \"" + file + "\"",
+                    TimeSpan.FromMinutes(8));
+                if (File.Exists(file) && new FileInfo(file).Length > 512)
                 {
-                    var file = System.IO.Path.Combine(dir, part + ".img");
-                    Log("[Root] Saving the stock " + part + " image to the PC...");
-                    var output = await RunFastbootAsync("fetch " + part + " \"" + file + "\"",
-                        TimeSpan.FromMinutes(8));
-                    if (File.Exists(file) && new FileInfo(file).Length > 512)
-                    {
-                        savedPath = file;
-                        Log("[✓] Stock " + part + " saved: " + file + " (" +
-                            (new FileInfo(file).Length / 1024) + " KB).");
-                        break;
-                    }
-                    try { if (File.Exists(file)) File.Delete(file); } catch { }
-                    Log("[Root] " + part + " not fetchable on this device" +
-                        (candidates.Length > 1 ? " — trying the next name" : "") + ".");
+                    savedPath = file;
+                    Log("[✓] Stock " + part + " saved: " + file + " (" +
+                        (new FileInfo(file).Length / 1024) + " KB).");
+                    break;
                 }
+                try { if (File.Exists(file)) File.Delete(file); } catch { }
+                Log("[Root] " + part + " not fetchable on this device" +
+                    (candidates.Length > 1 ? " — trying the next name" : "") + ".");
+            }
+            return savedPath;
+        }
 
-                if (savedPath != null)
-                {
-                    Log("[Root] NEXT STEP: copy " + System.IO.Path.GetFileName(savedPath) +
-                        " to the phone (USB or any file manager), open the manager app → Install → " +
-                        "'Select and Patch a File', pick it, then copy the PATCHED image it produces " +
-                        "back to the PC and drop it on this tab.");
-                    NoteSessionBackup("Stock " + System.IO.Path.GetFileName(savedPath) + " saved for patching");
-                    ShowToast("Success", "Stock image saved",
-                        System.IO.Path.GetFileName(savedPath) + " is in the PC folder — the next step is in the LOGS tab.");
-                    try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + savedPath + "\""); } catch { }
-                }
-                else
-                {
-                    Log("[ERROR] The stock " + partition + " image could not be fetched — this bootloader may not " +
-                        "expose it. The ROM zip's payload also contains it: extract with the ROM flash, or use " +
-                        "a payload dumper.");
-                    ShowToast("Error", "Could not save the image",
-                        "fastboot fetch refused — the LOGS tab lists alternatives.");
-                }
-            }
-            finally
+        /// <summary>The saved stock patching image for THIS device, or null.</summary>
+        public string SavedStockImagePath()
+        {
+            var serial = string.IsNullOrWhiteSpace(CurrentDeviceSerial) ? "unknown" : CurrentDeviceSerial;
+            var partition = StockPatchPartition(IsAbDevice);
+            var dir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "SRFlasher", "SavedImages", serial);
+            var candidates = IsAbDevice && !string.IsNullOrWhiteSpace(_currentActiveSlot)
+                ? new[] { partition + _currentActiveSlot.Trim().ToLowerInvariant(), partition }
+                : new[] { partition };
+            foreach (var part in candidates)
             {
-                IsFlashing = false;
-                RefreshButtonStates();
+                var file = System.IO.Path.Combine(dir, part + ".img");
+                if (File.Exists(file) && new FileInfo(file).Length > 512)
+                    return file;
             }
+            return null;
+        }
+
+        // --- GUIDED ROOT (v1.3) ---
+        // The whole rooting loop with the app driving: stock image saved
+        // (auto-fetched through the bootloader if needed), manager APK
+        // installed and OPENED on the phone, stock image PUSHED to the
+        // phone's Download folder, the user patches it in the manager (the
+        // only manual step), the patched image is PULLED back, staged and
+        // flashed, and the phone reboots to system. The code-behind owns the
+        // dialogs; these are the phone-side primitives.
+        public bool GuidedRootEnabled => !IsFlashing && DeviceConnected && IsModeAdb &&
+            _currentPhoneMode != DeviceMode.Unauthorized;
+
+        public string GuidedRootReason
+        {
+            get
+            {
+                if (IsFlashing) return "An operation is in progress";
+                if (!DeviceConnected) return "Needs the phone connected over adb";
+                if (_currentPhoneMode == DeviceMode.Unauthorized)
+                    return "Accept the USB debugging prompt on the phone first";
+                if (!IsModeAdb) return "Needs the phone booted into the system (adb mode)";
+                return "Drives the whole rooting loop: saves the stock image, installs and opens " +
+                    "the manager, pushes the image to the phone, pulls the patched result back " +
+                    "and flashes it — you only do the patching on the phone";
+            }
+        }
+
+        /// <summary>Preflight: adb + system mode, unlocked bootloader, and a
+        /// saved stock image — auto-fetched through the bootloader when
+        /// missing. Returns false with the reason logged/toasted.</summary>
+        public async System.Threading.Tasks.Task<bool> GuidedRootPreflightAsync()
+        {
+            if (IsFlashing) return false;
+            if (!DeviceConnected || !IsModeAdb || _currentPhoneMode == DeviceMode.Unauthorized)
+            {
+                ShowToast("Info", "Phone not ready",
+                    "Connect the phone over adb, boot it into the system and accept the debugging prompt.");
+                return false;
+            }
+            if (_currentLockStatus == "Locked")
+            {
+                ShowToast("Error", "Bootloader is locked",
+                    "Rooting needs an unlocked bootloader — the DEVICE tab shows the lock state.");
+                return false;
+            }
+
+            var existing = SavedStockImagePath();
+            if (existing != null)
+            {
+                Log("[Root] Stock image already saved: " + existing);
+                return true;
+            }
+
+            // Auto-chain: reboot to the bootloader, fetch the stock image,
+            // reboot back, and wait for the system to come up.
+            Log("[Root] No saved stock image yet — rebooting to the bootloader to fetch one...");
+            var rb = await _flashService.RebootToBootloaderAsync(CurrentDeviceSerial, AbortToken);
+            if (!rb.Success)
+            {
+                Log("[ERROR] Reboot to bootloader failed: " + rb.Message);
+                ShowToast("Error", "Reboot failed", rb.Message);
+                return false;
+            }
+            var inFastboot = false;
+            for (var i = 0; i < 20 && !inFastboot; i++)
+            {
+                await System.Threading.Tasks.Task.Delay(1500, AbortToken);
+                inFastboot = await _flashService.IsDeviceInFastbootAsync(CurrentDeviceSerial, AbortToken);
+            }
+            if (!inFastboot)
+            {
+                ShowToast("Error", "Bootloader not reached",
+                    "The phone did not reach fastboot within 30 seconds — save the stock image manually (SAVE STOCK INIT_BOOT) and try again.");
+                return false;
+            }
+            string saved;
+            IsFlashing = true;
+            try { saved = await FetchStockImageCoreAsync(); }
+            finally { IsFlashing = false; RefreshButtonStates(); }
+            if (saved == null)
+            {
+                ShowToast("Error", "Could not save the image",
+                    "fastboot fetch refused — the LOGS tab lists alternatives.");
+                return false;
+            }
+            Log("[Root] Stock image saved — rebooting back to the system...");
+            await _flashService.RebootAsync(CurrentDeviceSerial, "system", _cts?.Token ?? CancellationToken.None);
+            var backInAdb = false;
+            for (var i = 0; i < 40 && !backInAdb; i++)
+            {
+                await System.Threading.Tasks.Task.Delay(3000, AbortToken);
+                backInAdb = await _flashService.DetectModeAsync(CurrentDeviceSerial, AbortToken) == "AdbSystem";
+            }
+            if (!backInAdb)
+            {
+                ShowToast("Info", "Waiting for the phone",
+                    "The stock image is saved on the PC. The phone is still booting — try GUIDED ROOT again once it's up.");
+                return false;
+            }
+            Log("[✓] Phone is back in the system — continuing.");
+            return true;
+        }
+
+        /// <summary>Opens the manager app on the phone (monkey launch intent
+        /// — no activity name needed). Returns the package launched, or null.</summary>
+        public async System.Threading.Tasks.Task<string> OpenManagerOnPhoneAsync(string managerName)
+        {
+            var app = ManagerApps.ByName(managerName);
+            if (app == null) return null;
+            var adb = ToolPathResolver.GetToolPath("adb");
+            var packages = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + CurrentDeviceSerial + "\" shell pm list packages",
+                TimeSpan.FromSeconds(30), AbortToken);
+            var pkg = ManagerApps.FindInstalledPackage(app, packages);
+            if (pkg == null)
+            {
+                Log("[ERROR] " + app.Name + "'s app is not on the phone — GET MANAGER APP should install it first.");
+                ShowToast("Error", "Manager not installed",
+                    "Install the manager app first (GET MANAGER APP), then run GUIDED ROOT again.");
+                return null;
+            }
+            Log("[Root] Opening " + app.Name + " on the phone (" + pkg + ")...");
+            var launch = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + CurrentDeviceSerial + "\" shell monkey -p " + pkg +
+                " -c android.intent.category.LAUNCHER 1",
+                TimeSpan.FromSeconds(30), AbortToken);
+            if ((launch ?? "").IndexOf("Events injected: 1", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                Log("[Root] Launch may have failed: " + (launch ?? "").Trim());
+                Log("[Root] Open the manager app manually and continue.");
+            }
+            return pkg;
+        }
+
+        /// <summary>Pushes the saved stock image to the phone's Download
+        /// folder. Returns the remote path, or null.</summary>
+        public async System.Threading.Tasks.Task<string> PushStockImageToPhoneAsync()
+        {
+            var stock = SavedStockImagePath();
+            if (stock == null)
+            {
+                ShowToast("Error", "No stock image on the PC",
+                    "Save the stock image first (SAVE STOCK INIT_BOOT). GUIDED ROOT normally does this for you.");
+                return null;
+            }
+            var adb = ToolPathResolver.GetToolPath("adb");
+            var remote = "/storage/emulated/0/Download/" + System.IO.Path.GetFileName(stock);
+            Log("[Root] Pushing " + System.IO.Path.GetFileName(stock) + " to the phone's Download folder...");
+            var push = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + CurrentDeviceSerial + "\" push \"" + stock + "\" \"" + remote + "\"",
+                TimeSpan.FromMinutes(4), AbortToken);
+            if ((push ?? "").IndexOf("file pushed", StringComparison.OrdinalIgnoreCase) < 0 &&
+                (push ?? "").IndexOf("bytes", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                Log("[ERROR] Push failed: " + (push ?? "").Trim());
+                ShowToast("Error", "Push failed", "The stock image did not reach the phone — details in the LOGS tab.");
+                return null;
+            }
+            Log("[✓] Stock image is on the phone: " + remote);
+            return remote;
+        }
+
+        /// <summary>Scans the phone's Download folder for the patched image
+        /// (the newest .img that is NOT the stock file just pushed), pulls it
+        /// to the PC and stages it for the root flash. Returns the local
+        /// path, or null. Retries briefly — the manager writes the file
+        /// asynchronously after its progress bar completes.</summary>
+        public async System.Threading.Tasks.Task<string> PullPatchedImageFromPhoneAsync(string pushedStockRemote)
+        {
+            var adb = ToolPathResolver.GetToolPath("adb");
+            var pushedName = pushedStockRemote == null ? "" :
+                pushedStockRemote.Substring(pushedStockRemote.LastIndexOf('/') + 1);
+            string remoteName = null;
+            for (var attempt = 1; attempt <= 4 && remoteName == null; attempt++)
+            {
+                if (attempt > 1) await System.Threading.Tasks.Task.Delay(3000, AbortToken);
+                var listing = await GetCombinedToolOutputAsync(adb,
+                    "-s \"" + CurrentDeviceSerial + "\" shell ls -t /storage/emulated/0/Download",
+                    TimeSpan.FromSeconds(30), AbortToken);
+                foreach (var rawLine in (listing ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var line = rawLine.Trim();
+                    if (!line.EndsWith(".img", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (string.Equals(line, pushedName, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (line.IndexOf(" stock", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    remoteName = line;
+                    break;
+                }
+                if (remoteName == null && attempt < 4)
+                    Log("[Root] No patched image in Download yet (check " + attempt + " of 3)... finish the patch on the phone.");
+            }
+            if (remoteName == null)
+            {
+                Log("[ERROR] No patched image appeared in the phone's Download folder.");
+                Log("    Did the manager finish? It names the file 'patched' or after the manager. Press GUIDED ROOT again once it does.");
+                ShowToast("Error", "Nothing to pull",
+                    "No patched .img was found in the phone's Download folder — make sure the manager finished patching.");
+                return null;
+            }
+
+            var localDir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "SRFlasher", "SavedImages",
+                string.IsNullOrWhiteSpace(CurrentDeviceSerial) ? "unknown" : CurrentDeviceSerial, "patched");
+            Directory.CreateDirectory(localDir);
+            var localPath = System.IO.Path.Combine(localDir, remoteName);
+            Log("[Root] Found patched image: " + remoteName + " — pulling it to the PC...");
+            var pull = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + CurrentDeviceSerial + "\" pull \"/storage/emulated/0/Download/" + remoteName + "\" \"" + localPath + "\"",
+                TimeSpan.FromMinutes(4), AbortToken);
+            if (!File.Exists(localPath) || new FileInfo(localPath).Length < 512)
+            {
+                Log("[ERROR] Pull failed: " + (pull ?? "").Trim());
+                ShowToast("Error", "Pull failed", "The patched image did not come back to the PC — details in the LOGS tab.");
+                return null;
+            }
+            Log("[✓] Patched image on the PC: " + localPath);
+            RecoveryFilePath = localPath;
+            return localPath;
         }
 
         // --- VERIFY ROOT (v1.2 root flow) ---

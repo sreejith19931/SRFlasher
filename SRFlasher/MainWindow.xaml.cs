@@ -1437,6 +1437,65 @@ namespace SRFlasher
             await _viewModel.SaveStockBootImageAsync();
         }
 
+        // v1.3 GUIDED ROOT: the app drives the whole loop — the only manual
+        // step is patching the pushed image inside the manager on the phone.
+        private async void BtnGuidedRoot_Click(object sender, RoutedEventArgs e)
+        {
+            // 1. Preflight: adb, unlocked bootloader, stock image (auto-fetched
+            //    through the bootloader when missing).
+            if (!await _viewModel.GuidedRootPreflightAsync())
+                return;
+
+            // 2. Manager app installed / updated; the user picks when unknown.
+            var staged = _viewModel.ResolveManagerAppName();
+            if (staged == null)
+            {
+                staged = Dialogs.ManagerPickDialog.Show(this);
+                if (staged == null) return;
+            }
+            await _viewModel.GetManagerAppAsync(staged);
+
+            // 3. Open the manager on the phone and push the stock image next
+            //    to it, so 'Select and Patch a File' can see it immediately.
+            if (await _viewModel.OpenManagerOnPhoneAsync(staged) == null) return;
+            var remote = await _viewModel.PushStockImageToPhoneAsync();
+            if (remote == null) return;
+
+            // 4. The ONE manual step: patch on the phone.
+            var proceed = ConfirmDialog.Show(this,
+                "PATCH IT ON THE PHONE",
+                "The stock image is now in the phone's Download folder and the manager app is open.\n\n" +
+                "On the phone:\n" +
+                "   1. Open the manager's Install screen.\n" +
+                "   2. Choose 'Select and Patch a File'.\n" +
+                "   3. Pick the image that was just pushed (Download folder).\n" +
+                "   4. Let it patch — it writes a NEW .img file when done.\n\n" +
+                "Press I'VE PATCHED IT when the manager shows it is finished.",
+                "I'VE PATCHED IT", "CANCEL", danger: false);
+            if (!proceed) return;
+
+            // 5. Pull the patched image back and stage it.
+            var pulled = await _viewModel.PullPatchedImageFromPhoneAsync(remote);
+            if (pulled == null) return;
+
+            // 6. Confirm the target partition (header-detected) and flash —
+            //    the flash chain reboots to the bootloader, writes the image
+            //    (stock chain backed up first) and reboots to the system.
+            var detected = _viewModel.AdditionalImageDetectedPartition;
+            var chosen = Dialogs.RootFlashDialog.Show(this,
+                "Confirm Root Flash",
+                "The manager's patched image is staged. Writing it to the wrong partition can " +
+                "leave the phone unable to boot — the header detection is the default.\n\n" +
+                "!!Writing '" + System.IO.Path.GetFileName(pulled) + "'",
+                detected, _viewModel.CurrentActiveSlot, _viewModel.AdditionalImageBothSlots);
+            if (chosen == null) return;
+            await _viewModel.FlashDroppedImageAsync(isRootBoot: true, partitionOverride: chosen);
+
+            // The flash chain reboots to the system by itself; after the boot
+            // VERIFY ROOT gives the final answer.
+            _viewModel.Log("[Root] GUIDED ROOT done through the flash — after the phone boots, press VERIFY ROOT.");
+        }
+
         // v1.2 root flow: ask the phone whether root actually works.
         private async void BtnVerifyRoot_Click(object sender, RoutedEventArgs e)
         {
