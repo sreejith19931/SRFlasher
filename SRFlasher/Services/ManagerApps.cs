@@ -27,9 +27,15 @@ namespace SRFlasher.Services
             /// <summary>Token that also matches SPOOFED manager package names
             /// (KernelSU Next renames its package when the user asks it to).</summary>
             public string SpoofToken { get; }
+            /// <summary>When a release ships both a normal and a SPOOFED APK
+            /// (KernelSU Next does), prefer the spoofed build — the renamed
+            /// package is the point of that variant: it hides root from
+            /// detection. Managers without a spoofed variant ignore this.</summary>
+            public bool PreferSpoofed { get; }
 
             public ManagerApp(string name, string repoOwner, string repoName,
-                string[] packageHints, string apkNameHint, string spoofToken)
+                string[] packageHints, string apkNameHint, string spoofToken,
+                bool preferSpoofed = false)
             {
                 Name = name;
                 RepoOwner = repoOwner;
@@ -37,6 +43,7 @@ namespace SRFlasher.Services
                 PackageHints = packageHints;
                 ApkNameHint = apkNameHint;
                 SpoofToken = spoofToken;
+                PreferSpoofed = preferSpoofed;
             }
 
             public string ReleasesPage =>
@@ -49,17 +56,28 @@ namespace SRFlasher.Services
             "magisk", "magisk");
 
         public static readonly ManagerApp KernelSU = new ManagerApp(
-            "KernelSU", "rifsxd", "KernelSU-Next",
+            "KernelSU", "KernelSU-Next", "KernelSU-Next",
             new[] { "com.rifsxd.ksunext", "com.rifsxd.kernelsu", "me.weishu.kernelsu" },
-            "kernelsu", "kernelsu");
+            "kernelsu", "kernelsu", preferSpoofed: true);
 
         public static readonly ManagerApp APatch = new ManagerApp(
             "APatch", "bmax121", "APatch",
             new[] { "com.bpatch.android.ui" },
             "apatch", "apatch");
 
+        // BakaSU — formerly ReSukiSU (the project renamed; both names kept so
+        // staged images and old references keep working). Its manager package
+        // is com.resukisu.resukisu. Releases are frequently all pre-release,
+        // so the releases-list fallback in FetchLatestApkUrlAsync matters.
+        public static readonly ManagerApp BakaSU = new ManagerApp(
+            "BakaSU", "Baka-SU", "BakaSU",
+            new[] { "com.resukisu.resukisu", "com.sukisu.ultra" },
+            "universal", "resukisu");
+
+        public static readonly ManagerApp ReSukiSU = BakaSU;
+
         /// <summary>All known managers, in the order the picker shows them.</summary>
-        public static readonly ManagerApp[] All = { KernelSU, Magisk, APatch };
+        public static readonly ManagerApp[] All = { KernelSU, BakaSU, Magisk, APatch };
 
         /// <summary>The manager by display name, or null.</summary>
         public static ManagerApp ByName(string name)
@@ -69,6 +87,9 @@ namespace SRFlasher.Services
                 if (string.Equals(app.Name, name, StringComparison.OrdinalIgnoreCase))
                     return app;
             }
+            // The renamed project answers to its old name too.
+            if (string.Equals(name, "ReSukiSU", StringComparison.OrdinalIgnoreCase))
+                return BakaSU;
             return null;
         }
 
@@ -83,6 +104,7 @@ namespace SRFlasher.Services
             if (manager == "Magisk") return Magisk;
             if (manager == "KernelSU") return KernelSU;
             if (manager == "APatch") return APatch;
+            if (manager == "BakaSU") return BakaSU;
             return null;
         }
 
@@ -123,11 +145,13 @@ namespace SRFlasher.Services
         /// names containing the manager token. Null when the release ships
         /// no apk (some projects only attach zips).
         /// </summary>
-        internal static string ExtractApkUrl(string json, string apkNameHint)
+        internal static string ExtractApkUrl(string json, ManagerApp app)
         {
             if (string.IsNullOrEmpty(json)) return null;
+            var apkNameHint = app?.ApkNameHint;
             const string marker = "browser_download_url\":\"";
-            var first = (string)null;
+            string best = null;
+            var bestScore = int.MinValue;
             var searchStart = 0;
             while (true)
             {
@@ -139,22 +163,72 @@ namespace SRFlasher.Services
                 var candidate = json.Substring(start, end - start);
                 searchStart = end;
                 if (!candidate.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)) continue;
-                if (first == null) first = candidate;
-                if (candidate.IndexOf(apkNameHint ?? "", StringComparison.OrdinalIgnoreCase) >= 0)
-                    return candidate;
+                // Score the FILE NAME only — the full URL contains the repo
+                // path (topjohnwu/Magisk), which would make every asset of
+                // that repo match the "magisk" hint and let app-debug.apk
+                // tie with the real APK.
+                var fileName = candidate.Substring(candidate.LastIndexOf('/') + 1);
+                // Score rather than first-match: the hint still decides, and
+                // when a release ships BOTH a normal and a SPOOFED APK
+                // (KernelSU Next does), the manager's preference picks the
+                // variant — spoofed hides root, plain is the standard build.
+                var score = 0;
+                if (!string.IsNullOrEmpty(apkNameHint) &&
+                    fileName.IndexOf(apkNameHint, StringComparison.OrdinalIgnoreCase) >= 0)
+                    score += 2;
+                if (fileName.IndexOf("spoofed", StringComparison.OrdinalIgnoreCase) >= 0)
+                    score += (app != null && app.PreferSpoofed) ? 1 : -1;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = candidate;
+                }
             }
-            return first;
+            return best;
         }
 
         /// <summary>
         /// Ask GitHub for the manager's latest release and return the APK's
-        /// download URL (null when offline or no apk asset).
+        /// download URL (null when offline or no apk asset). Falls back to
+        /// the releases LIST when 'latest' yields nothing — a repo whose
+        /// releases are all pre-releases (or that moved orgs, like KernelSU
+        /// Next did from rifsxd) answers 404 or an empty array there.
         /// </summary>
         public static async Task<string> FetchLatestApkUrlAsync(ManagerApp app, CancellationToken ct)
         {
             try
             {
-                var url = "https://api.github.com/repos/" + app.RepoOwner + "/" + app.RepoName + "/releases/latest";
+                var base_ = "https://api.github.com/repos/" + app.RepoOwner + "/" + app.RepoName + "/";
+                var json = await FetchJsonAsync(base_ + "releases/latest", ct);
+                var url = ExtractApkUrl(json, app);
+                if (url != null) return url;
+
+                var list = await FetchJsonAsync(base_ + "releases?per_page=10", ct);
+                if (string.IsNullOrEmpty(list)) return null;
+                foreach (var chunk in list.Split(new[] { "{\"url\":" }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (chunk.IndexOf("\"draft\":true", StringComparison.Ordinal) >= 0)
+                        continue;
+                    var candidate = ExtractApkUrl(chunk, app);
+                    if (candidate != null) return candidate;
+                }
+                return null;
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>One authenticated-shaped GitHub API GET; null on any failure.</summary>
+        private static async Task<string> FetchJsonAsync(string url, CancellationToken ct)
+        {
+            try
+            {
                 var request = (HttpWebRequest)WebRequest.Create(url);
                 request.UserAgent = "SRFlasher/1.0 (manager app lookup; +https://github.com/sreejith19931/SRFlasher)";
                 request.Timeout = 10000;
@@ -165,8 +239,7 @@ namespace SRFlasher.Services
                 using (var stream = response.GetResponseStream())
                 using (var reader = new StreamReader(stream, Encoding.UTF8))
                 {
-                    var json = await reader.ReadToEndAsync().ConfigureAwait(false);
-                    return ExtractApkUrl(json, app.ApkNameHint);
+                    return await reader.ReadToEndAsync().ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)

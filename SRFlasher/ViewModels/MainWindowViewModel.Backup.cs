@@ -959,7 +959,7 @@ namespace SRFlasher.ViewModels
                     "-s \"" + CurrentDeviceSerial + "\" shell pm list packages",
                     TimeSpan.FromSeconds(30), AbortToken);
                 var managerHit = "";
-                foreach (var candidate in new[] { Services.ManagerApps.KernelSU, Services.ManagerApps.Magisk, Services.ManagerApps.APatch })
+                foreach (var candidate in Services.ManagerApps.All)
                 {
                     var hit = Services.ManagerApps.FindInstalledPackage(candidate, packages);
                     if (hit != null) { managerHit = candidate.Name + " app installed (" + hit + ")"; break; }

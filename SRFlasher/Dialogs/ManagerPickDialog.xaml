@@ -81,6 +81,13 @@
                         <TextBlock Text="Kernel-based root · rifsxd/KernelSU-Next" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
                     </StackPanel>
                 </Button>
+                <Button x:Name="BtnBakaSU" Style="{StaticResource ManagerChoiceButton}" Margin="0,12,0,0" Click="Pick_Click" Tag="BakaSU"
+                        ToolTip="BakaSU (formerly ReSukiSU) — KernelSU downstream with built-in SUSFS management">
+                    <StackPanel>
+                        <TextBlock Text="BAKASU (FORMERLY RESUKISU)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="KernelSU downstream · Baka-SU/BakaSU" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="BtnMagisk" Style="{StaticResource ManagerChoiceButton}" Click="Pick_Click" Tag="Magisk"
                         ToolTip="Magisk — the classic systemless root; the patched image usually targets init_boot on Android 13+">
                     <StackPanel>

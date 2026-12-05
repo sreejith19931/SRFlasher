@@ -22,10 +22,13 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
   'Select and Patch a File'. This was the missing piece of the rooting
   loop; until now nothing told a newcomer where that image comes from.
 - GET MANAGER APP works standalone: with no patched image staged it asks
-  which manager to install (KernelSU Next / Magisk / APatch), checks the
-  phone first, and only downloads the official APK when nothing is
-  installed. The manager must exist before a patched image can be made —
-  the old requirement to stage an image first was backwards.
+  which manager to install (KernelSU Next / BakaSU / Magisk / APatch),
+  checks the phone first, and only downloads the official APK when
+  nothing is installed. The manager must exist before a patched image can
+  be made — the old requirement to stage an image first was backwards.
+- BakaSU (formerly ReSukiSU) is a known manager: the picker installs its
+  APK, staged images named ReSukiSU/BakaSU are routed to it, and its
+  all-prerelease releases are found through the recent-releases fallback.
 - STEPS filter chip on the LOGS tab: one press shows only the flash
   pipeline's own steps — partition writes, stage transitions, reboots,
   sideload progress and extraction.

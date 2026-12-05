@@ -53,6 +53,7 @@ namespace SRFlasher.Utilities
         {
             var name = (fileName ?? "").ToLowerInvariant();
             if (name.Contains("kernelsu")) return "KernelSU";
+            if (name.Contains("resukisu") || name.Contains("bakasu")) return "BakaSU";
             if (name.Contains("apatch")) return "APatch";
             if (name.Contains("magisk")) return "Magisk";
             return "Patched";

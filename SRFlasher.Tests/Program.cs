@@ -243,8 +243,12 @@ namespace SRFlasher.Tests
             Check("ByName APatch", SRFlasher.Services.ManagerApps.ByName("APatch") == SRFlasher.Services.ManagerApps.APatch);
             Check("ByName unknown -> null", SRFlasher.Services.ManagerApps.ByName("SuperSU") == null);
             Check("ByName null -> null", SRFlasher.Services.ManagerApps.ByName(null) == null);
-            Check("All has three managers", SRFlasher.Services.ManagerApps.All.Length == 3);
-            Check("names unique", SRFlasher.Services.ManagerApps.All.Select(a => a.Name).Distinct().Count() == 3);
+            Check("All has four managers", SRFlasher.Services.ManagerApps.All.Length == 4);
+            Check("names unique", SRFlasher.Services.ManagerApps.All.Select(a => a.Name).Distinct().Count() == 4);
+            Check("ByImageName resukisu -> BakaSU", SRFlasher.Services.ManagerApps.ForImageName("ReSukiSU_patched-30600.img") == SRFlasher.Services.ManagerApps.BakaSU);
+            Check("ByImageName bakasu -> BakaSU", SRFlasher.Services.ManagerApps.ForImageName("BakaSU_kernel_patched.img") == SRFlasher.Services.ManagerApps.BakaSU);
+            Check("ByName ReSukiSU -> BakaSU", SRFlasher.Services.ManagerApps.ByName("ReSukiSU") == SRFlasher.Services.ManagerApps.BakaSU);
+            Check("routing: bakasu via ManagerNameForImage", SRFlasher.Utilities.AdditionalFileRules.ManagerNameForImage("bakasu_patched.img") == "BakaSU");
             Check("stock partition A/B -> init_boot", SRFlasher.ViewModels.MainWindowViewModel.StockPatchPartition(true) == "init_boot");
             Check("stock partition A-only -> boot", SRFlasher.ViewModels.MainWindowViewModel.StockPatchPartition(false) == "boot");
         }
@@ -275,12 +279,35 @@ namespace SRFlasher.Tests
                 "{\"name\":\"notes.md\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.2/notes.md\"}," +
                 "{\"name\":\"manager.apk\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.2/app-debug.apk\"}," +
                 "{\"name\":\"KernelSU_Next.apk\",\"browser_download_url\":\"https://github.com/o/r/releases/download/v1.2/KernelSU_Next.apk\"}]}";
-            Check("apk preferred by token", SRFlasher.Services.ManagerApps.ExtractApkUrl(releaseJson, "kernelsu") ==
+            Check("apk preferred by token", SRFlasher.Services.ManagerApps.ExtractApkUrl(releaseJson, SRFlasher.Services.ManagerApps.KernelSU) ==
                 "https://github.com/o/r/releases/download/v1.2/KernelSU_Next.apk");
-            Check("apk falls back to first", SRFlasher.Services.ManagerApps.ExtractApkUrl(releaseJson, "apatch") ==
+            Check("apk falls back to first", SRFlasher.Services.ManagerApps.ExtractApkUrl(releaseJson, SRFlasher.Services.ManagerApps.APatch) ==
                 "https://github.com/o/r/releases/download/v1.2/app-debug.apk");
-            Check("no apk -> null", SRFlasher.Services.ManagerApps.ExtractApkUrl("{\"assets\":[]}", "magisk") == null);
-            Check("null json -> null", SRFlasher.Services.ManagerApps.ExtractApkUrl(null, "magisk") == null);
+            Check("no apk -> null", SRFlasher.Services.ManagerApps.ExtractApkUrl("{\"assets\":[]}", SRFlasher.Services.ManagerApps.Magisk) == null);
+            Check("null json -> null", SRFlasher.Services.ManagerApps.ExtractApkUrl(null, SRFlasher.Services.ManagerApps.Magisk) == null);
+
+            // KernelSU Next ships a plain and a SPOOFED variant — the spoofed
+            // build is preferred (renamed package hides root).
+            const string ksuPair =
+                "{\"assets\": [" +
+                "{\"name\":\"spoofed\",\"browser_download_url\":\"https://x/KernelSU_Next_v3-spoofed_33355-release.apk\"}," +
+                "{\"name\":\"plain\",\"browser_download_url\":\"https://x/KernelSU_Next_v3_33355-release.apk\"}]}";
+            Check("kernelsu prefers spoofed", SRFlasher.Services.ManagerApps.ExtractApkUrl(ksuPair, SRFlasher.Services.ManagerApps.KernelSU) ==
+                "https://x/KernelSU_Next_v3-spoofed_33355-release.apk");
+            Check("magisk prefers plain", SRFlasher.Services.ManagerApps.ExtractApkUrl(ksuPair.Replace("KernelSU_Next", "Magisk"), SRFlasher.Services.ManagerApps.Magisk) ==
+                "https://x/Magisk_v3_33355-release.apk");
+            Check("repo moved to KernelSU-Next org", SRFlasher.Services.ManagerApps.KernelSU.RepoOwner == "KernelSU-Next" &&
+                SRFlasher.Services.ManagerApps.KernelSU.ReleasesPage == "https://github.com/KernelSU-Next/KernelSU-Next/releases");
+
+            // The hint must match the FILE NAME, not the whole URL — a repo
+            // path containing the hint (topjohnwu/Magisk) would otherwise let
+            // app-debug.apk tie with the real APK and win by order.
+            const string urlTrap =
+                "{\"assets\": [" +
+                "{\"name\":\"a\",\"browser_download_url\":\"https://github.com/topjohnwu/Magisk/releases/download/v31.1/app-debug.apk\"}," +
+                "{\"name\":\"b\",\"browser_download_url\":\"https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk\"}]}";
+            Check("hint matches file name not url path", SRFlasher.Services.ManagerApps.ExtractApkUrl(urlTrap, SRFlasher.Services.ManagerApps.Magisk) ==
+                "https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk");
         }
 
         private static void RecoveryInstallerZipTests()
