@@ -57,18 +57,24 @@ namespace SRFlasher.Tests
         }
 
         // The app must ship its own platform-tools so it works on a machine
-        // with no adb/fastboot installed. These files are Content items in
-        // SRFlasher.csproj (CopyToOutputDirectory=PreserveNewest) and are
-        // packed into the portable release. If any of them goes missing from
-        // the build output, the app silently degrades — so the tests lock
-        // them down.
+        // with no adb/fastboot installed. In the all-in-one build the tools
+        // and brand logos are EMBEDDED in the exe and self-extracted to the
+        // per-user folder on first launch (Utilities/BundledTools.cs). The
+        // tests lock down both halves: the embedded payload exists, and
+        // after extraction the resolver finds every tool.
         private static void BundledToolsTests()
         {
             Console.WriteLine("--- Bundled platform-tools ---");
-            var tools = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools");
-            foreach (var name in new[] { "adb.exe", "fastboot.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "payload-dumper-go.exe" })
-                Check(name + " bundled in output tools\\", System.IO.File.Exists(System.IO.Path.Combine(tools, name)));
+            var names = typeof(SRFlasher.App).Assembly.GetManifestResourceNames();
+            foreach (var name in new[]
+            {
+                "SRFlasher.tools.adb.exe", "SRFlasher.tools.fastboot.exe",
+                "SRFlasher.tools.AdbWinApi.dll", "SRFlasher.tools.AdbWinUsbApi.dll",
+                "SRFlasher.tools.payload-dumper-go.exe"
+            })
+                Check(name + " embedded in the assembly", names.Contains(name));
 
+            SRFlasher.Utilities.BundledTools.EnsureExtracted();
             Check("ToolPathResolver resolves adb", System.IO.File.Exists(SRFlasher.Services.ToolPathResolver.GetToolPath("adb")));
             Check("ToolPathResolver resolves fastboot", System.IO.File.Exists(SRFlasher.Services.ToolPathResolver.GetToolPath("fastboot")));
             Check("ToolPathResolver resolves payload-dumper-go", System.IO.File.Exists(SRFlasher.Services.ToolPathResolver.GetToolPath("payload-dumper-go")));

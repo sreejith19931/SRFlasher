@@ -1,0 +1,39 @@
+﻿<Project>
+    <Import Project="$(MSBuildProjectDirectory)\ILRepack.Config.props" Condition="Exists('$(MSBuildProjectDirectory)\ILRepack.Config.props')"/>
+
+    <PropertyGroup>
+        <ILRepackTargetsFile Condition="$(ILRepackTargetsFile) == ''">$(MSBuildProjectDirectory)\ILRepack.targets</ILRepackTargetsFile>
+    </PropertyGroup>
+
+    <UsingTask AssemblyFile="$(MSBuildThisFileDirectory)ILRepack.Lib.MSBuild.Task.dll" TaskName="ILRepack"/>
+    <Import Project="$(ILRepackTargetsFile)" Condition="Exists('$(ILRepackTargetsFile)') and '$(IsCrossTargetingBuild)' != 'true'"/>
+    <Target Name="ILRepack" AfterTargets="Build" Condition="$(Configuration.Contains('Release')) and !Exists('$(ILRepackTargetsFile)') and '$(IsCrossTargetingBuild)' != 'true'">
+        <ItemGroup>
+            <InputAssemblies Include="$(OutputPath)$(TargetName)$(TargetExt)"/>
+            <InputAssemblies Include="$(OutputPath)*.dll" Exclude="$(OutputPath)$(TargetName)$(TargetExt)"/>
+        </ItemGroup>
+
+        <ILRepack
+                Parallel="true"
+                DebugInfo="true"
+                AllowDuplicateResources="false"
+                InputAssemblies="@(InputAssemblies)"
+                TargetKind="SameAsPrimaryAssembly"
+                KeyFile="$(KeyFile)"
+                OutputFile="$(OutputPath)$(TargetName)$(TargetExt)"
+        />
+    </Target>
+    <Target
+            AfterTargets="ILRepack"
+            Name="CleanReferenceCopyLocalPaths"
+            Condition="$(Configuration.Contains('Release')) and !Exists('$(ILRepackTargetsFile)') and '$(ClearOutputDirectory)' != 'False' and '$(IsCrossTargetingBuild)' != 'true'">
+        <Delete Files="@(ReferenceCopyLocalPaths->'$(OutDir)%(DestinationSubDirectory)%(Filename)%(Extension)')"/>
+        <ItemGroup>
+            <Directories Include="$([System.IO.Directory]::GetDirectories('$(OutDir)%(DestinationSubDirectory)', '*', System.IO.SearchOption.AllDirectories))"/>
+            <Directories>
+                <Files>$([System.IO.Directory]::GetFiles("%(Directories.Identity)", "*", System.IO.SearchOption.AllDirectories).get_Length())</Files>
+            </Directories>
+        </ItemGroup>
+        <RemoveDir Directories="@(Directories)" Condition="%(Files)=='0'"/>
+    </Target>
+</Project>

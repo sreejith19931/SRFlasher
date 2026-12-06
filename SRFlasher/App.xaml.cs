@@ -61,6 +61,10 @@ namespace SRFlasher
             // lookups in MainWindow.xaml resolve against the theme dictionary.
             var _ = ThemeManager.Instance;
 
+            // All-in-one build: write the embedded platform tools and brand
+            // logos to the per-user folder before anything resolves a path.
+            Utilities.BundledTools.EnsureExtracted(LoggingService.Instance);
+
             base.OnStartup(e);
         }
 

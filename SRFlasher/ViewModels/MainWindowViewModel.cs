@@ -3580,7 +3580,11 @@ namespace SRFlasher.ViewModels
             if (string.IsNullOrWhiteSpace(brand)) return null;
             try
             {
+                // Exe folder first (zip layout), then the all-in-one's
+                // per-user extraction folder.
                 var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logos", $"{brand.Trim()}.png");
+                if (!File.Exists(path))
+                    path = Path.Combine(Utilities.BundledTools.BundledLogosDir, $"{brand.Trim()}.png");
                 if (!File.Exists(path)) return null;
                 var img = new BitmapImage();
                 img.BeginInit();

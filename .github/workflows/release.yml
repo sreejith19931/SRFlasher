@@ -29,19 +29,27 @@ jobs:
       - name: Run regression gate
         run: SRFlasher.Tests\bin\Release\SRFlasher.Tests.exe
 
-      - name: Find portable zip
+      - name: Find portable zip and all-in-one exe
         id: zip
         shell: pwsh
         run: |
           $zip = Get-ChildItem -Recurse -Filter *_Portable.zip |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $zip) { throw "No portable zip produced" }
+          $exe = Get-ChildItem -Recurse -Filter *_AllInOne.exe |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $exe) { throw "No all-in-one exe produced" }
           "path=$($zip.FullName)" >> $env:GITHUB_OUTPUT
           "name=$($zip.Name)" >> $env:GITHUB_OUTPUT
+          "exepath=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+          "exename=$($exe.Name)" >> $env:GITHUB_OUTPUT
           Write-Host "Found $($zip.FullName)"
+          Write-Host "Found $($exe.FullName)"
 
       - name: Create / update GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.zip.outputs.path }}
+          files: |
+            ${{ steps.zip.outputs.path }}
+            ${{ steps.zip.outputs.exepath }}
           generate_release_notes: true

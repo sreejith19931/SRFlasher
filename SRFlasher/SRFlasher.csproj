@@ -126,6 +126,7 @@
     <Compile Include="Utilities\AdditionalFileRules.cs" />
     <Compile Include="Utilities\BootImageHeader.cs" />
     <Compile Include="Utilities\PayloadExtractor.cs" />
+    <Compile Include="Utilities\BundledTools.cs" />
     <Compile Include="Utilities\Motion.cs" />
     <Compile Include="Utilities\VerifiedDevices.cs" />
     <Compile Include="Utilities\ProgressToPhoneFillConverter.cs" />
@@ -189,9 +190,9 @@
     </Page>
   </ItemGroup>
   <ItemGroup>
-    <Content Include="Logos\*.png">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+    <!-- All-in-one build: brand logos are embedded and self-extracted
+         to the per-user folder on first launch (BundledTools). -->
+    <EmbeddedResource Include="Logos\*.png" />
     <!-- Vector master, read by brand/export-pngs.ps1; WPF cannot render SVG, so it is not shipped. -->
     <None Include="Assets\logo-sr.svg" />
   </ItemGroup>
@@ -232,21 +233,13 @@
     <Resource Include="Assets\Managers\magisk.png" />
     <Resource Include="Assets\Managers\apatch.png" />
     <Resource Include="Assets\flasher-logo-on-light-256.png" />
-    <Content Include="tools\adb.exe">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="tools\AdbWinApi.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="tools\AdbWinUsbApi.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="tools\fastboot.exe">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="tools\payload-dumper-go.exe">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+    <!-- All-in-one build: platform tools ride inside the exe and
+         self-extract to the per-user folder on first launch. -->
+    <EmbeddedResource Include="tools\adb.exe" />
+    <EmbeddedResource Include="tools\AdbWinApi.dll" />
+    <EmbeddedResource Include="tools\AdbWinUsbApi.dll" />
+    <EmbeddedResource Include="tools\fastboot.exe" />
+    <EmbeddedResource Include="tools\payload-dumper-go.exe" />
   </ItemGroup>
   <ItemGroup>
     <BootstrapperPackage Include=".NETFramework,Version=v4.8">
@@ -261,6 +254,25 @@
     </BootstrapperPackage>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!-- ===== All-in-one build =====
+       After a Release build, merge every managed dll (SharpCompress,
+       ZstdSharp, System.Memory, ...) into SRFlasher.exe itself. The
+       platform tools and brand logos are embedded in the exe too and are
+       self-extracted to %LOCALAPPDATA%\SRFlasher\Bundled on first launch
+       (Utilities/BundledTools.cs) — users download ONE file and run it. -->
+  <UsingTask TaskName="ILRepack" AssemblyFile="$(MSBuildThisFileDirectory)..\packages\ILRepack.Lib.MSBuild.Task.2.0.48\build\ILRepack.Lib.MSBuild.Task.dll" />
+
+  <Target Name="AllInOneRepack" BeforeTargets="ZipReleaseBundle" Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <MergeAsm Include="$(TargetDir)$(TargetName)$(TargetExt)" />
+      <MergeAsm Include="$(TargetDir)*.dll" />
+    </ItemGroup>
+    <Message Importance="High" Text="[Release Engine] Merging all dlls into one exe..." />
+    <ILRepack Parallel="true" DebugInfo="true" InputAssemblies="@(MergeAsm)"
+              TargetKind="SameAsPrimaryAssembly"
+              OutputFile="$(TargetDir)$(TargetName)$(TargetExt)" />
+  </Target>
+
   <Target Name="ZipReleaseBundle" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Release'">
     <PropertyGroup>
       <StagingFolder>$(TargetDir)StagingOut\</StagingFolder>
@@ -269,27 +281,18 @@
     <Message Importance="High" Text="[Release Engine] Clearing old builds..." />
     <RemoveDir Directories="$(StagingFolder)" Condition="Exists('$(StagingFolder)')" />
     <RemoveDir Directories="$(ZipDestinationDir)" Condition="Exists('$(ZipDestinationDir)')" />
-    <Message Importance="High" Text="[Release Engine] Assembling clean folder structure..." />
     <MakeDir Directories="$(StagingFolder)" />
-    <MakeDir Directories="$(StagingFolder)tools" />
     <MakeDir Directories="$(ZipDestinationDir)" />
+    <!-- One exe: merged with all dlls; tools/logos are inside and
+         self-extract on first run. No config needed — assembly binding
+         redirects are moot once everything lives in the same assembly. -->
     <Copy SourceFiles="$(TargetDir)SRFlasher.exe" DestinationFolder="$(StagingFolder)" />
-    <Copy SourceFiles="$(TargetDir)SRFlasher.exe.config" DestinationFolder="$(StagingFolder)" />
-    <!-- Decompressors used by the payload extractor (zstd / xz / bzip2). -->
-    <Copy SourceFiles="$(TargetDir)SharpCompress.dll;$(TargetDir)ZstdSharp.dll;$(TargetDir)System.Memory.dll;$(TargetDir)System.Buffers.dll" DestinationFolder="$(StagingFolder)" />
-    <ItemGroup>
-      <SourceTools Include="$(TargetDir)tools\**\*.*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(SourceTools)" DestinationFolder="$(StagingFolder)tools\" />
-    <!-- Brand logos are Content files next to the exe — stage them too. -->
-    <MakeDir Directories="$(StagingFolder)Logos" />
-    <ItemGroup>
-      <SourceLogos Include="$(TargetDir)Logos\**\*.*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(SourceLogos)" DestinationFolder="$(StagingFolder)Logos\" />
-    <Message Importance="High" Text="[Release Engine] Zipping package containers into standalone Release target..." />
+    <Message Importance="High" Text="[Release Engine] Zipping the all-in-one Release..." />
     <ZipDirectory SourceDirectory="$(StagingFolder)" DestinationFile="$(ZipDestinationDir)SRFlasher_v1.3_Portable.zip" Overwrite="true" />
     <RemoveDir Directories="$(StagingFolder)" />
+    <!-- Standalone exe next to the zip — the release page attaches BOTH;
+         the exe is the one users can run without extracting anything. -->
+    <Copy SourceFiles="$(TargetDir)SRFlasher.exe" DestinationFiles="$(ZipDestinationDir)SRFlasher_v1.3_AllInOne.exe" />
     <Message Importance="High" Text="[Release Engine] PORTABLE RELEASE GENERATED SUCCESSFULLY!" />
   </Target>
 </Project>
