@@ -1067,6 +1067,8 @@ namespace SRFlasher.ViewModels
         private string ExtractStockImageFromRomZip(string partition, string dir)
         {
             var zips = new List<string>();
+            if (!string.IsNullOrWhiteSpace(_guidedRomZip) && File.Exists(_guidedRomZip))
+                zips.Add(_guidedRomZip);
             if (!string.IsNullOrWhiteSpace(SelectedFilePath) &&
                 SelectedFilePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && File.Exists(SelectedFilePath))
                 zips.Add(SelectedFilePath);
@@ -1111,6 +1113,43 @@ namespace SRFlasher.ViewModels
                 }
             }
             return null;
+        }
+
+        /// <summary>The ROM zip GUIDED ROOT / SAVE STOCK INIT_BOOT will pull
+        /// the stock image from: the user-picked one first, then the staged
+        /// ROM, then RECENT — only zips that actually contain a payload.bin
+        /// count. Null when none qualifies.</summary>
+        public string ResolveStockImageRomZip()
+        {
+            if (!string.IsNullOrWhiteSpace(_guidedRomZip) && File.Exists(_guidedRomZip)) return _guidedRomZip;
+            if (!string.IsNullOrWhiteSpace(SelectedFilePath) && SelectedFilePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(SelectedFilePath) && HasPayloadBin(SelectedFilePath)) return SelectedFilePath;
+            try
+            {
+                foreach (var r in Services.RecentFilesManager.Instance.GetRecentFiles())
+                    if (r.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && File.Exists(r) && HasPayloadBin(r))
+                        return r;
+            }
+            catch { }
+            return null;
+        }
+
+        private static bool HasPayloadBin(string zip)
+        {
+            try
+            {
+                using (var a = System.IO.Compression.ZipFile.OpenRead(zip))
+                    return a.GetEntry("payload.bin") != null;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Remembers the ROM zip the user chose for this run and
+        /// adds it to RECENT so the next run finds it by itself.</summary>
+        public void SetGuidedRomZip(string path)
+        {
+            _guidedRomZip = path;
+            try { Services.RecentFilesManager.Instance.AddRecentFile(path); } catch { }
         }
 
         /// <summary>Parses "versionName=…" from a dumpsys package output.</summary>

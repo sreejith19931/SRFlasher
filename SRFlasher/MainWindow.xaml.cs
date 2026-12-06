@@ -1439,6 +1439,31 @@ namespace SRFlasher
         // v1.3 noob flow: save the stock init_boot/boot for the manager to patch.
         private async void BtnSaveStockBoot_Click(object sender, RoutedEventArgs e)
         {
+            // Same fail-fast as GUIDED ROOT: without a ROM zip there is
+            // nothing to extract from on most devices.
+            if (_viewModel.ResolveStockImageRomZip() == null)
+            {
+                var want = ConfirmDialog.Show(this,
+                    "SAVE STOCK INIT_BOOT NEEDS YOUR ROM FILE",
+                    "The stock image is taken straight out of your ROM zip — no root needed, no reboots.\n\n" +
+                    "No zip with a payload.bin is staged or in RECENT. Choose the ROM file for this phone.",
+                    "CHOOSE ROM FILE", "CANCEL", danger: false);
+                if (!want) return;
+                var dlg = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Choose your ROM zip",
+                    Filter = "ROM Files (*.zip)|*.zip|All Files (*.*)|*.*",
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                };
+                if (dlg.ShowDialog() != true)
+                {
+                    _viewModel.Log("[Root] Save stock image cancelled — no ROM zip was chosen.");
+                    return;
+                }
+                _viewModel.SetGuidedRomZip(dlg.FileName);
+                _viewModel.Log("[Root] ROM zip for the stock image: " + dlg.FileName);
+            }
+
             await _viewModel.SaveStockBootImageAsync();
         }
 
@@ -1446,6 +1471,32 @@ namespace SRFlasher
         // step is patching the pushed image inside the manager on the phone.
         private async void BtnGuidedRoot_Click(object sender, RoutedEventArgs e)
         {
+            // 0. Fail fast: the stock image is pulled out of the ROM zip's
+            //    payload — make sure we have one before touching anything.
+            if (_viewModel.ResolveStockImageRomZip() == null)
+            {
+                var want = ConfirmDialog.Show(this,
+                    "GUIDED ROOT NEEDS YOUR ROM FILE",
+                    "The stock image is taken straight out of your ROM zip — no root needed, no reboots.\n\n" +
+                    "No zip with a payload.bin is staged or in RECENT. Choose the ROM file for this phone " +
+                    "(the same zip you flash with the ROM tab).",
+                    "CHOOSE ROM FILE", "CANCEL", danger: false);
+                if (!want) return;
+                var dlg = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Choose your ROM zip",
+                    Filter = "ROM Files (*.zip)|*.zip|All Files (*.*)|*.*",
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                };
+                if (dlg.ShowDialog() != true)
+                {
+                    _viewModel.Log("[Root] GUIDED ROOT cancelled — no ROM zip was chosen.");
+                    return;
+                }
+                _viewModel.SetGuidedRomZip(dlg.FileName);
+                _viewModel.Log("[Root] ROM zip for the stock image: " + dlg.FileName);
+            }
+
             // 1. Preflight: adb and unlocked bootloader checks (no reboots).
             if (!await _viewModel.GuidedRootPreflightAsync())
                 return;

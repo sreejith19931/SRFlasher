@@ -2710,6 +2710,9 @@ namespace SRFlasher.ViewModels
         }
 
         private bool _backupNudged;
+        /// <summary>The ROM zip the user chose for the guided-root stock
+        /// image — honoured ahead of the staged ROM and RECENT.</summary>
+        private string _guidedRomZip;
         /// <summary>A1: set after a patched root image flashed and rebooted —
         /// the monitor then verifies root automatically once the system boots.</summary>
         private bool _awaitingRootVerify;
