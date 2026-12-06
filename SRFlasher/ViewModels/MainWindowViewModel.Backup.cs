@@ -925,19 +925,16 @@ namespace SRFlasher.ViewModels
         /// <summary>The fetch itself: ROM-zip extraction first (no phone
         /// reboots needed), then slot-aware fastboot fetch, then the root
         /// readback. Returns the saved path or null.</summary>
-        private async System.Threading.Tasks.Task<string> FetchStockImageCoreAsync()
+        private async System.Threading.Tasks.Task<string> FetchStockImageCoreAsync(bool skipRomZip = false)
         {
             var partition = StockPatchPartition(IsAbDevice);
-            var dir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "SRFlasher", "SavedImages",
-                string.IsNullOrWhiteSpace(CurrentDeviceSerial) ? "unknown" : CurrentDeviceSerial);
+            var dir = SavedImagesDir();
             Directory.CreateDirectory(dir);
 
             // Source 1: the ROM zip's payload.bin — works with no root and no
             // bootloader round-trip (some bootloaders, like this POCO's,
             // refuse 'fastboot fetch' entirely).
-            var fromZip = ExtractStockImageFromRomZip(partition, dir);
+            var fromZip = skipRomZip ? null : ExtractStockImageFromRomZip(partition, dir);
             if (fromZip != null) return fromZip;
 
             // Slot-suffixed first (A/B): CurrentActiveSlot may hold "b" or
@@ -1184,6 +1181,15 @@ namespace SRFlasher.ViewModels
             return null;
         }
 
+        /// <summary>The per-device folder for saved stock images.</summary>
+        private string SavedImagesDir()
+        {
+            return System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "SRFlasher", "SavedImages",
+                string.IsNullOrWhiteSpace(CurrentDeviceSerial) ? "unknown" : CurrentDeviceSerial);
+        }
+
         /// <summary>Slot-aware image file names, most likely first:
         /// init_boot_b, init_boot_a, init_boot on A/B — plain name on A-only.
         /// (The slot may arrive as "b" or "_b" depending on the source.)</summary>
@@ -1256,10 +1262,15 @@ namespace SRFlasher.ViewModels
                 return true;
             }
 
-            // Auto-chain: reboot to the bootloader, fetch the stock image,
-            // reboot back, and wait for the system to come up. (Fetch is only
-            // reached when the ROM zips had no payload — on most devices the
-            // ROM-zip or saved copy resolves first with no reboots at all.)
+            // Source 1: the ROM zip's payload — no root needed, no reboots.
+            // Tried BEFORE any bootloader round-trip.
+            var partition = StockPatchPartition(IsAbDevice);
+            var dir = SavedImagesDir();
+            var fromZip = ExtractStockImageFromRomZip(partition, dir);
+            if (fromZip != null) return true;
+
+            // Sources 2+3: reboot to the bootloader for fastboot fetch, then
+            // a root readback — only when the zip could not provide it.
             Log("[Root] No saved stock image yet and no ROM zip provided one — rebooting to the bootloader to try fastboot fetch...");
             var rb = await _flashService.RebootToBootloaderAsync(CurrentDeviceSerial, AbortToken);
             if (!rb.Success)
@@ -1296,7 +1307,7 @@ namespace SRFlasher.ViewModels
             }
             string saved;
             IsFlashing = true;
-            try { saved = await FetchStockImageCoreAsync(); }
+            try { saved = await FetchStockImageCoreAsync(skipRomZip: true); }
             finally { IsFlashing = false; RefreshButtonStates(); }
             if (saved == null)
             {

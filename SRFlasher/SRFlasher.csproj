@@ -228,6 +228,9 @@
       <Link>Assets\flasher-icon-256.png</Link>
     </Resource>
     <Resource Include="Assets\flasher-logo-on-dark-256.png" />
+    <Resource Include="Assets\Managers\kernelsunext.png" />
+    <Resource Include="Assets\Managers\magisk.png" />
+    <Resource Include="Assets\Managers\apatch.png" />
     <Resource Include="Assets\flasher-logo-on-light-256.png" />
     <Content Include="tools\adb.exe">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
