@@ -874,7 +874,13 @@ namespace SRFlasher.ViewModels
         // manager patches that file; the patched result is what the app
         // flashes. Without this button a noob has no idea where the stock
         // image comes from.
-        public bool SaveStockBootImageEnabled => !IsFlashing && DeviceConnected && IsFastbootMode;
+        // The stock image comes from the ROM zip's payload first — that works
+        // in ANY mode (adb or fastboot, even idle) and touches no reboots. Only
+        // the fallbacks care about mode: fastboot fetch needs the bootloader,
+        // the dd readback needs adb. So the button is enabled whenever the
+        // phone is connected and idle — the old fastboot-only gate was stale
+        // logic from before the reorder.
+        public bool SaveStockBootImageEnabled => !IsFlashing && DeviceConnected && (IsModeAdb || IsFastbootMode);
 
         public string SaveStockBootImageReason
         {
@@ -882,10 +888,10 @@ namespace SRFlasher.ViewModels
             {
                 if (IsFlashing) return "An operation is in progress";
                 if (!DeviceConnected) return "Needs the phone connected";
-                if (!IsFastbootMode) return "Needs the phone in bootloader (fastboot) mode";
+                if (!IsModeAdb && !IsFastbootMode) return "Needs the phone in adb or fastboot mode";
                 return IsAbDevice
-                    ? "Saves the phone's stock init_boot image to the PC — copy it to the phone, patch it in the manager app"
-                    : "Saves the phone's stock boot image to the PC — copy it to the phone, patch it in the manager app";
+                    ? "Saves the phone's stock init_boot image to the PC — from the ROM zip's payload when one is staged, otherwise over fastboot. Copy it to the phone, patch it in the manager app"
+                    : "Saves the phone's stock boot image to the PC — from the ROM zip's payload when one is staged, otherwise over fastboot. Copy it to the phone, patch it in the manager app";
             }
         }
 
@@ -948,8 +954,10 @@ namespace SRFlasher.ViewModels
             // "_b" depending on where the value came from — normalise. Both
             // slots are tried (the active one can be stale after a flash),
             // then the bare name last for bootloaders that accept it.
+            // Only worth trying when the phone is actually IN fastboot mode —
+            // from adb the fetch would just report "no devices".
             var candidates = new List<string>();
-            if (IsAbDevice)
+            if (IsFastbootMode)
             {
                 var slot = (_currentActiveSlot ?? "").Trim().TrimStart('_').ToLowerInvariant();
                 if (slot == "a" || slot == "b")
@@ -957,6 +965,10 @@ namespace SRFlasher.ViewModels
                 candidates.Add(partition + (slot == "a" ? "_b" : "_a"));
             }
             candidates.Add(partition);
+
+            if (!IsFastbootMode)
+                Log("[Root] The phone is in adb mode — fastboot fetch is skipped (it needs the bootloader). " +
+                    "Without a usable ROM zip or root there is no source for the image.");
 
             string savedPath = null;
             foreach (var part in candidates)
