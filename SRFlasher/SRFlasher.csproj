@@ -292,7 +292,10 @@
     <RemoveDir Directories="$(StagingFolder)" />
     <!-- Standalone exe next to the zip — the release page attaches BOTH;
          the exe is the one users can run without extracting anything. -->
-    <Copy SourceFiles="$(TargetDir)SRFlasher.exe" DestinationFiles="$(ZipDestinationDir)SRFlasher_v1.3_AllInOne.exe" />
+    <Copy SourceFiles="$(TargetDir)SRFlasher.exe" DestinationFiles="$(ZipDestinationDir)SRFlasher_AllInOne.exe" />
+    <!-- Version-free asset name: github.com/<owner>/<repo>/releases/latest/
+         download/SRFlasher_AllInOne.exe always serves the newest build, so
+         the website and README can link one stable URL. -->
     <Message Importance="High" Text="[Release Engine] PORTABLE RELEASE GENERATED SUCCESSFULLY!" />
   </Target>
 </Project>

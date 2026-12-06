@@ -4,6 +4,27 @@ All notable changes to SR Flasher are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 
+## [Unreleased]
+
+### Added
+- **Single-file exe** — ILRepack merges every managed dll into SRFlasher.exe,
+  and the platform tools (adb, fastboot, payload-dumper-go) plus the brand
+  logos are embedded and self-extract to `%LOCALAPPDATA%\SRFlasher\Bundled`
+  on first launch. Users download one exe and run it — no unzipping. The
+  release page ships both the standalone exe (version-free asset name, so
+  `releases/latest/download/SRFlasher_AllInOne.exe` is a stable permalink)
+  and the portable zip as a fallback.
+- **Exe-first updates** — DOWNLOAD UPDATE fetches the new standalone exe and
+  lands it next to the running copy (Updates folder fallback); the zip flow
+  remains for releases without the exe asset.
+- **Old-layout cleanup nudge** — a one-time notice when the exe detects
+  leftover files from the old extracted-zip layout (tools folder, dlls,
+  exe.config) beside it.
+
+### Changed
+- Website and README point their Download buttons at the stable exe
+  permalink.
+
 ## [1.3.0] — 2026-12-04
 
 ### Added

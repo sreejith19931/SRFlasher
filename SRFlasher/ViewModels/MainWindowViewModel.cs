@@ -4411,6 +4411,47 @@ namespace SRFlasher.ViewModels
             }
         }
 
+        // ==================== Single-exe migration nudge ====================
+        // Users who unzipped an older release still have the old layout next
+        // to the exe: toolsdb.exe, the loose dlls and the exe.config. The
+        // all-in-one build needs none of them, and two SRFlasher exes in one
+        // folder is a recipe for launching the stale one. One-time nudge.
+        private static string MigrationFlagFile => System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "SRFlasher", "allinone-cleanup-nudged.flag");
+
+        public bool IsLegacyZipLayout()
+        {
+            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            if (!Utilities.BundledTools.HasEmbeddedTools())
+                return false; // an old pre-merge build running — it has no voice here
+            return System.IO.File.Exists(System.IO.Path.Combine(baseDir, "tools", "adb.exe"))
+                || System.IO.File.Exists(System.IO.Path.Combine(baseDir, "SRFlasher.exe.config"))
+                || System.IO.File.Exists(System.IO.Path.Combine(baseDir, "SharpCompress.dll"));
+        }
+
+        /// <summary>Show the one-time old-layout cleanup nudge (UI thread).
+        /// Returns without dialog when already nudged or not applicable.</summary>
+        public void CheckLegacyLayoutNudge()
+        {
+            try
+            {
+                if (!IsLegacyZipLayout()) return;
+                if (System.IO.File.Exists(MigrationFlagFile)) return;
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(MigrationFlagFile));
+                System.IO.File.WriteAllText(MigrationFlagFile, "nudged " + DateTime.Now.ToString("yyyy-MM-dd"));
+                System.Windows.MessageBox.Show(
+                    "This SR Flasher folder still has files from the old zip layout\n" +
+                    "(tools folder, dlls, exe.config). The single-file exe needs none of them.\n\n" +
+                    "Keep just the newest SRFlasher exe and delete the rest —\n" +
+                    "two copies side by side makes it easy to launch the old one by mistake.",
+                    "SR Flasher — old files cleanup", System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Information);
+                Log("[Update] Old zip-layout files detected next to the exe — cleanup nudge shown.");
+            }
+            catch { /* never block startup over a nudge */ }
+        }
+
         /// <summary>Open the GitHub releases page in the browser (update row button).</summary>
         public void OpenReleasesPage()
         {

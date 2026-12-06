@@ -652,6 +652,10 @@ namespace SRFlasher
             // Fire-and-forget update check: throttled to once a day, silent on
             // failure (the About card on SETTINGS always offers CHECK NOW).
             var updateCheck = _viewModel.CheckForUpdatesAsync(manual: false);
+
+            // One-time: point users still sitting on the old extracted-zip
+            // layout at the single-file exe (and its leftover files).
+            _viewModel.CheckLegacyLayoutNudge();
         }
 
         // Guided tour navigation.

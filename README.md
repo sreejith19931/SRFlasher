@@ -44,7 +44,7 @@ SR Flasher replaces that choreography:
 | Reboot chains | manual reboots, timed by you | mode changes chained for you, with retry-while-unauthorized |
 | When something fails | cryptic `fastboot` output to decode | failures translated to plain language; disabled buttons *say why* |
 | Record of the session | your terminal scrollback | a full command journal in the LOGS tab, plus a copyable flash report |
-| Setup | install platform-tools, keep them updated | portable zip — adb, fastboot and payload-dumper-go bundled |
+| Setup | install platform-tools, keep them updated | one exe — adb, fastboot and payload-dumper-go inside |
 
 The payoff: the risky part stays manual — *deciding what to flash* — while the error-prone part (command sequencing, slot tracking, mode timing) is automated.
 
@@ -91,7 +91,7 @@ msbuild SRFlasher.slnx -p:Configuration=Debug
 SRFlasher.Tests\bin\Debug\SRFlasher.Tests.exe
 ```
 
-A **Release** build also produces the portable zip automatically at `SRFlasher\bin\Release\Dist\SRFlasher_v1.0_Portable.zip`.
+A **Release** build also produces the all-in-one exe and portable zip automatically at `SRFlasher\bin\Release\Dist\`.
 
 ## Verified devices
 
