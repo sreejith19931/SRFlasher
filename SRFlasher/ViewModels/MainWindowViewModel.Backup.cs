@@ -585,6 +585,7 @@ namespace SRFlasher.ViewModels
         public async System.Threading.Tasks.Task BackupCriticalPartitionsAsync()
         {
             if (IsFlashing || !CriticalBackupEnabled) return;
+            var wasAdb = !IsFastbootMode;   // we move the phone ourselves — put it back afterwards
             IsFlashing = true;
             StartFlashStopwatch();
             try
@@ -619,6 +620,16 @@ namespace SRFlasher.ViewModels
                             (output ?? "no output").Trim() + ").");
                     }
                 }
+                // The backup moved the phone to the bootloader itself — bring
+                // it back to the system instead of leaving it there.
+                if (wasAdb && IsFastbootMode)
+                {
+                    Log("[Backup] Done — rebooting the phone back to the system...");
+                    var rebootBack = await _flashService.RebootAsync(CurrentDeviceSerial, "system", AbortToken);
+                    if (!rebootBack.Success)
+                        Log("[WARNING] Reboot to system failed (" + rebootBack.Message + ") — use REBOOT TO SYSTEM when ready.");
+                }
+
                 ScanCriticalBackup();
                 OnPropertyChanged(nameof(CriticalBackupStampDisplay));
                 RefreshBackupInventory();
@@ -713,15 +724,43 @@ namespace SRFlasher.ViewModels
                 "-s \"" + CurrentDeviceSerial + "\" shell pm list packages",
                 TimeSpan.FromSeconds(30), AbortToken);
             var found = ManagerApps.FindInstalledPackage(app, packages);
+            var isUpdate = false;
             if (found != null)
             {
-                Log("[✓] " + app.Name + " app found on the phone: " + found);
-                ShowToast("Success", "Manager already installed",
-                    found + " is on the phone — open it and confirm root shows as installed. " +
-                    "If root is NOT active, use VERIFY ROOT and re-flash the patched image.");
-                return;
+                var isSpoofed = found.IndexOf("(possibly spoofed", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (isSpoofed)
+                {
+                    Log("[✓] " + app.Name + " app found on the phone: " + found + " — the renamed/spoofed install is left alone.");
+                    ShowToast("Success", "Manager already installed",
+                        found + " is on the phone — open it and confirm root shows as installed.");
+                    return;
+                }
+                // A3: update automation — compare the installed versionName
+                // with the latest release tag; reinstall (install -r) when
+                // they differ. Unparseable versions count as up to date.
+                var pkgName = found.Split(' ')[0];
+                var verOut = await GetCombinedToolOutputAsync(adb,
+                    "-s \"" + CurrentDeviceSerial + "\" shell dumpsys package " + pkgName,
+                    TimeSpan.FromSeconds(30), AbortToken);
+                var installedN = ManagerApps.NormalizeVersion(ParseVersionName(verOut));
+                var latestN = ManagerApps.NormalizeVersion(await ManagerApps.FetchLatestTagAsync(app, AbortToken));
+                if (installedN.Length == 0 || latestN.Length == 0 || installedN == latestN)
+                {
+                    Log("[✓] " + app.Name + " app found on the phone: " + found +
+                        (installedN.Length > 0 ? " (v" + installedN + ")" : "") + " — up to date.");
+                    ShowToast("Success", "Manager already installed",
+                        found + " is on the phone — open it and confirm root shows as installed. " +
+                        "If root is NOT active, use VERIFY ROOT and re-flash the patched image.");
+                    return;
+                }
+                Log("[Root] " + app.Name + " on the phone is v" + installedN + " — the latest release is v" +
+                    latestN + ". Updating it (adb install -r)...");
+                isUpdate = true;
             }
-            Log("[Root] No " + app.Name + " package found on the phone — fetching the official APK...");
+            else
+            {
+                Log("[Root] No " + app.Name + " package found on the phone — fetching the official APK...");
+            }
 
             var apkUrl = await ManagerApps.FetchLatestApkUrlAsync(app, AbortToken);
             if (string.IsNullOrEmpty(apkUrl))
@@ -756,8 +795,10 @@ namespace SRFlasher.ViewModels
             var installOut = (install ?? "").Trim();
             if (installOut.IndexOf("Success", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                Log("[✓] " + app.Name + " app installed on the phone.");
-                ShowToast("Success", "Manager installed",
+                Log(isUpdate
+                    ? "[✓] " + app.Name + " app updated on the phone."
+                    : "[✓] " + app.Name + " app installed on the phone.");
+                ShowToast("Success", isUpdate ? "Manager updated" : "Manager installed",
                     "Open " + app.Name + " on the phone — it detects the patched image's root and offers " +
                     "to finish setup. If it complains about a version mismatch, the patched image was " +
                     "made by a different manager version.");
@@ -917,6 +958,21 @@ namespace SRFlasher.ViewModels
             return savedPath;
         }
 
+        /// <summary>Parses "versionName=…" from a dumpsys package output.</summary>
+        private static string ParseVersionName(string dumpsysOutput)
+        {
+            foreach (var rawLine in (dumpsysOutput ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var line = rawLine.Trim();
+                var at = line.IndexOf("versionName=", StringComparison.Ordinal);
+                if (at < 0) continue;
+                var value = line.Substring(at + "versionName=".Length).Trim();
+                var space = value.IndexOf(' ');
+                return space > 0 ? value.Substring(0, space) : value;
+            }
+            return "";
+        }
+
         /// <summary>The saved stock patching image for THIS device, or null.</summary>
         public string SavedStockImagePath()
         {
@@ -1000,10 +1056,24 @@ namespace SRFlasher.ViewModels
                 return false;
             }
             var inFastboot = false;
+            var misses = 0;
             for (var i = 0; i < 20 && !inFastboot; i++)
             {
                 await System.Threading.Tasks.Task.Delay(1500, AbortToken);
                 inFastboot = await _flashService.IsDeviceInFastbootAsync(CurrentDeviceSerial, AbortToken);
+                // C2: a phone that vanished (cable pull, driver crash) must
+                // fail fast with a reason instead of looping to the cap.
+                if (!inFastboot)
+                {
+                    var m = await _flashService.DetectModeAsync(CurrentDeviceSerial, AbortToken);
+                    misses = m == "Disconnected" ? misses + 1 : 0;
+                    if (misses >= 3)
+                    {
+                        ShowToast("Error", "The phone disconnected",
+                            "It left adb and fastboot during the wait — reconnect it and press GUIDED ROOT again. The stock image may already be saved.");
+                        return false;
+                    }
+                }
             }
             if (!inFastboot)
             {
@@ -1024,10 +1094,22 @@ namespace SRFlasher.ViewModels
             Log("[Root] Stock image saved — rebooting back to the system...");
             await _flashService.RebootAsync(CurrentDeviceSerial, "system", _cts?.Token ?? CancellationToken.None);
             var backInAdb = false;
+            var bootMisses = 0;
             for (var i = 0; i < 40 && !backInAdb; i++)
             {
                 await System.Threading.Tasks.Task.Delay(3000, AbortToken);
-                backInAdb = await _flashService.DetectModeAsync(CurrentDeviceSerial, AbortToken) == "AdbSystem";
+                var mode = await _flashService.DetectModeAsync(CurrentDeviceSerial, AbortToken);
+                backInAdb = mode == "AdbSystem";
+                if (!backInAdb)
+                {
+                    bootMisses = mode == "Disconnected" ? bootMisses + 1 : 0;
+                    if (bootMisses >= 5)
+                    {
+                        ShowToast("Error", "The phone disconnected",
+                            "It did not come back to adb — the stock image IS saved on the PC; reconnect and press GUIDED ROOT again.");
+                        return false;
+                    }
+                }
             }
             if (!backInAdb)
             {

@@ -1376,6 +1376,11 @@ namespace SRFlasher
         // name indicates (boot.img -> boot, magisk_patched -> boot, ...).
         private async void BtnFlashAdditionalImage_Click(object sender, RoutedEventArgs e)
         {
+            // Same battery guard as the ROM flash: low battery + a lost power
+            // feed mid-write is how recoveries get hard-bricked.
+            if (!_viewModel.ConfirmLowBatteryBeforeFlash())
+                return;
+
             var path = _viewModel.RecoveryFilePath;
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) ||
                 !Path.GetExtension(path).Equals(".img", StringComparison.OrdinalIgnoreCase))

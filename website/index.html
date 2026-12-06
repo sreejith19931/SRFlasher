@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -233,7 +233,7 @@ footer{border-top:1px solid var(--border);padding:34px 0;color:var(--muted);font
       <a class="btn btn-red" href="https://github.com/sreejith19931/SRFlasher/releases/latest" target="_blank" rel="noopener">⬇ Download the portable zip</a>
       <a class="btn btn-ghost" href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">★ View on GitHub</a>
     </div>
-    <div class="version-chip rv d4">Latest release: <b>v1.2.1</b> · Windows 10/11 · .NET Framework 4.8 · no install, no admin</div>
+    <div class="version-chip rv d4">Latest release: <b>v1.3</b> · Windows 10/11 · .NET Framework 4.8 · no install, no admin</div>
 
     <div class="trail rv d5" id="trail">
       <div class="step"><div class="dot">✓</div><div class="lbl">CONNECT</div></div>
@@ -325,6 +325,15 @@ footer{border-top:1px solid var(--border);padding:34px 0;color:var(--muted);font
   <div class="wrap">
     <div class="sec-head rv"><h2>Changelog</h2><p>Every release, honestly labelled.</p></div>
     <div class="log">
+      <div class="rel rv"><span class="v">v1.3</span><span class="date">Dec 2026</span>
+        <ul>
+          <li><b>GUIDED ROOT</b> — one button drives the whole rooting loop: saves the stock init_boot (auto-rebooting through the bootloader), installs and opens the manager app, pushes the image to the phone, pulls the patched result back, flashes it and reboots to the system</li>
+          <li><b>Four managers</b> — KernelSU Next (spoofed APK preferred), BakaSU (formerly ReSukiSU), Magisk, APatch — with automatic updates when the manager app is outdated</li>
+          <li><b>Auto-verify</b> — after a root flash boots, the app checks root by itself and posts the verdict</li>
+          <li><b>Auto-backup after flash</b> (opt-in) — BACKUP CRITICAL runs once the system boots, while the phone is healthy</li>
+          <li>Guided tour with SHOW ME jumps, RESTART TOUR, STEPS log filter, CONNECT OVER WI-FI, verified-device chips, forum-ready COPY REPORT</li>
+        </ul>
+      </div>
       <div class="rel rv"><span class="v">v1.2.1</span><span class="date">Dec 2026</span>
         <ul>
           <li><b>GET MANAGER APP</b> — checks the phone for the root manager's package (renamed/spoofed names too) and installs the official APK via adb if it is missing</li>

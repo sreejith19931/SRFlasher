@@ -224,6 +224,36 @@ namespace SRFlasher.Services
             }
         }
 
+        /// <summary>The latest release's tag (e.g. "v3.4.2"), or null.</summary>
+        public static async Task<string> FetchLatestTagAsync(ManagerApp app, CancellationToken ct)
+        {
+            var json = await FetchJsonAsync(
+                "https://api.github.com/repos/" + app.RepoOwner + "/" + app.RepoName + "/releases/latest", ct);
+            if (string.IsNullOrEmpty(json)) return null;
+            var at = json.IndexOf("\"tag_name\":\"", StringComparison.Ordinal);
+            if (at < 0) return null;
+            var start = at + 12;
+            var end = json.IndexOf('"', start);
+            return end < 0 ? null : json.Substring(start, end - start);
+        }
+
+        /// <summary>Loose version comparison form: trims 'v', drops the
+        /// pre-release suffix ("v4.2.0-rc3" → "4.2.0"). Empty when nothing
+        /// numeric remains — callers treat that as "cannot compare".</summary>
+        public static string NormalizeVersion(string version)
+        {
+            if (string.IsNullOrWhiteSpace(version)) return "";
+            var v = version.Trim().TrimStart('v', 'V');
+            var dash = v.IndexOf('-');
+            if (dash >= 0) v = v.Substring(0, dash);
+            var sb = new StringBuilder();
+            foreach (var c in v)
+            {
+                if (char.IsDigit(c) || c == '.') sb.Append(c);
+            }
+            return sb.ToString().TrimEnd('.');
+        }
+
         /// <summary>One authenticated-shaped GitHub API GET; null on any failure.</summary>
         private static async Task<string> FetchJsonAsync(string url, CancellationToken ct)
         {

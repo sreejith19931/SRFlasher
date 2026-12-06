@@ -4,7 +4,7 @@ All notable changes to SR Flasher are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 
-## [Unreleased]
+## [1.3.0] — 2026-12-04
 
 ### Added
 - GUIDED ROOT — one button drives the whole rooting loop: it saves the
@@ -36,9 +36,35 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 - BakaSU (formerly ReSukiSU) is a known manager: the picker installs its
   APK, staged images named ReSukiSU/BakaSU are routed to it, and its
   all-prerelease releases are found through the recent-releases fallback.
+  GET MANAGER APP also UPDATES an outdated manager app (compares the
+  installed version with the latest release; spoofed installs untouched).
 - STEPS filter chip on the LOGS tab: one press shows only the flash
   pipeline's own steps — partition writes, stage transitions, reboots,
   sideload progress and extraction.
+- Auto-verify after a root flash: when the system boots after a patched
+  image, the app checks root by itself and posts the verdict — no button
+  press needed.
+- Manager apps update automatically: GET MANAGER APP compares the
+  installed version with the latest GitHub release and reinstalls when
+  they differ (spoofed/renamed installs are left untouched).
+- SETTINGS: 'Back up critical partitions automatically after every flash'
+  — opt-in; runs BACKUP CRITICAL once the system boots, while the phone
+  is healthy, and returns the phone to the system afterwards.
+
+### Fixed
+- GET MANAGER APP found no APKs: KernelSU Next moved from the rifsxd org
+  to KernelSU-Next/KernelSU-Next (the old location publishes no releases
+  any more), and repos whose releases are all pre-releases answer 404 on
+  'latest' — the app now falls back to the recent releases list. KernelSU
+  Next's SPOOFED APK variant is preferred (the renamed package hides
+  root), and the APK hint matches the file name rather than the whole
+  URL, which used to let app-debug.apk win over the real Magisk APK.
+- Disconnect hardening in the guided root flow: a phone that vanishes
+  (cable pull, driver crash) now fails fast with a reason instead of
+  looping to the timeout.
+- Low-battery guard now also applies to flashing additional images.
+- Backup critical partitions returns the phone to the system afterwards
+  instead of leaving it in the bootloader.
 - CONNECT OVER WI-FI on the DEVICE tab: pair and connect over wireless
   debugging (adb pair + adb connect) from one dialog, with instructions
   copied from the phone's own screens and plain-word failure reasons.

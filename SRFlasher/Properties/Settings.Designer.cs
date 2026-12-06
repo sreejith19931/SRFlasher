@@ -204,6 +204,18 @@ namespace SRFlasher.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool AutoBackupAfterFlash {
+            get {
+                return ((bool)(this["AutoBackupAfterFlash"]));
+            }
+            set {
+                this["AutoBackupAfterFlash"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string LastUpdateCheck {
             get {

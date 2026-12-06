@@ -885,7 +885,7 @@
                                    AutomationProperties.Name="SR Flasher logo"/>
                             <StackPanel Margin="8,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Style="{StaticResource TextHeading}" Text="SR FLASHER"/>
-                                <TextBlock Style="{StaticResource TextCaption}" Text="FLASH CONSOLE · v1.2.1"
+                                <TextBlock Style="{StaticResource TextCaption}" Text="FLASH CONSOLE · v1.3"
                                            TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </StackPanel>
@@ -2552,6 +2552,15 @@
                                               ToolTip="Queries the GitHub releases API at most once a day. No device data is sent — it is a plain version check.">
                                         <CheckBox.Content>
                                             <TextBlock Text="Check for updates automatically (once a day)"
+                                                       TextWrapping="Wrap"/>
+                                        </CheckBox.Content>
+                                    </CheckBox>
+                                    <CheckBox HorizontalContentAlignment="Left" Margin="0,0,0,6"
+                                              Foreground="{DynamicResource TextPrimary}" FontSize="11"
+                                              IsChecked="{Binding AutoBackupAfterFlash, Mode=TwoWay}"
+                                              ToolTip="After every successful ROM/root flash, once the system has booted, the app runs BACKUP CRITICAL by itself (persist, modem, radio) and returns the phone to the system.">
+                                        <CheckBox.Content>
+                                            <TextBlock Text="Back up critical partitions automatically after every flash"
                                                        TextWrapping="Wrap"/>
                                         </CheckBox.Content>
                                     </CheckBox>

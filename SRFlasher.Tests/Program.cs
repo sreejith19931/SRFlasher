@@ -249,6 +249,15 @@ namespace SRFlasher.Tests
             Check("ByImageName bakasu -> BakaSU", SRFlasher.Services.ManagerApps.ForImageName("BakaSU_kernel_patched.img") == SRFlasher.Services.ManagerApps.BakaSU);
             Check("ByName ReSukiSU -> BakaSU", SRFlasher.Services.ManagerApps.ByName("ReSukiSU") == SRFlasher.Services.ManagerApps.BakaSU);
             Check("routing: bakasu via ManagerNameForImage", SRFlasher.Utilities.AdditionalFileRules.ManagerNameForImage("bakasu_patched.img") == "BakaSU");
+
+            Console.WriteLine("--- ManagerApps.NormalizeVersion ---");
+            Check("strip v prefix", SRFlasher.Services.ManagerApps.NormalizeVersion("v31.1") == "31.1");
+            Check("strip V prefix", SRFlasher.Services.ManagerApps.NormalizeVersion("V3.4.2") == "3.4.2");
+            Check("drop prerelease suffix", SRFlasher.Services.ManagerApps.NormalizeVersion("v4.2.0-rc3") == "4.2.0");
+            Check("plain passthrough", SRFlasher.Services.ManagerApps.NormalizeVersion("3.4.2") == "3.4.2");
+            Check("strip junk keeps digits", SRFlasher.Services.ManagerApps.NormalizeVersion("31.1 (31100)") == "31.131100");
+            Check("null -> empty", SRFlasher.Services.ManagerApps.NormalizeVersion(null) == "");
+            Check("apatch numeric tag", SRFlasher.Services.ManagerApps.NormalizeVersion("11289") == "11289");
             Check("stock partition A/B -> init_boot", SRFlasher.ViewModels.MainWindowViewModel.StockPatchPartition(true) == "init_boot");
             Check("stock partition A-only -> boot", SRFlasher.ViewModels.MainWindowViewModel.StockPatchPartition(false) == "boot");
         }

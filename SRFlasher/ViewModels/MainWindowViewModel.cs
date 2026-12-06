@@ -604,6 +604,24 @@ namespace SRFlasher.ViewModels
 
         private bool _isExpertMode;
 
+        private bool _autoBackupAfterFlash;
+        /// <summary>A4: run BACKUP CRITICAL automatically once the system boots
+        /// after each flash (opt-in, SETTINGS).</summary>
+        public bool AutoBackupAfterFlash
+        {
+            get => _autoBackupAfterFlash;
+            set
+            {
+                if (!SetField(ref _autoBackupAfterFlash, value)) return;
+                try
+                {
+                    Properties.Settings.Default.AutoBackupAfterFlash = value;
+                    Properties.Settings.Default.Save();
+                }
+                catch (Exception ex) { _logger.Debug("AutoBackupAfterFlash persist failed: {Message}", ex.Message); }
+            }
+        }
+
         public bool IsExpertMode
         {
             get => _isExpertMode;
@@ -2387,6 +2405,9 @@ namespace SRFlasher.ViewModels
                     if (reboot.Success)
                     {
                         Log("[✓] Device is rebooting to system.");
+                        // A1: when the system comes up, verify root
+                        // automatically — the loop closes hands-free.
+                        if (isRootBoot) _awaitingRootVerify = true;
                         ShowToast("Success", isRootBoot ? "Root boot flashed" : "Image flashed",
                             isRootBoot
                                 ? "'" + System.IO.Path.GetFileName(path) + "' written to boot. The phone is rebooting — verify root in the Magisk app."
@@ -2689,6 +2710,9 @@ namespace SRFlasher.ViewModels
         }
 
         private bool _backupNudged;
+        /// <summary>A1: set after a patched root image flashed and rebooted —
+        /// the monitor then verifies root automatically once the system boots.</summary>
+        private bool _awaitingRootVerify;
 
         private void EndPayloadSession()
         {
@@ -2702,8 +2726,21 @@ namespace SRFlasher.ViewModels
             if (!_backupNudged)
             {
                 _backupNudged = true;
-                Log("[Plan] The phone is healthy right now — a good moment for BACKUP CRITICAL (DEVICE tab): " +
-                    "persist, modem and radio data cannot be re-downloaded once lost.");
+                var autoBackup = false;
+                try { autoBackup = Properties.Settings.Default.AutoBackupAfterFlash; } catch { }
+                if (autoBackup)
+                {
+                    // A4: opt-in — run the critical backup NOW, while the phone
+                    // is healthy, without asking again every flash.
+                    Log("[Plan] Auto-backup after flash is ON — running BACKUP CRITICAL now (the phone returns to the system afterwards).");
+                    var backupTask = BackupCriticalPartitionsAsync();
+                }
+                else
+                {
+                    Log("[Plan] The phone is healthy right now — a good moment for BACKUP CRITICAL (DEVICE tab): " +
+                        "persist, modem and radio data cannot be re-downloaded once lost. (Turn it on in SETTINGS: " +
+                        "'Back up critical partitions automatically after every flash'.)");
+                }
             }
             OnPropertyChanged(nameof(PayloadSessionActive));
             OnPropertyChanged(nameof(FlashProgressVisibility));
@@ -3431,6 +3468,7 @@ namespace SRFlasher.ViewModels
             LoadSavedPartitions();
             RefreshToolStatus();
             _isExpertMode = Properties.Settings.Default.ExpertMode;
+            try { _autoBackupAfterFlash = Properties.Settings.Default.AutoBackupAfterFlash; } catch { }
             try { _batteryThreshold = Math.Max(0, Math.Min(90, Properties.Settings.Default.BatteryThreshold)); } catch { }
             try { _logRetentionDays = Math.Max(7, Math.Min(365, Properties.Settings.Default.LogRetentionDays)); } catch { }
             try { Utilities.Motion.ReduceMotion = Properties.Settings.Default.ReduceMotion; } catch { }
@@ -3748,6 +3786,17 @@ namespace SRFlasher.ViewModels
                         "ADDITIONAL FILES tab (progress reaches 95%). The install completes at 100% once the system boots.";
                     SelectedTabIndex = 1;
                     RefreshButtonStates();
+                }
+
+                // A1: after a patched root image the phone reboots to the
+                // system on its own — verify root automatically so the loop
+                // closes hands-free (one check per flash).
+                if (_awaitingRootVerify && detectedMode == DeviceMode.AdbSystem && !IsFlashing &&
+                    !_payloadSessionActive)
+                {
+                    _awaitingRootVerify = false;
+                    Log("[Root] The phone booted after the patched image — checking root automatically...");
+                    await VerifyRootAsync();
                 }
 
                 // Payload session final stage: the system actually booted — 100%.
