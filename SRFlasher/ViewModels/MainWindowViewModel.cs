@@ -4397,6 +4397,7 @@ namespace SRFlasher.ViewModels
                 _updateReleaseUrl = string.IsNullOrEmpty(info.ReleaseUrl)
                     ? Services.UpdateChecker.ReleasesUrl : info.ReleaseUrl;
                 _updateZipUrl = info.PortableZipUrl;
+                _updateExeUrl = info.AllInOneExeUrl;
                 UpdateAvailable = true;
                 UpdateStatusText = "Update available: " + info.LatestTag + " — you are running v" + AppVersionDisplay + ".";
                 Log("[Update] New release available: " + info.LatestTag + " — " + _updateReleaseUrl);
@@ -4435,6 +4436,7 @@ namespace SRFlasher.ViewModels
         // open it — unzip, run the new exe. Honest, inspectable.
         private bool _downloadingUpdate;
         private string _updateZipUrl;
+        private string _updateExeUrl;
 
         public bool UpdateDownloadEnabled => UpdateAvailable && !_downloadingUpdate && !IsFlashing;
         public string UpdateDownloadReason
@@ -4444,7 +4446,7 @@ namespace SRFlasher.ViewModels
                 if (_downloadingUpdate) return "Download in progress";
                 if (!UpdateAvailable) return "Run CHECK FOR UPDATES first";
                 if (IsFlashing) return "An operation is in progress";
-                return "Downloads the new release's portable zip into the Updates folder and opens it — unzip anywhere and run the new exe";
+                return "Downloads the new release's standalone exe (or portable zip as fallback) — run the new exe, nothing to unzip";
             }
         }
 
@@ -4467,6 +4469,7 @@ namespace SRFlasher.ViewModels
                 _updateReleaseUrl = string.IsNullOrEmpty(info.ReleaseUrl)
                     ? Services.UpdateChecker.ReleasesUrl : info.ReleaseUrl;
                 _updateZipUrl = info.PortableZipUrl;
+                _updateExeUrl = info.AllInOneExeUrl;
                 UpdateAvailable = Services.UpdateChecker.IsNewerVersion(info.LatestTag, AppVersionDisplay);
                 if (info.LatestTag != null)
                     UpdateStatusText = UpdateAvailable
@@ -4481,12 +4484,31 @@ namespace SRFlasher.ViewModels
                 return;
             }
 
+            // Prefer the standalone all-in-one exe — one file, nothing to
+            // unzip. Fall back to the portable zip for old releases.
+            var useExe = !string.IsNullOrEmpty(_updateExeUrl);
             var tag = (_updateReleaseUrl ?? "").Split('/').LastOrDefault() ?? "update";
-            var destDir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "SRFlasher", "Updates");
+            // Land the new exe next to the running one when that folder is
+            // writable (so the user runs it right beside the old copy);
+            // otherwise use the Updates folder under Documents.
+            string destDir;
+            try
+            {
+                destDir = AppDomain.CurrentDomain.BaseDirectory;
+                var probe = System.IO.Path.Combine(destDir, ".srf-write-test");
+                System.IO.File.WriteAllText(probe, "x");
+                System.IO.File.Delete(probe);
+            }
+            catch
+            {
+                destDir = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    "SRFlasher", "Updates");
+            }
             Directory.CreateDirectory(destDir);
-            var dest = System.IO.Path.Combine(destDir, "SRFlasher_" + tag + "_Portable.zip");
+            var dest = System.IO.Path.Combine(destDir, useExe
+                ? "SRFlasher_" + tag + "_AllInOne.exe"
+                : "SRFlasher_" + tag + "_Portable.zip");
 
             _downloadingUpdate = true;
             OnPropertyChanged(nameof(UpdateDownloadEnabled));
@@ -4501,11 +4523,16 @@ namespace SRFlasher.ViewModels
                 if (ok)
                 {
                     UpdateStatusText = "Update downloaded — " + System.IO.Path.GetFileName(dest);
-                    Log("[✓] Update downloaded to " + dest + " — unzip it anywhere and run the new exe. " +
-                        "Your settings, logs and backups stay where they are.");
-                    NoteSessionBackup("Update zip downloaded: " + dest);
+                    Log(useExe
+                        ? "[✓] Update downloaded to " + dest + " — run the new exe (you can delete the old one once it works). " +
+                          "Your settings, logs and backups stay where they are."
+                        : "[✓] Update downloaded to " + dest + " — unzip it anywhere and run the new exe. " +
+                          "Your settings, logs and backups stay where they are.");
+                    NoteSessionBackup("Update downloaded: " + dest);
                     ShowToast("Success", "Update downloaded",
-                        System.IO.Path.GetFileName(dest) + " is in the Updates folder — unzip it and run the new exe.");
+                        useExe
+                            ? System.IO.Path.GetFileName(dest) + " is downloaded — run it. Nothing to unzip."
+                            : System.IO.Path.GetFileName(dest) + " is in the Updates folder — unzip it and run the new exe.");
                     try
                     {
                         System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + dest + "\"");

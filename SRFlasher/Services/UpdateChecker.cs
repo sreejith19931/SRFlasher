@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Net;
 using System.Text;
@@ -27,6 +27,9 @@ namespace SRFlasher.Services
             public string ReleaseUrl { get; set; }
             /// <summary>Browser URL of the portable zip attached to the release (null when none).</summary>
             public string PortableZipUrl { get; set; }
+            /// <summary>Browser URL of the standalone all-in-one exe (null when none).
+            /// Preferred for updates — one file, no unzipping.</summary>
+            public string AllInOneExeUrl { get; set; }
         }
 
         /// <summary>
@@ -124,7 +127,8 @@ namespace SRFlasher.Services
             {
                 LatestTag = tag,
                 ReleaseUrl = string.IsNullOrEmpty(url) ? ReleasesUrl : url,
-                PortableZipUrl = ExtractPortableZipUrl(json)
+                PortableZipUrl = ExtractPortableZipUrl(json),
+                AllInOneExeUrl = ExtractAllInOneExeUrl(json)
             };
         }
 
@@ -155,6 +159,32 @@ namespace SRFlasher.Services
                     return candidate;
             }
             return firstZip;
+        }
+
+        /// <summary>
+        /// Find the standalone all-in-one exe asset of a release
+        /// (name contains "allinone" and ends with .exe). Null when the
+        /// release ships none — the caller falls back to the zip.
+        /// </summary>
+        internal static string ExtractAllInOneExeUrl(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            const string marker = "browser_download_url\":\"";
+            var searchStart = 0;
+            while (true)
+            {
+                var at = json.IndexOf(marker, searchStart, StringComparison.Ordinal);
+                if (at < 0) break;
+                var start = at + marker.Length;
+                var end = json.IndexOf('"', start);
+                if (end < 0) break;
+                var candidate = json.Substring(start, end - start);
+                searchStart = end;
+                if (!candidate.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                if (candidate.IndexOf("allinone", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return candidate;
+            }
+            return null;
         }
 
         /// <summary>
