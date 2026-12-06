@@ -56,6 +56,18 @@
     <ApplicationIcon>..\brand\icon\flasher-icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Buffers, Version=4.0.3.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
+      <HintPath>..\packages\System.Buffers.4.5.1\lib\netstandard2.0\System.Buffers.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Memory, Version=4.0.1.2, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
+      <HintPath>..\packages\System.Memory.4.5.5\lib\net461\System.Memory.dll</HintPath>
+    </Reference>
+    <Reference Include="SharpCompress, Version=0.39.0.0, Culture=neutral, PublicKeyToken=afb0a02973931d96, processorArchitecture=MSIL">
+      <HintPath>..\packages\SharpCompress.0.39.0\lib\net48\SharpCompress.dll</HintPath>
+    </Reference>
+    <Reference Include="ZstdSharp, Version=0.9.1.0, Culture=neutral, PublicKeyToken=8d151af33a4ad5cf, processorArchitecture=MSIL">
+      <HintPath>..\packages\ZstdSharp.Port.0.9.1\lib\net462\ZstdSharp.dll</HintPath>
+    </Reference>
     <Reference Include="Microsoft.Bcl.AsyncInterfaces, Version=10.0.0.10, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
       <HintPath>..\packages\Microsoft.Bcl.AsyncInterfaces.10.0.10\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll</HintPath>
     </Reference>
@@ -113,6 +125,7 @@
     <Compile Include="Utilities\FileNameConverter.cs" />
     <Compile Include="Utilities\AdditionalFileRules.cs" />
     <Compile Include="Utilities\BootImageHeader.cs" />
+    <Compile Include="Utilities\PayloadExtractor.cs" />
     <Compile Include="Utilities\Motion.cs" />
     <Compile Include="Utilities\VerifiedDevices.cs" />
     <Compile Include="Utilities\ProgressToPhoneFillConverter.cs" />
@@ -259,6 +272,8 @@
     <MakeDir Directories="$(ZipDestinationDir)" />
     <Copy SourceFiles="$(TargetDir)SRFlasher.exe" DestinationFolder="$(StagingFolder)" />
     <Copy SourceFiles="$(TargetDir)SRFlasher.exe.config" DestinationFolder="$(StagingFolder)" />
+    <!-- Decompressors used by the payload extractor (zstd / xz / bzip2). -->
+    <Copy SourceFiles="$(TargetDir)SharpCompress.dll;$(TargetDir)ZstdSharp.dll;$(TargetDir)System.Memory.dll;$(TargetDir)System.Buffers.dll" DestinationFolder="$(StagingFolder)" />
     <ItemGroup>
       <SourceTools Include="$(TargetDir)tools\**\*.*" />
     </ItemGroup>

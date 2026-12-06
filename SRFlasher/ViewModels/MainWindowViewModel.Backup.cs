@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -921,8 +922,9 @@ namespace SRFlasher.ViewModels
             }
         }
 
-        /// <summary>The fetch itself: slot-aware candidates, size check,
-        /// logging — no toasts, no dialogs. Returns the saved path or null.</summary>
+        /// <summary>The fetch itself: ROM-zip extraction first (no phone
+        /// reboots needed), then slot-aware fastboot fetch, then the root
+        /// readback. Returns the saved path or null.</summary>
         private async System.Threading.Tasks.Task<string> FetchStockImageCoreAsync()
         {
             var partition = StockPatchPartition(IsAbDevice);
@@ -931,6 +933,12 @@ namespace SRFlasher.ViewModels
                 "SRFlasher", "SavedImages",
                 string.IsNullOrWhiteSpace(CurrentDeviceSerial) ? "unknown" : CurrentDeviceSerial);
             Directory.CreateDirectory(dir);
+
+            // Source 1: the ROM zip's payload.bin — works with no root and no
+            // bootloader round-trip (some bootloaders, like this POCO's,
+            // refuse 'fastboot fetch' entirely).
+            var fromZip = ExtractStockImageFromRomZip(partition, dir);
+            if (fromZip != null) return fromZip;
 
             // Slot-suffixed first (A/B): CurrentActiveSlot may hold "b" or
             // "_b" depending on where the value came from — normalise. Both
@@ -1053,6 +1061,58 @@ namespace SRFlasher.ViewModels
             return null;
         }
 
+        /// <summary>Pulls the partition out of the ROM zip's payload.bin —
+        /// the staged ROM first, then the recent list. Returns the saved
+        /// path, or null when no zip could provide it.</summary>
+        private string ExtractStockImageFromRomZip(string partition, string dir)
+        {
+            var zips = new List<string>();
+            if (!string.IsNullOrWhiteSpace(SelectedFilePath) &&
+                SelectedFilePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && File.Exists(SelectedFilePath))
+                zips.Add(SelectedFilePath);
+            try
+            {
+                foreach (var r in Services.RecentFilesManager.Instance.GetRecentFiles())
+                    if (r.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && File.Exists(r) && !zips.Contains(r))
+                        zips.Add(r);
+            }
+            catch { }
+
+            foreach (var zip in zips)
+            {
+                try
+                {
+                    using (var archive = System.IO.Compression.ZipFile.OpenRead(zip))
+                    {
+                        var payload = archive.GetEntry("payload.bin");
+                        if (payload == null) continue;
+                        Log("[Root] Found payload.bin inside " + System.IO.Path.GetFileName(zip) + " — extracting " + partition + " (no reboots needed)...");
+                        var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "SRFlasher_payload.bin");
+                        try
+                        {
+                            payload.ExtractToFile(tmp, true);
+                            var target = System.IO.Path.Combine(dir, partition + ".img");
+                            if (PayloadExtractor.TryExtract(tmp, partition, target, msg => Log("[Root] " + msg))
+                                && File.Exists(target) && new FileInfo(target).Length > 512)
+                            {
+                                Log("[✓] " + partition + ".img came straight out of the ROM zip — the true stock image, and the right source for first-time rooting.");
+                                return target;
+                            }
+                        }
+                        finally
+                        {
+                            try { File.Delete(tmp); } catch { }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log("[Root] Could not read " + System.IO.Path.GetFileName(zip) + ": " + ex.Message);
+                }
+            }
+            return null;
+        }
+
         /// <summary>Parses "versionName=…" from a dumpsys package output.</summary>
         private static string ParseVersionName(string dumpsysOutput)
         {
@@ -1076,16 +1136,25 @@ namespace SRFlasher.ViewModels
             var dir = System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                 "SRFlasher", "SavedImages", serial);
-            var candidates = IsAbDevice && !string.IsNullOrWhiteSpace(_currentActiveSlot)
-                ? new[] { partition + _currentActiveSlot.Trim().ToLowerInvariant(), partition }
-                : new[] { partition };
-            foreach (var part in candidates)
+            foreach (var part in StockImageCandidates(partition))
             {
                 var file = System.IO.Path.Combine(dir, part + ".img");
                 if (File.Exists(file) && new FileInfo(file).Length > 512)
                     return file;
             }
             return null;
+        }
+
+        /// <summary>Slot-aware image file names, most likely first:
+        /// init_boot_b, init_boot_a, init_boot on A/B — plain name on A-only.
+        /// (The slot may arrive as "b" or "_b" depending on the source.)</summary>
+        private string[] StockImageCandidates(string partition)
+        {
+            if (!IsAbDevice) return new[] { partition };
+            var slot = (_currentActiveSlot ?? "").Trim().TrimStart('_').ToLowerInvariant();
+            if (slot == "a" || slot == "b")
+                return new[] { partition + "_" + slot, partition + (slot == "a" ? "_b" : "_a"), partition };
+            return new[] { partition + "_a", partition + "_b", partition };
         }
 
         // --- GUIDED ROOT (v1.3) ---
@@ -1132,7 +1201,15 @@ namespace SRFlasher.ViewModels
                     "Rooting needs an unlocked bootloader — the DEVICE tab shows the lock state.");
                 return false;
             }
+            return true;
+        }
 
+        /// <summary>Makes sure a stock patching image is on the PC: saved copy
+        /// → ROM zip extraction → bootloader fetch → root readback. Runs AFTER
+        /// the manager step so the phone is ready to patch as soon as the
+        /// image lands. Returns false (with toast + log) when nothing worked.</summary>
+        public async System.Threading.Tasks.Task<bool> GuidedRootAcquireImageAsync()
+        {
             var existing = SavedStockImagePath();
             if (existing != null)
             {
@@ -1141,8 +1218,10 @@ namespace SRFlasher.ViewModels
             }
 
             // Auto-chain: reboot to the bootloader, fetch the stock image,
-            // reboot back, and wait for the system to come up.
-            Log("[Root] No saved stock image yet — rebooting to the bootloader to fetch one...");
+            // reboot back, and wait for the system to come up. (Fetch is only
+            // reached when the ROM zips had no payload — on most devices the
+            // ROM-zip or saved copy resolves first with no reboots at all.)
+            Log("[Root] No saved stock image yet and no ROM zip provided one — rebooting to the bootloader to try fastboot fetch...");
             var rb = await _flashService.RebootToBootloaderAsync(CurrentDeviceSerial, AbortToken);
             if (!rb.Success)
             {
