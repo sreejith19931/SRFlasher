@@ -907,11 +907,11 @@ namespace SRFlasher.ViewModels
                 }
                 else
                 {
-                    Log("[ERROR] The stock " + StockPatchPartition(IsAbDevice) + " image could not be fetched — this bootloader may not " +
-                        "expose it. The ROM zip's payload also contains it: extract with the ROM flash, or use " +
-                        "a payload dumper.");
+                    Log("[ERROR] The stock " + StockPatchPartition(IsAbDevice) + " image could not be saved — this bootloader may not " +
+                        "hand partitions out over fastboot, and the phone has no usable root for a readback. The ROM zip's payload also " +
+                        "contains it: extract with a payload dumper, or use the official fastboot ROM.");
                     ShowToast("Error", "Could not save the image",
-                        "fastboot fetch refused — the LOGS tab lists alternatives.");
+                        "Both fastboot fetch and the root readback refused — the LOGS tab lists alternatives.");
                 }
             }
             finally
@@ -966,7 +966,91 @@ namespace SRFlasher.ViewModels
                 Log("[Root] " + part + " not fetchable on this device" +
                     (part != candidates[candidates.Count - 1] ? " — trying the next name" : "") + ".");
             }
+
+            // This bootloader refuses to hand partitions out over fastboot
+            // ("Device does not support fetch command"). If the phone is
+            // rooted, read the image back over adb with su instead — that is
+            // also the RIGHT source when re-rooting: it is the image the
+            // phone boots today.
+            if (savedPath == null)
+                savedPath = await DdStockReadbackAsync(partition);
+
             return savedPath;
+        }
+
+        /// <summary>Root fallback when the bootloader won't fetch: dd the
+        /// partition to /data/local/tmp and pull it over adb. Returns the
+        /// saved path or null.</summary>
+        private async System.Threading.Tasks.Task<string> DdStockReadbackAsync(string partition)
+        {
+            var adb = ToolPathResolver.GetToolPath("adb");
+            var serial = CurrentDeviceSerial;
+
+            // Root check: no uid=0, no readback.
+            var id = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + serial + "\" shell su -c id", TimeSpan.FromSeconds(15), AbortToken);
+            if (!id.Contains("uid=0"))
+            {
+                Log("[Root] The bootloader won't hand out partitions (no fetch support) and the phone has no usable root, " +
+                    "so the image cannot be copied off the phone. Extract " + partition +
+                    ".img from the ROM zip's payload.bin with a payload dumper, or use the official fastboot ROM.");
+                return null;
+            }
+
+            // Find the by-name node, preferring the booting slot.
+            var slot = (_currentActiveSlot ?? "").Trim().TrimStart('_').ToLowerInvariant();
+            var wanted = new List<string>();
+            if (slot == "a" || slot == "b") wanted.Add(partition + "_" + slot);
+            wanted.Add(partition);
+
+            var ls = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + serial + "\" shell su -c 'ls /dev/block/bootdevice/by-name'",
+                TimeSpan.FromSeconds(20), AbortToken);
+            var listed = (ls ?? "").Split(new[] { '\r', '\n', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            string node = null;
+            foreach (var w in wanted)
+            {
+                if (listed.Any(x => x.Trim() == w)) { node = w; break; }
+            }
+            if (node == null)
+            {
+                Log("[Root] No " + partition + " partition node found under /dev/block/bootdevice/by-name — cannot read it back.");
+                return null;
+            }
+
+            var tmp = "/data/local/tmp/srf_" + node + ".img";
+            var file = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "SRFlasher", "SavedImages",
+                string.IsNullOrWhiteSpace(serial) ? "unknown" : serial,
+                node + ".img");
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file));
+
+            Log("[Root] The bootloader refuses 'fetch' — reading " + node +
+                " back with root instead (this is the image the phone boots today)...");
+            var dd = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + serial + "\" shell su -c 'dd if=/dev/block/bootdevice/by-name/" + node +
+                " of=" + tmp + "'", TimeSpan.FromMinutes(8), AbortToken);
+            await GetCombinedToolOutputAsync(adb,
+                "-s \"" + serial + "\" shell su -c 'chmod 644 " + tmp + "'",
+                TimeSpan.FromSeconds(15), AbortToken);
+
+            var pull = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + serial + "\" pull " + tmp + " \"" + file + "\"",
+                TimeSpan.FromMinutes(8), AbortToken);
+            await GetCombinedToolOutputAsync(adb,
+                "-s \"" + serial + "\" shell rm -f " + tmp, TimeSpan.FromSeconds(15), AbortToken);
+
+            if (File.Exists(file) && new FileInfo(file).Length > 512)
+            {
+                Log("[✓] Stock " + node + " saved: " + file + " (" +
+                    (new FileInfo(file).Length / 1024) + " KB). This is the CURRENT (booting) image — " +
+                    "the right source for re-patching. For a true first-boot stock image, use a payload dumper on the ROM zip.");
+                return file;
+            }
+            Log("[Root] Root readback failed. fastboot said nothing useful; pull said: " + pull.Trim() + "");
+            try { if (File.Exists(file)) File.Delete(file); } catch { }
+            return null;
         }
 
         /// <summary>Parses "versionName=…" from a dumpsys package output.</summary>
