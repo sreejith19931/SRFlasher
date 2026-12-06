@@ -28,6 +28,24 @@ namespace SRFlasher.Utilities
         private const int OpReplaceXz = 8;
         private const int OpReplaceZstd = 14;
 
+        /// <summary>Finds payload.bin inside a package ZIP — at the root or
+        /// inside a wrapper folder ("MyRom/payload.bin", which right-click
+        /// Compress produces). Null when the package carries none.</summary>
+        public static System.IO.Compression.ZipArchiveEntry FindPayloadEntry(
+            System.IO.Compression.ZipArchive archive)
+        {
+            if (archive == null) return null;
+            var exact = archive.GetEntry("payload.bin");
+            if (exact != null) return exact;
+            foreach (var e in archive.Entries)
+            {
+                var name = (e.FullName ?? string.Empty).Replace('\\', '/');
+                if (name.EndsWith("/payload.bin", StringComparison.OrdinalIgnoreCase))
+                    return e;
+            }
+            return null;
+        }
+
         /// <summary>Parsed install operation.</summary>
         private sealed class Op
         {

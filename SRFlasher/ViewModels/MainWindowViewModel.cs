@@ -2265,6 +2265,18 @@ namespace SRFlasher.ViewModels
                 }
                 Log("[Files] " + System.IO.Path.GetFileName(path) + " will flash via the twrp CLI once the probe confirms it.");
             }
+            // A .zip bound to APPLY UPDATE.ZIP must pass the same structural
+            // checks the ROM picker applies. Before this, ADDITIONAL FILES took
+            // any ZIP — including a 5 KB payload shell with no payload.bin —
+            // and the sideload then waited 90 seconds for a phone it could
+            // never install anything onto.
+            if (ext == ".zip" && !_romValidator.TryCheckUpdatePackage(path, out var rejectReason))
+            {
+                Log("[ERROR] " + System.IO.Path.GetFileName(path) + " rejected — " + rejectReason);
+                ShowToast("Error", "Not a flashable package", rejectReason);
+                return;
+            }
+
             RecoveryFilePath = path;
             RecentFilesManager.Instance.AddRecentAdditional(path);
             RefreshRecentAdditional();
@@ -2288,6 +2300,36 @@ namespace SRFlasher.ViewModels
                     ext == ".zip" ? "ZIP package added — APPLY UPDATE.ZIP (SIDELOAD) installs it."
                                    : "Image added — FLASH IMAGE writes it to '" + AdditionalImagePartition + "'.");
             }
+        }
+
+        /// <summary>
+        /// Gate for APPLY UPDATE.ZIP. The action needs a package that is bound
+        /// to it and structurally flashable; otherwise it is refused here with
+        /// a message instead of polling the phone for a minute and a half.
+        /// </summary>
+        public bool CheckUpdatePackageOrExplain(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                Log("[ERROR] No update package is selected — add a .zip on ADDITIONAL FILES first, then press APPLY UPDATE.ZIP.");
+                ShowToast("Error", "No package selected",
+                    "Add a .zip package to ADDITIONAL FILES first — nothing was sideloaded.");
+                return false;
+            }
+            if (!System.IO.Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                Log("[ERROR] " + System.IO.Path.GetFileName(path) + " is not a .zip — APPLY UPDATE.ZIP only sideloads ZIP packages.");
+                ShowToast("Error", "Not a ZIP package", "APPLY UPDATE.ZIP only sideloads .zip packages.");
+                return false;
+            }
+            if (!_romValidator.TryCheckUpdatePackage(path, out var reason))
+            {
+                Log("[ERROR] " + System.IO.Path.GetFileName(path) + " rejected — " + reason);
+                ShowToast("Error", "Not a flashable package", reason);
+                return false;
+            }
+            _sessionUpdatePackage = path;
+            return true;
         }
 
         /// <summary>
@@ -3653,6 +3695,12 @@ namespace SRFlasher.ViewModels
 
                 var previousState = $"{_currentPhoneMode}|{_currentActiveSlot}|{_currentLockStatus}";
                 _currentPhoneMode = detectedMode;
+                // The sidebar card and the session report both read this display
+                // string, but it used to be refreshed only later in
+                // UpdateDeviceCard — so a report written from the 100% completion
+                // branch (same tick) named the PREVIOUS mode, e.g. UNAUTHORIZED
+                // from the recovery handoff after the system had already booted.
+                DeviceModeDisplay = ShortModeName(detectedMode.ToString());
                 _currentActiveSlot = string.IsNullOrWhiteSpace(details.ActiveSlot) ? "Unknown" : details.ActiveSlot;
                 _currentLockStatus = string.IsNullOrWhiteSpace(details.BootloaderState) ? "Unknown" : details.BootloaderState;
                 var currentState = $"{_currentPhoneMode}|{_currentActiveSlot}|{_currentLockStatus}";
@@ -3760,6 +3808,7 @@ namespace SRFlasher.ViewModels
                             "the app reads the image header and writes it to the right partition.");
                         UpdateProgress(100, "System is up — install complete");
                             RomStepText = "STEP 4: Install complete — the ROM is installed and the system booted (100%).";
+                            AdditionalStepText = "Install complete (100%) — the ROM is installed and the system is up.";
                             Journal("System booted — payload install complete (100%, sideload link had dropped).");
                             ShowToast("Success", "Install complete",
                                 "The ROM is installed and the system is up.");
@@ -3817,6 +3866,10 @@ namespace SRFlasher.ViewModels
                     SaveSessionReport();
                     UpdateProgress(100, "System is up — install complete");
                     RomStepText = "STEP 4: Install complete — the ROM is installed and the system booted (100%).";
+                    // The ADDITIONAL FILES tab keeps its own strip; without this
+                    // it still said "ROM applied (90%) — the device is rebooting"
+                    // after the system had booted.
+                    AdditionalStepText = "Install complete (100%) — the ROM is installed and the system is up.";
                     Journal("System booted — payload install complete (100%).");
                     ShowToast("Success", "Install complete",
                         "The ROM is installed and the system is up.");
@@ -4716,6 +4769,12 @@ namespace SRFlasher.ViewModels
         private readonly List<string> _sessionBackups = new List<string>();
         private string _lastSessionReport;
 
+        // What a flash actually did, so the saved report can state it: dirty or
+        // clean, and the partitions whose writes reported OK (stage 1 for a
+        // payload ROM). Captured per flash, kept until the report is written.
+        private string _sessionFlashType;
+        private readonly List<string> _sessionPartitions = new List<string>();
+
         private void NoteSessionBackup(string description)
         {
             if (!string.IsNullOrWhiteSpace(description)) _sessionBackups.Add(description);
@@ -4775,6 +4834,10 @@ namespace SRFlasher.ViewModels
             sb.AppendLine("ROM: " + (_sessionRomFile ?? "(unknown)"));
             sb.AppendLine("Device serial: " + CurrentDeviceSerial);
             sb.AppendLine("Mode: " + DeviceModeDisplay + "    Slot: " + _currentActiveSlot);
+            if (!string.IsNullOrWhiteSpace(_sessionFlashType))
+                sb.AppendLine("Flash type: " + _sessionFlashType);
+            if (_sessionPartitions.Count > 0)
+                sb.AppendLine("Partitions written: " + string.Join(", ", _sessionPartitions));
             if (!string.IsNullOrWhiteSpace(_preFlashFingerprint))
                 sb.AppendLine("Fingerprint before: " + _preFlashFingerprint.Trim());
             if (!string.IsNullOrWhiteSpace(_lastFlashFingerprint))
@@ -4809,16 +4872,23 @@ namespace SRFlasher.ViewModels
                 " \u00b7 slot " + _currentActiveSlot +
                 " \u00b7 serial " + (string.IsNullOrWhiteSpace(shortSerial) ? "(none)" : shortSerial));
             sb.AppendLine("- ROM: " + (_sessionRomFile ?? "(none selected this run)"));
-            sb.AppendLine("- Errors: " + _errorCount + " \u00b7 Warnings: " + _warningCount);
+            if (!string.IsNullOrWhiteSpace(_sessionUpdatePackage))
+                sb.AppendLine("- Update package: " + _sessionUpdatePackage);
+            sb.AppendLine("- Errors: " + _errorCount + " \u00b7 Warnings: " + _warningCount +
+                " (counted since the app started — press CLEAR LOGS to zero them)");
             if (_sessionBackups.Count > 0)
                 sb.AppendLine("- Backups this session: " + string.Join(", ", _sessionBackups));
             sb.AppendLine();
-            sb.AppendLine("<details><summary>Log (last 80 lines)</summary>");
+            // The label has to describe what is actually printed: one entry can
+            // carry several newlines (a whole tool output block), so counting
+            // entries under-reported the excerpt ("last 80 lines" showed ~190).
+            var tail = FilteredLogs.Skip(Math.Max(0, FilteredLogs.Count - 80)).ToList();
+            var shownLines = tail.Sum(l => l.Split('\n').Length);
+            sb.AppendLine("<details><summary>Log (last " + shownLines + " lines)</summary>");
             sb.AppendLine();
             sb.AppendLine("```text");
             try
             {
-                var tail = FilteredLogs.Skip(Math.Max(0, FilteredLogs.Count - 80));
                 foreach (var line in tail) sb.AppendLine(line);
             }
             catch (Exception ex)
@@ -4967,6 +5037,11 @@ namespace SRFlasher.ViewModels
         // C18: live severity counts shown on the filter chips
         private int _errorCount;
         private int _warningCount;
+
+        // The package bound to the current APPLY UPDATE.ZIP / add-on operation,
+        // so the report can name what was actually sent instead of saying
+        // "no ROM selected" after a real sideload.
+        private string _sessionUpdatePackage;
         public string ErrorsChipText => _errorCount > 0 ? $"ERRORS · {_errorCount}" : "ERRORS";
         public string WarningsChipText => _warningCount > 0 ? $"WARN · {_warningCount}" : "WARN";
         private void RaiseSeverityCounts()
@@ -5008,7 +5083,7 @@ namespace SRFlasher.ViewModels
                 _errorCount++;
                 RaiseSeverityCounts();
             }
-            else if (logEntry.Contains("[WARN]"))
+            else if (logEntry.Contains("[WARN]") || logEntry.Contains("[WARNING]"))
             {
                 _warningCount++;
                 RaiseSeverityCounts();
@@ -5956,8 +6031,17 @@ namespace SRFlasher.ViewModels
                 BeginFlashJournal($"Flashed {Path.GetFileName(SelectedFilePath)}");
                 Journal($"Partitions: {string.Join(", ", partitions)}");
                 Log($"[Flash] Starting flash of {Path.GetFileName(SelectedFilePath)} -> {string.Join(", ", partitions)}");
+                _sessionFlashType = context.WipeData
+                    ? "CLEAN — userdata + cache erased before flashing"
+                    : "DIRTY — user data preserved";
+                _sessionPartitions.Clear();
+                // A package bound in an earlier operation must not appear in
+                // this run's report as if it had been sent now.
+                _sessionUpdatePackage = null;
                 var result = await _flashService.FlashRomAsync(context, _cts?.Token ?? CancellationToken.None);
                 _lastFlashFailed = !result.Success;
+                if (result.WrittenPartitions != null)
+                    _sessionPartitions.AddRange(result.WrittenPartitions);
 
                 if (result.Success)
                 {
@@ -6529,15 +6613,35 @@ namespace SRFlasher.ViewModels
             }
         }
 
+        /// <summary>True when the phone has finished booting into its system
+        /// (sys.boot_completed=1) — used before declaring a recovery
+        /// unreachable, so a mid-transition adbd does not trigger it.</summary>
+        private async Task<bool> IsSystemFullyBootedAsync()
+        {
+            try
+            {
+                var adb = ToolPathResolver.GetToolPath("adb");
+                var output = await GetCombinedToolOutputAsync(adb,
+                    "-s \"" + CurrentDeviceSerial + "\" shell getprop sys.boot_completed",
+                    TimeSpan.FromSeconds(10), AbortToken);
+                return (output ?? string.Empty).Trim().Contains("1");
+            }
+            catch { return false; }
+        }
+
         private async Task<bool> WaitForSideloadChainModeAsync(DeviceMode expected, int iterations = 60)
         {
             bool unauthorizedHintShown = false;
             var lastProgressLog = DateTime.UtcNow;
+            var lastDetected = "no device";
+            var sawReboot = false;
+            var systemAfterReboot = 0;
             for (int i = 0; i < iterations; i++)
             {
                 await Task.Delay(1500);
                 var detected = await _flashService.DetectModeAsync(
                     CurrentDeviceSerial, _cts?.Token ?? CancellationToken.None);
+                if (!string.IsNullOrWhiteSpace(detected)) lastDetected = detected;
 
                 // Recovery adb needs an RSA authorization prompt on the device
                 // screen — that state must not read as "disconnected", or the
@@ -6558,6 +6662,32 @@ namespace SRFlasher.ViewModels
                 }
 
                 var mapped = MapDetectedMode(detected);
+
+                // A ROM whose recovery has no adb boots straight back into the
+                // system after 'adb reboot recovery'. Detect that instead of
+                // polling for 90 seconds: the sideload can never start.
+                // The counter is CONSECUTIVE (reset on any other mode) and the
+                // verdict waits for sys.boot_completed=1, so a lingering adbd
+                // during a slow recovery transition cannot abort a good run.
+                if (mapped == DeviceMode.Disconnected)
+                    sawReboot = true;
+                var backInSystem = expected == DeviceMode.AdbRecovery && sawReboot && mapped == DeviceMode.AdbSystem;
+                if (backInSystem)
+                {
+                    systemAfterReboot++;
+                    if (systemAfterReboot >= 4 && await IsSystemFullyBootedAsync())
+                    {
+                        Log("[ERROR] The phone rebooted back into the ROM instead of recovery — this build has no " +
+                            "adb-capable recovery, so a sideload cannot start. Boot or flash a custom recovery " +
+                            "(TWRP/OrangeFox), then retry. Nothing was written.");
+                        return false;
+                    }
+                }
+                else
+                {
+                    systemAfterReboot = 0;
+                }
+
                 if (mapped == expected)
                 {
                     Log($"[Sideload] Device reached {expected} mode.");
@@ -6578,8 +6708,9 @@ namespace SRFlasher.ViewModels
                     Log("[Sideload] Waiting for the device to reach " + expected + " mode...");
                 }
             }
-            Log($"[ERROR] Device did not reach {expected} mode within 90 seconds. " +
-                "Check the device screen (some recoveries need 'Apply update from ADB' confirmed manually) and retry.");
+            Log($"[ERROR] Device did not reach {expected} mode within 90 seconds — it reported '{lastDetected}' the whole time. " +
+                "If the phone is back on its home screen, this recovery has no adb: boot TWRP/OrangeFox, open " +
+                "'Apply update from ADB', then retry. Nothing was written.");
             return false;
         }
 

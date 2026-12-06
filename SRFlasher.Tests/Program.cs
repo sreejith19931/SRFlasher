@@ -43,6 +43,7 @@ namespace SRFlasher.Tests
             ParseBackupStampTests();
             SlotTagTests();
             BundledToolsTests();
+            UpdatePackageValidationTests();
             UpdateVersionTests();
 
             Console.WriteLine();
@@ -78,6 +79,108 @@ namespace SRFlasher.Tests
             Check("ToolPathResolver resolves adb", System.IO.File.Exists(SRFlasher.Services.ToolPathResolver.GetToolPath("adb")));
             Check("ToolPathResolver resolves fastboot", System.IO.File.Exists(SRFlasher.Services.ToolPathResolver.GetToolPath("fastboot")));
             Check("ToolPathResolver resolves payload-dumper-go", System.IO.File.Exists(SRFlasher.Services.ToolPathResolver.GetToolPath("payload-dumper-go")));
+        }
+
+        // ADDITIONAL FILES binds a .zip to APPLY UPDATE.ZIP / a sideload. This
+        // gate must reject stubs and payload shells, but accept real OTA ROMs,
+        // add-on packages, and packages zipped inside a wrapper folder (what
+        // right-click > Compress produces) — the wrapper case is the one that
+        // used to be refused even though the ROM was perfectly good.
+        private static void UpdatePackageValidationTests()
+        {
+            Console.WriteLine("--- update-package validation ---");
+            var v = new SRFlasher.Services.RomValidator();
+            var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+                "srf-pkg-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+
+            Action<string, string, byte[]> write = null;
+            write = (name, entry, data) =>
+            {
+                using (var fs = System.IO.File.Create(System.IO.Path.Combine(dir, name)))
+                using (var zip = new System.IO.Compression.ZipArchive(fs,
+                    System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    var e = zip.CreateEntry(entry);
+                    using (var s = e.Open()) s.Write(data, 0, data.Length);
+                }
+            };
+
+            try
+            {
+                string reason;
+
+                Check("missing file rejected", !v.TryCheckUpdatePackage(
+                    System.IO.Path.Combine(dir, "nope.zip"), out reason));
+
+                var img = System.IO.Path.Combine(dir, "boot.img");
+                System.IO.File.WriteAllBytes(img, new byte[16]);
+                Check("non-zip rejected", !v.TryCheckUpdatePackage(img, out reason));
+
+                write("empty.zip", "readme.txt", new byte[] { 1, 2, 3 });
+                var okEmpty = v.TryCheckUpdatePackage(System.IO.Path.Combine(dir, "empty.zip"), out reason);
+                Check("zip with nothing flashable rejected", !okEmpty &&
+                      (reason ?? "").IndexOf("not a flashable package", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                write("shell.zip", "payload_properties.txt", new byte[] { 1 });
+                var okShell = v.TryCheckUpdatePackage(System.IO.Path.Combine(dir, "shell.zip"), out reason);
+                Check("payload shell rejected", !okShell &&
+                      (reason ?? "").IndexOf("payload", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                write("tiny-ota.zip", "payload.bin", new byte[1024]);
+                var okTiny = v.TryCheckUpdatePackage(System.IO.Path.Combine(dir, "tiny-ota.zip"), out reason);
+                Check("tiny payload ROM rejected", !okTiny &&
+                      (reason ?? "").IndexOf("too small", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                write("addon.zip", "META-INF/com/google/android/updater-script", new byte[] { 1 });
+                Check("small add-on package accepted", v.TryCheckUpdatePackage(
+                    System.IO.Path.Combine(dir, "addon.zip"), out reason));
+
+                write("wrapped-addon.zip", "Magisk-v27/META-INF/com/google/android/updater-script",
+                    new byte[] { 1 });
+                Check("wrapper-folder add-on accepted", v.TryCheckUpdatePackage(
+                    System.IO.Path.Combine(dir, "wrapped-addon.zip"), out reason));
+
+                // A real OTA shape: payload.bin inside a wrapper folder, big
+                // enough to pass the 50 MB floor. The entry is stored (not
+                // compressed) so the ZIP itself carries the size.
+                var big = System.IO.Path.Combine(dir, "wrapped-ota.zip");
+                using (var fs = System.IO.File.Create(big))
+                using (var zip = new System.IO.Compression.ZipArchive(fs,
+                    System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    var e = zip.CreateEntry("ResurrectedRemix-onyx/payload.bin",
+                        System.IO.Compression.CompressionLevel.NoCompression);
+                    using (var s = e.Open())
+                    {
+                        var chunk = new byte[1024 * 1024];
+                        for (var i = 0; i < 51; i++) s.Write(chunk, 0, chunk.Length);
+                    }
+                    var p = zip.CreateEntry("ResurrectedRemix-onyx/payload_properties.txt");
+                    using (var s = p.Open()) s.WriteByte(1);
+                }
+                Check("wrapper-folder payload ROM accepted", v.TryCheckUpdatePackage(big, out reason));
+
+                Check("nested-zip-only package rejected", !v.TryCheckUpdatePackage(
+                    NestedOnlyZip(dir), out reason));
+            }
+            finally
+            {
+                try { System.IO.Directory.Delete(dir, true); } catch { }
+            }
+        }
+
+        private static string NestedOnlyZip(string dir)
+        {
+            var path = System.IO.Path.Combine(dir, "nested-only.zip");
+            using (var fs = System.IO.File.Create(path))
+            using (var zip = new System.IO.Compression.ZipArchive(fs,
+                System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var e = zip.CreateEntry("inner.zip");
+                using (var s = e.Open()) s.WriteByte(1);
+            }
+            return path;
         }
 
         private static void GuessPartitionImageTests()

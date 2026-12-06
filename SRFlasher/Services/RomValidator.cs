@@ -153,6 +153,78 @@ namespace SRFlasher.Services
         }
 
         /// <summary>
+        /// Structural acceptance test for a ZIP that is about to be bound to the
+        /// sideload action (ADDITIONAL FILES → APPLY UPDATE.ZIP). The ROM picker
+        /// refuses a tiny stub; a package added on that page used to skip every
+        /// check. The 50 MB floor is applied only to packages that claim to be a
+        /// payload ROM, because add-on zips (Magisk and friends) are legitimately
+        /// small.
+        /// </summary>
+        public bool TryCheckUpdatePackage(string zipPath, out string reason)
+        {
+            reason = null;
+            if (string.IsNullOrWhiteSpace(zipPath) || !File.Exists(zipPath))
+            {
+                reason = "The file could not be found.";
+                return false;
+            }
+            if (!Path.GetExtension(zipPath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "Only .zip packages can be sideloaded.";
+                return false;
+            }
+
+            try
+            {
+                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                using (var archive = ZipFile.OpenRead(zipPath))
+                {
+                    foreach (var entry in archive.Entries)
+                        names.Add((entry.FullName ?? string.Empty).Replace('\\', '/'));
+                }
+
+                // Entries are matched by PATH SUFFIX, not by an exact root
+                // path: a ROM compressed as a folder (right-click > Compress
+                // gives "MyRom/payload.bin") is a perfectly good package, and
+                // rejecting it would be wrong. A nested ZIP alone no longer
+                // counts as flashable — a ZIP holding only another ZIP installs
+                // nothing, it just burns the sideload wait.
+                var hasPayload = HasPackageEntry(names, "payload.bin");
+                var declaresPayload = HasPackageEntry(names, "payload_properties.txt") ||
+                                      HasPackageEntry(names, "payload_metadata.bin");
+                var hasUpdaterScript = HasPackageEntry(names, "META-INF/com/google/android/updater-script");
+                var hasAndroidInfo = HasPackageEntry(names, "android-info.txt");
+
+                if (declaresPayload && !hasPayload)
+                {
+                    reason = "This ZIP is a payload-ROM shell: it declares a payload " +
+                             "(payload_properties.txt) but carries no payload.bin, so there is nothing to install.";
+                    return false;
+                }
+                if (!hasPayload && !hasUpdaterScript && !hasAndroidInfo)
+                {
+                    reason = "This ZIP is not a flashable package: it has no payload.bin, no " +
+                             "META-INF/com/google/android/updater-script and no android-info.txt.";
+                    return false;
+                }
+
+                var length = new FileInfo(zipPath).Length;
+                if (hasPayload && length < MinimumRomSize)
+                {
+                    reason = $"This payload ROM is too small ({FormatFileSize(length)}) to be a real OTA. " +
+                             $"Minimum required: {FormatFileSize(MinimumRomSize)}.";
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                reason = "The ZIP could not be read: " + ex.Message;
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Validate a ROM file comprehensively.
         /// </summary>
         public async Task<ValidationResult> ValidateAsync(string romFilePath)
@@ -639,9 +711,36 @@ namespace SRFlasher.Services
             // Archives created by Windows tools can store nested names with
             // backslashes, which the ZIP spec does not allow but readers see.
             var wanted = path.Replace('\\', '/');
-            return archive.Entries.FirstOrDefault(e =>
-                string.Equals((e.FullName ?? string.Empty).Replace('\\', '/'), wanted,
-                    StringComparison.OrdinalIgnoreCase));
+            foreach (var e in archive.Entries)
+            {
+                if (string.Equals((e.FullName ?? string.Empty).Replace('\\', '/'), wanted,
+                        StringComparison.OrdinalIgnoreCase))
+                    return e;
+            }
+            // A package wrapped in one folder ("MyRom/payload.bin") is still a
+            // valid package — fall back to a suffix match before giving up.
+            foreach (var e in archive.Entries)
+            {
+                var name = (e.FullName ?? string.Empty).Replace('\\', '/');
+                if (name.EndsWith("/" + wanted, StringComparison.OrdinalIgnoreCase))
+                    return e;
+            }
+            return null;
+        }
+
+        /// <summary>True when the package carries this entry at the ZIP root or
+        /// inside a wrapper folder.</summary>
+        internal static bool HasPackageEntry(ISet<string> names, string entryPath)
+        {
+            if (names == null || string.IsNullOrEmpty(entryPath)) return false;
+            var wanted = entryPath.Replace('\\', '/');
+            if (names.Contains(wanted)) return true;
+            foreach (var n in names)
+            {
+                if (n != null && n.EndsWith("/" + wanted, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
 
         private static string ReadEntryText(ZipArchiveEntry entry)

@@ -1356,9 +1356,11 @@ namespace SRFlasher
         // Sideload the added .zip (GAPPS, Magisk, OTA...).
         private async void BtnApplyAdditionalZip_Click(object sender, RoutedEventArgs e)
         {
+            // Refuse clearly when nothing valid is bound to the action — the
+            // old silent return left APPLY UPDATE.ZIP doing nothing, and the
+            // missing validation let a 5 KB payload shell through.
             var path = _viewModel.RecoveryFilePath;
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) ||
-                !Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            if (!_viewModel.CheckUpdatePackageOrExplain(path))
                 return;
             if (!Confirm($"Sideload '{Path.GetFileName(path)}'?\n\n" +
                          "The app reboots through recovery into sideload by itself. Follow any on-device prompts.",

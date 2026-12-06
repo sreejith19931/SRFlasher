@@ -1090,7 +1090,7 @@ namespace SRFlasher.ViewModels
                 {
                     using (var archive = System.IO.Compression.ZipFile.OpenRead(zip))
                     {
-                        var payload = archive.GetEntry("payload.bin");
+                        var payload = PayloadExtractor.FindPayloadEntry(archive);
                         if (payload == null) continue;
                         Log("[Root] Found payload.bin inside " + System.IO.Path.GetFileName(zip) + " — extracting " + partition + " (no reboots needed)...");
                         var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "SRFlasher_payload.bin");
@@ -1143,7 +1143,7 @@ namespace SRFlasher.ViewModels
             try
             {
                 using (var a = System.IO.Compression.ZipFile.OpenRead(zip))
-                    return a.GetEntry("payload.bin") != null;
+                    return PayloadExtractor.FindPayloadEntry(a) != null;
             }
             catch { return false; }
         }

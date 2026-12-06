@@ -24,6 +24,24 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 ### Changed
 - Website and README point their Download buttons at the stable exe
   permalink.
+- Session report states the flash type (CLEAN/DIRTY) and the partitions whose
+  writes reported OK; the ADDITIONAL FILES step text reaches 100% when the
+  system boots; the device-mode label updates on the same tick as the mode
+  change, so a report never names the previous mode. Normal fastboot progress
+  written to stderr is no longer tagged as an error.
+
+### Fixed
+- APPLY UPDATE.ZIP / sideload now verifies the package before touching the
+  phone: a ZIP with no `payload.bin`, no `updater-script` and no
+  `android-info.txt` (or a payload-ROM shell that declares a payload it does
+  not carry) is refused with a plain-language reason instead of a 90-second
+  wait that could never succeed. Entries are matched by path suffix, so a ROM
+  zipped inside a wrapper folder is accepted.
+- Sideload recovery wait: the "this recovery has no adb" verdict now needs four
+  consecutive system polls plus `sys.boot_completed=1`, so a lingering adbd
+  during a slow reboot can no longer abort a good recovery.
+- Session report no longer carries an update package from an earlier
+  operation; warnings are counted for `[WARNING]` as well as `[WARN]`.
 
 ## [1.3.0] — 2026-12-04
 

@@ -48,6 +48,13 @@ namespace SRFlasher.Services
         public ErrorTranslator.ErrorInfo ErrorInfo { get; set; }
         public TimeSpan Elapsed { get; set; }
 
+        /// <summary>
+        /// Partitions whose write reported OK on this run, in order. The session
+        /// report names what was actually written instead of guessing it from
+        /// the selection.
+        /// </summary>
+        public List<string> WrittenPartitions { get; set; } = new List<string>();
+
         public static FlashResult Ok(string message) =>
             new FlashResult { Success = true, Message = message };
 
@@ -229,6 +236,23 @@ namespace SRFlasher.Services
             return rawCombined.Trim();
         }
 
+        // fastboot writes its normal progress ("Sending 'boot_b' … OKAY") to
+        // stderr, so tagging every stderr line [ERR] made a clean flash read as
+        // a wall of failures in the log and in COPY REPORT. Only stderr lines
+        // that actually report a tool failure keep the [ERR] tag.
+        private static readonly string[] ToolFailureMarkers =
+            { "FAILED", "error:", "cannot", "not found", "no such" };
+
+        private static bool LooksLikeToolFailure(string line)
+        {
+            foreach (var marker in ToolFailureMarkers)
+            {
+                if (line.IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
+        }
+
         private static void AppendToolOutput(System.Text.StringBuilder sb, string output, string prefix)
         {
             if (string.IsNullOrWhiteSpace(output))
@@ -240,7 +264,11 @@ namespace SRFlasher.Services
                 var trimmed = line.Trim();
                 if (string.IsNullOrWhiteSpace(trimmed))
                     continue;
-                sb.AppendLine($"[{prefix}] {trimmed}");
+
+                var tag = string.Equals(prefix, "ERR", StringComparison.Ordinal) && !LooksLikeToolFailure(trimmed)
+                    ? "stderr"
+                    : prefix;
+                sb.AppendLine($"[{tag}] {trimmed}");
             }
         }
 
@@ -1139,7 +1167,7 @@ namespace SRFlasher.Services
                     Directory.CreateDirectory(outputDirectory);
                     using (var archive = ZipFile.OpenRead(zipPath))
                     {
-                        var payloadEntry = archive.GetEntry("payload.bin");
+                        var payloadEntry = SRFlasher.Utilities.PayloadExtractor.FindPayloadEntry(archive);
                         if (payloadEntry == null)
                             return null;
 
@@ -1441,6 +1469,7 @@ namespace SRFlasher.Services
 
                 int total = imagesToFlash.Count * slotsToFlash.Count;
                 int index = 0;
+                var writtenPartitions = new List<string>();
                 foreach (var kvp in imagesToFlash)
                 {
                     if (token.IsCancellationRequested)
@@ -1472,6 +1501,8 @@ namespace SRFlasher.Services
                         }
                         if (!flashRes.Success)
                             return flashRes;
+
+                        writtenPartitions.Add(partition);
                     }
                 }
 
@@ -1491,7 +1522,10 @@ namespace SRFlasher.Services
                 if (context.PostFlashTarget != null)
                 {
                     Log($"[Post-flash] Rebooting to {context.PostFlashTarget}.");
-                    return await RebootAsync(serial, context.PostFlashTarget, token);
+                    var rebootResult = await RebootAsync(serial, context.PostFlashTarget, token);
+                    if (rebootResult != null)
+                        rebootResult.WrittenPartitions = writtenPartitions;
+                    return rebootResult;
                 }
 
                 Log("[Post-flash] Staying in the current mode (no reboot requested).");
@@ -1499,9 +1533,11 @@ namespace SRFlasher.Services
                 ReportProgress(100, "Complete", null, "Flash operation completed successfully.");
                 stopwatch.Stop();
                 Log($"=== ROM flash completed in {stopwatch.Elapsed:hh\\:mm\\:ss} ===");
-                return FlashResult.Ok(string.IsNullOrWhiteSpace(context.SuccessMessage)
+                var ok = FlashResult.Ok(string.IsNullOrWhiteSpace(context.SuccessMessage)
                     ? "ROM flashed successfully."
                     : context.SuccessMessage);
+                ok.WrittenPartitions = writtenPartitions;
+                return ok;
             }
             catch (OperationCanceledException)
             {
