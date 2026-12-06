@@ -213,6 +213,18 @@ namespace SRFlasher.Properties {
                 this["AutoBackupAfterFlash"] = value;
             }
         }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string ManagerPackages {
+            get {
+                return ((string)(this["ManagerPackages"]));
+            }
+            set {
+                this["ManagerPackages"] = value;
+            }
+        }
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]

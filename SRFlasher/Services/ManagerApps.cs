@@ -110,14 +110,25 @@ namespace SRFlasher.Services
 
         /// <summary>
         /// Look for an installed manager in `pm list packages` output.
-        /// Returns the matched package name, or a "(possibly spoofed)"
-        /// candidate when only the token matches, or null when nothing looks
-        /// like this manager.
+        /// A previously-LEARNED package name (spoofed builds randomize their
+        /// name — e.g. "kqvdie.zeykvw.hpbcyd") is checked first, then the
+        /// known hints, then the spoof token. Returns the matched package
+        /// name (with " (possibly spoofed)" when only the token matched),
+        /// or null when nothing looks like this manager.
         /// </summary>
-        public static string FindInstalledPackage(ManagerApp app, string pmListOutput)
+        public static string FindInstalledPackage(ManagerApp app, string pmListOutput, string remembered = null)
         {
             if (app == null || string.IsNullOrWhiteSpace(pmListOutput)) return null;
             var lines = pmListOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (!string.IsNullOrWhiteSpace(remembered))
+            {
+                foreach (var line in lines)
+                {
+                    var t = line.Trim();
+                    if (t.EndsWith("package:" + remembered, StringComparison.OrdinalIgnoreCase))
+                        return remembered;
+                }
+            }
             foreach (var hint in app.PackageHints)
             {
                 foreach (var line in lines)
