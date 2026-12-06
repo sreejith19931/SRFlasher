@@ -722,7 +722,7 @@ namespace SRFlasher.ViewModels
             var adb = ToolPathResolver.GetToolPath("adb");
             Log("[Root] Looking for a " + app.Name + " app on the phone (one full package scan)...");
             var dump = await GetCombinedToolOutputAsync(adb,
-                "-s \"" + CurrentDeviceSerial + "\" dumpsys package",
+                "-s \"" + CurrentDeviceSerial + "\" shell dumpsys package",
                 TimeSpan.FromSeconds(60), AbortToken);
             var hit = ManagerApps.FindManagerInDumpsys(app, dump, RememberedManagerPackage(app.Name));
             var isUpdate = false;
@@ -798,7 +798,7 @@ namespace SRFlasher.ViewModels
                 // Re-scan: a spoofed build landed under a NEW random package
                 // name — the versionName's "spoofed" marker identifies it.
                 var afterDump = await GetCombinedToolOutputAsync(adb,
-                    "-s \"" + CurrentDeviceSerial + "\" dumpsys package",
+                    "-s \"" + CurrentDeviceSerial + "\" shell dumpsys package",
                     TimeSpan.FromSeconds(60), AbortToken);
                 var afterHit = ManagerApps.FindManagerInDumpsys(app, afterDump, RememberedManagerPackage(app.Name));
                 if (afterHit != null) RememberManagerPackage(app.Name, afterHit.Package);
@@ -1402,7 +1402,7 @@ namespace SRFlasher.ViewModels
             if (app == null) return null;
             var adb = ToolPathResolver.GetToolPath("adb");
             var dump = await GetCombinedToolOutputAsync(adb,
-                "-s \"" + CurrentDeviceSerial + "\" dumpsys package",
+                "-s \"" + CurrentDeviceSerial + "\" shell dumpsys package",
                 TimeSpan.FromSeconds(60), AbortToken);
             var pkg = ManagerApps.FindManagerInDumpsys(app, dump, RememberedManagerPackage(app.Name))?.Package;
             if (pkg == null)
@@ -1559,7 +1559,7 @@ namespace SRFlasher.ViewModels
                 // declaring failure, look for a root manager's package on the
                 // phone (exact, renamed or spoofed names all count).
                 var dump = await GetCombinedToolOutputAsync(adb,
-                    "-s \"" + CurrentDeviceSerial + "\" dumpsys package",
+                    "-s \"" + CurrentDeviceSerial + "\" shell dumpsys package",
                     TimeSpan.FromSeconds(60), AbortToken);
                 var managerHit = "";
                 foreach (var candidate in Services.ManagerApps.All)
