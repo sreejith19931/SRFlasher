@@ -3995,6 +3995,14 @@ namespace SRFlasher.ViewModels
                     var pnputil = System.IO.Path.Combine(Environment.SystemDirectory, "pnputil.exe");
                     var pnp = await GetCombinedToolOutputAsync(pnputil, "/enum-devices /connected",
                         TimeSpan.FromSeconds(4));
+                    if (string.IsNullOrWhiteSpace(pnp))
+                    {
+                        // A start failure returns an empty result rather than
+                        // throwing — one silent failure is enough to stop
+                        // probing every 8 seconds.
+                        _edlProbeUnavailable = true;
+                        Log("[Monitor] EDL (hard-brick) detection unavailable — pnputil could not run on this machine. Everything else is unaffected.");
+                    }
                     if (!string.IsNullOrWhiteSpace(pnp) &&
                         pnp.ToUpperInvariant().Contains("VID_05C6&PID_9008"))
                         return (DeviceMode.Edl, "9008");

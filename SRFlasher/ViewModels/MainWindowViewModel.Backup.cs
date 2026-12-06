@@ -932,10 +932,19 @@ namespace SRFlasher.ViewModels
                 string.IsNullOrWhiteSpace(CurrentDeviceSerial) ? "unknown" : CurrentDeviceSerial);
             Directory.CreateDirectory(dir);
 
-            // Slot-suffixed first (A/B); some bootloaders accept the bare name.
-            var candidates = IsAbDevice && !string.IsNullOrWhiteSpace(_currentActiveSlot)
-                ? new[] { partition + _currentActiveSlot.Trim().ToLowerInvariant(), partition }
-                : new[] { partition };
+            // Slot-suffixed first (A/B): CurrentActiveSlot may hold "b" or
+            // "_b" depending on where the value came from — normalise. Both
+            // slots are tried (the active one can be stale after a flash),
+            // then the bare name last for bootloaders that accept it.
+            var candidates = new List<string>();
+            if (IsAbDevice)
+            {
+                var slot = (_currentActiveSlot ?? "").Trim().TrimStart('_').ToLowerInvariant();
+                if (slot == "a" || slot == "b")
+                    candidates.Add(partition + "_" + slot);
+                candidates.Add(partition + (slot == "a" ? "_b" : "_a"));
+            }
+            candidates.Add(partition);
 
             string savedPath = null;
             foreach (var part in candidates)
@@ -944,6 +953,8 @@ namespace SRFlasher.ViewModels
                 Log("[Root] Saving the stock " + part + " image to the PC...");
                 var output = await RunFastbootAsync("fetch " + part + " \"" + file + "\"",
                     TimeSpan.FromMinutes(8));
+                if (!(File.Exists(file) && new FileInfo(file).Length > 512))
+                    Log("[Root] fastboot said: " + output.Trim());
                 if (File.Exists(file) && new FileInfo(file).Length > 512)
                 {
                     savedPath = file;
@@ -953,7 +964,7 @@ namespace SRFlasher.ViewModels
                 }
                 try { if (File.Exists(file)) File.Delete(file); } catch { }
                 Log("[Root] " + part + " not fetchable on this device" +
-                    (candidates.Length > 1 ? " — trying the next name" : "") + ".");
+                    (part != candidates[candidates.Count - 1] ? " — trying the next name" : "") + ".");
             }
             return savedPath;
         }
@@ -1087,8 +1098,15 @@ namespace SRFlasher.ViewModels
             finally { IsFlashing = false; RefreshButtonStates(); }
             if (saved == null)
             {
-                ShowToast("Error", "Could not save the image",
-                    "fastboot fetch refused — the LOGS tab lists alternatives.");
+                // We moved the phone into the bootloader for the fetch —
+                // don't strand it there when the fetch fails.
+                Log("[Root] Bringing the phone back to the system — nothing was changed.");
+                var back = await _flashService.RebootAsync(CurrentDeviceSerial, "system", AbortToken);
+                if (!back.Success)
+                    Log("[WARNING] The reboot back failed (" + back.Message + ") — use REBOOT TO SYSTEM when ready.");
+                ShowToast("Error", "Could not save the stock image",
+                    "fastboot refused to fetch " + StockPatchPartition(IsAbDevice) +
+                    " — the LOGS tab shows exactly what it said, plus alternatives.");
                 return false;
             }
             Log("[Root] Stock image saved — rebooting back to the system...");
