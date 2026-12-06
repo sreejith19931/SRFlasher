@@ -1545,7 +1545,7 @@
                                                 FontSize="11" Content="EXTRACT BOOT IMAGE"
                                                 Click="BtnExtractBootImage_Click"
                                                 IsEnabled="{Binding IsNotFlashing}"
-                                                ToolTip="Extracts boot.img (plus init_boot / vendor_boot if present) to Documents\SRFlasher\Extracted — ready to patch in the Magisk app"/>
+                                                ToolTip="Extracts boot.img (plus init_boot / vendor_boot if present) to Documents\SRFlasher\Extracted — ready to patch in your root manager app"/>
                                         <TextBlock Text="{Binding RomLooseImagesText}" FontSize="10"
                                                    Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
                                                    Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="330"/>

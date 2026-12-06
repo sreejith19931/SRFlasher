@@ -2410,7 +2410,7 @@ namespace SRFlasher.ViewModels
                         if (isRootBoot) _awaitingRootVerify = true;
                         ShowToast("Success", isRootBoot ? "Root boot flashed" : "Image flashed",
                             isRootBoot
-                                ? "'" + System.IO.Path.GetFileName(path) + "' written to boot. The phone is rebooting — verify root in the Magisk app."
+                                ? "'" + System.IO.Path.GetFileName(path) + "' written to boot. The phone is rebooting — root is verified automatically when the system is up (or check it in your root manager app)."
                                 : "'" + System.IO.Path.GetFileName(path) + "' written to '" + partition + "'. The phone is rebooting to system.");
                     }
                     else
@@ -4574,7 +4574,8 @@ namespace SRFlasher.ViewModels
 
         /// <summary>
         /// Extracts the rootable boot-chain images (boot, init_boot,
-        /// vendor_boot) from the selected package to Documents\SRFlasher        /// Extracted\&lt;rom&gt; — ready to patch in the Magisk app.
+        /// vendor_boot) from the selected package to Documents\SRFlasher\
+        /// Extracted\<rom> — ready to patch in the root manager app.
         /// </summary>
         public async System.Threading.Tasks.Task ExtractBootImagesAsync()
         {
@@ -4612,18 +4613,18 @@ namespace SRFlasher.ViewModels
                 if (extracted.Count == 0)
                 {
                     Log("[Extract] This package carries no loose boot image — the boot image lives inside payload.bin. " +
-                        "Extract it with a payload dumper, patch THAT file in the Magisk app, then drop the result here.");
+                        "Extract it with a payload dumper, patch THAT file in your root manager app, then drop the result here.");
                     ShowToast("Info", "Nothing to extract",
                         "The boot image is inside payload.bin — use a payload dumper, then patch the extracted boot.img.");
                     return;
                 }
                 Log("[Extract] Extracted to " + outDir + ": " + string.Join(", ", extracted));
-                Log("[Root] Next: install the Magisk app on the phone and patch the extracted init_boot image " +
-                    "(Magisk -> Install -> Select and Patch a File — Android 13+ A/B: the root ramdisk lives in " +
+                Log("[Root] Next: install your root manager app (Magisk, KernelSU Next, APatch or BakaSU) " +
+                    "on the phone and patch the extracted init_boot image (Manager -> Install -> Select and Patch a File — Android 13+ A/B: the root ramdisk lives in " +
                     "init_boot; no init_boot in the set means patch boot instead), then drop the patched .img " +
                     "on ADDITIONAL FILES.");
                 ShowToast("Success", "Boot image extracted",
-                    "Saved to " + outDir + " — patch init_boot (or boot if init_boot is absent) in the Magisk app, " +
+                    "Saved to " + outDir + " — patch init_boot (or boot if init_boot is absent) in your root manager app, " +
                     "then flash the patched image.");
             }
             catch (Exception ex)
