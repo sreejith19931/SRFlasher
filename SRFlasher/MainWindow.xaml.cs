@@ -1525,13 +1525,19 @@ namespace SRFlasher
             if (remote == null) return;
 
             // 5. The ONE manual step: patch on the phone.
+            var kernel = await _viewModel.GetKernelSummaryAsync();
+            var kernelLine = string.IsNullOrWhiteSpace(kernel)
+                ? "choose the patching option that matches the phone's kernel"
+                : "choose the option that matches this phone: " + kernel;
             var proceed = ConfirmDialog.Show(this,
                 "PATCH IT ON THE PHONE",
                 "The stock image is now in the phone's Download folder and the manager app is open.\n\n" +
                 "On the phone:\n" +
                 "   1. Open the manager's Install screen.\n" +
-                "   2. Choose 'Select and Patch a File'.\n" +
-                "   3. Pick the image that was just pushed (Download folder).\n" +
+                "   2. Look in the phone's DOWNLOADS for init_boot.img — that is the file to select " +
+                "('Select and Patch a File').\n" +
+                "   3. When the manager asks which kernel/setup: " + kernelLine +
+                " — for example 'Android 15 · 6.6'.\n" +
                 "   4. Let it patch — it writes a NEW .img file when done.\n\n" +
                 "Press I'VE PATCHED IT when the manager shows it is finished.",
                 "I'VE PATCHED IT", "CANCEL", danger: false);

@@ -903,10 +903,11 @@ namespace SRFlasher.ViewModels
                 if (savedPath != null)
                 {
                     Log("[Root] NEXT STEP: copy " + System.IO.Path.GetFileName(savedPath) +
-                        " to the phone (USB or any file manager), open the manager app → Install → " +
-                        "'Select and Patch a File', pick it, then copy the PATCHED image it produces " +
-                        "back to the PC and drop it on this tab — or use GUIDED ROOT, which does the " +
-                        "copying for you.");
+                        " to the phone's DOWNLOADS folder, open the manager app → Install → " +
+                        "'Select and Patch a File', pick init_boot.img from Downloads, choose the patching " +
+                        "option that matches the phone's kernel (e.g. 'Android 15 · 6.6'), then copy the " +
+                        "PATCHED image it produces back to the PC and drop it on this tab — or use " +
+                        "GUIDED ROOT, which does the copying for you.");
                     NoteSessionBackup("Stock " + System.IO.Path.GetFileName(savedPath) + " saved for patching");
                     ShowToast("Success", "Stock image saved",
                         System.IO.Path.GetFileName(savedPath) + " is in the PC folder — the next step is in the LOGS tab.");
@@ -1189,6 +1190,29 @@ namespace SRFlasher.ViewModels
                     Log("[Root] Remembering " + managerName + "'s package on this phone: " + pkg);
             }
             catch { }
+        }
+
+        /// <summary>One-line summary for patching instructions —
+        /// "Android 15 · kernel 6.6.35" (empty when the phone won't say).</summary>
+        public async System.Threading.Tasks.Task<string> GetKernelSummaryAsync()
+        {
+            try
+            {
+                var adb = ToolPathResolver.GetToolPath("adb");
+                var outp = await GetCombinedToolOutputAsync(adb,
+                    "-s \"" + CurrentDeviceSerial + "\" shell uname -r",
+                    TimeSpan.FromSeconds(15), AbortToken);
+                var raw = (outp ?? "").Trim()
+                    .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    .FirstOrDefault() ?? "";
+                if (raw.Length == 0) return "";
+                var dash = raw.IndexOf('-');
+                var kern = dash > 0 ? raw.Substring(0, dash) : raw;
+                var android = "";
+                try { android = DeviceAndroidDisplay == "—" ? "" : DeviceAndroidDisplay; } catch { }
+                return (android.Length > 0 ? android + " · " : "") + "kernel " + kern;
+            }
+            catch { return ""; }
         }
 
         /// <summary>Parses "versionName=…" from a dumpsys package output.</summary>
