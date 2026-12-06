@@ -720,47 +720,46 @@ namespace SRFlasher.ViewModels
             }
 
             var adb = ToolPathResolver.GetToolPath("adb");
-            Log("[Root] Checking whether " + app.Name + "'s app is installed on the phone...");
-            var packages = await GetCombinedToolOutputAsync(adb,
-                "-s \"" + CurrentDeviceSerial + "\" shell pm list packages",
-                TimeSpan.FromSeconds(30), AbortToken);
-            var found = ManagerApps.FindInstalledPackage(app, packages, RememberedManagerPackage(app.Name));
+            Log("[Root] Looking for a " + app.Name + " app on the phone (one full package scan)...");
+            var dump = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + CurrentDeviceSerial + "\" dumpsys package",
+                TimeSpan.FromSeconds(60), AbortToken);
+            var hit = ManagerApps.FindManagerInDumpsys(app, dump, RememberedManagerPackage(app.Name));
             var isUpdate = false;
-            if (found != null)
+            if (hit != null)
             {
-                var isSpoofed = found.IndexOf("(possibly spoofed", StringComparison.OrdinalIgnoreCase) >= 0;
-                if (isSpoofed)
-                {
-                    Log("[✓] " + app.Name + " app found on the phone: " + found + " — the renamed/spoofed install is left alone.");
-                    ShowToast("Success", "Manager already installed",
-                        found + " is on the phone — open it and confirm root shows as installed.");
-                    return;
-                }
-                // A3: update automation — compare the installed versionName
-                // with the latest release tag; reinstall (install -r) when
-                // they differ. Unparseable versions count as up to date.
-                var pkgName = found.Split(' ')[0];
-                var verOut = await GetCombinedToolOutputAsync(adb,
-                    "-s \"" + CurrentDeviceSerial + "\" shell dumpsys package " + pkgName,
-                    TimeSpan.FromSeconds(30), AbortToken);
-                var installedN = ManagerApps.NormalizeVersion(ParseVersionName(verOut));
+                RememberManagerPackage(app.Name, hit.Package);
+                var installedN = ManagerApps.NormalizeVersion(hit.VersionName);
                 var latestN = ManagerApps.NormalizeVersion(await ManagerApps.FetchLatestTagAsync(app, AbortToken));
-                if (installedN.Length == 0 || latestN.Length == 0 || installedN == latestN)
+                if (hit.Spoofed && installedN.Length > 0 && latestN.Length > 0 && installedN != latestN)
                 {
-                    Log("[✓] " + app.Name + " app found on the phone: " + found +
+                    // A newer spoofed build uses a DIFFERENT random package
+                    // name — install -r would pile up a second app. Swap it.
+                    Log("[Root] The spoofed " + app.Name + " on the phone is v" + installedN +
+                        " — the latest release is v" + latestN + ". Replacing it (the manager's own settings reset)...");
+                    await GetCombinedToolOutputAsync(adb,
+                        "-s \"" + CurrentDeviceSerial + "\" uninstall " + hit.Package,
+                        TimeSpan.FromSeconds(30), AbortToken);
+                }
+                else if (installedN.Length == 0 || latestN.Length == 0 || installedN == latestN)
+                {
+                    Log("[✓] " + app.Name + " app found on the phone: " + hit.Package +
                         (installedN.Length > 0 ? " (v" + installedN + ")" : "") + " — up to date.");
                     ShowToast("Success", "Manager already installed",
-                        found + " is on the phone — open it and confirm root shows as installed. " +
+                        hit.Package + " is on the phone — open it and confirm root shows as installed. " +
                         "If root is NOT active, use VERIFY ROOT and re-flash the patched image.");
                     return;
                 }
-                Log("[Root] " + app.Name + " on the phone is v" + installedN + " — the latest release is v" +
-                    latestN + ". Updating it (adb install -r)...");
-                isUpdate = true;
+                else
+                {
+                    Log("[Root] " + app.Name + " on the phone is v" + installedN + " — the latest release is v" +
+                        latestN + ". Updating it (adb install -r)...");
+                    isUpdate = true;
+                }
             }
             else
             {
-                Log("[Root] No " + app.Name + " package found on the phone — fetching the official APK...");
+                Log("[Root] No " + app.Name + " app on the phone — fetching the official APK...");
             }
 
             var apkUrl = await ManagerApps.FetchLatestApkUrlAsync(app, AbortToken);
@@ -790,20 +789,22 @@ namespace SRFlasher.ViewModels
             Log("[✓] APK downloaded to " + apkPath);
 
             Log("[Root] Installing on the phone (adb install)...");
-            // Snapshot third-party packages so a spoofed build's RANDOM
-            // package name can be learned from the diff after the install.
-            var pkgsBefore = await GetCombinedToolOutputAsync(adb,
-                "-s \"" + CurrentDeviceSerial + "\" shell pm list packages -3 -f",
-                TimeSpan.FromSeconds(30), AbortToken);
             var install = await GetCombinedToolOutputAsync(adb,
                 "-s \"" + CurrentDeviceSerial + "\" install -r \"" + apkPath + "\"",
                 TimeSpan.FromMinutes(4), AbortToken);
             var installOut = (install ?? "").Trim();
             if (installOut.IndexOf("Success", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                var learned = await LearnInstalledManagerPackageAsync(app, pkgsBefore);
-                Log("[✓] " + app.Name + " app installed on the phone." +
-                    (learned != null ? " Package: " + learned : ""));
+                // Re-scan: a spoofed build landed under a NEW random package
+                // name — the versionName's "spoofed" marker identifies it.
+                var afterDump = await GetCombinedToolOutputAsync(adb,
+                    "-s \"" + CurrentDeviceSerial + "\" dumpsys package",
+                    TimeSpan.FromSeconds(60), AbortToken);
+                var afterHit = ManagerApps.FindManagerInDumpsys(app, afterDump, RememberedManagerPackage(app.Name));
+                if (afterHit != null) RememberManagerPackage(app.Name, afterHit.Package);
+                Log(isUpdate
+                    ? "[✓] " + app.Name + " app updated on the phone." + (afterHit != null ? " Package: " + afterHit.Package : "")
+                    : "[✓] " + app.Name + " app installed on the phone." + (afterHit != null ? " Package: " + afterHit.Package : ""));
                 ShowToast("Success", isUpdate ? "Manager updated" : "Manager installed",
                     "Open " + app.Name + " on the phone — it detects the patched image's root and offers " +
                     "to finish setup. If it complains about a version mismatch, the patched image was " +
@@ -1179,48 +1180,15 @@ namespace SRFlasher.ViewModels
                 var raw = Properties.Settings.Default.ManagerPackages ?? "";
                 var pairs = new System.Collections.Generic.List<string>(
                     raw.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+                var changed = RememberedManagerPackage(managerName) != pkg;
                 pairs.RemoveAll(p => p.StartsWith(managerName + ":", StringComparison.Ordinal));
                 pairs.Add(managerName + ":" + pkg);
                 Properties.Settings.Default.ManagerPackages = string.Join(";", pairs);
                 Properties.Settings.Default.Save();
-                Log("[Root] Remembering " + managerName + "'s package on this phone: " + pkg);
+                if (changed)
+                    Log("[Root] Remembering " + managerName + "'s package on this phone: " + pkg);
             }
             catch { }
-        }
-
-        /// <summary>After a manager APK install, diffs the third-party
-        /// package list (with apk paths — a reinstall changes the path too)
-        /// against the pre-install snapshot and remembers the package that
-        /// appeared or changed — that is the manager, even when the build is
-        /// spoofed with a fully random package name. Returns the name or null.</summary>
-        private async System.Threading.Tasks.Task<string> LearnInstalledManagerPackageAsync(
-            Services.ManagerApps.ManagerApp app, string before)
-        {
-            try
-            {
-                var adb = ToolPathResolver.GetToolPath("adb");
-                var after = await GetCombinedToolOutputAsync(adb,
-                    "-s \"" + CurrentDeviceSerial + "\" shell pm list packages -3 -f",
-                    TimeSpan.FromSeconds(30), AbortToken);
-                var beforeSet = new System.Collections.Generic.HashSet<string>(
-                    (before ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
-                foreach (var line in after.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (beforeSet.Contains(line)) continue;
-                    // "package:/data/app/…/base.apk:com.example" — take the pkg after the LAST colon.
-                    var t = line.Trim();
-                    if (!t.StartsWith("package:", StringComparison.OrdinalIgnoreCase)) continue;
-                    var body = t.Substring(8);
-                    var colon = body.LastIndexOf(':');
-                    if (colon < 0) continue;
-                    var pkg = body.Substring(colon + 1).Trim();
-                    if (pkg.Length == 0) continue;
-                    RememberManagerPackage(app.Name, pkg);
-                    return pkg;
-                }
-            }
-            catch (Exception ex) { Log("[Root] Could not learn the installed package: " + ex.Message); }
-            return null;
         }
 
         /// <summary>Parses "versionName=…" from a dumpsys package output.</summary>
@@ -1433,10 +1401,10 @@ namespace SRFlasher.ViewModels
             var app = ManagerApps.ByName(managerName);
             if (app == null) return null;
             var adb = ToolPathResolver.GetToolPath("adb");
-            var packages = await GetCombinedToolOutputAsync(adb,
-                "-s \"" + CurrentDeviceSerial + "\" shell pm list packages",
-                TimeSpan.FromSeconds(30), AbortToken);
-            var pkg = ManagerApps.FindInstalledPackage(app, packages, RememberedManagerPackage(app.Name));
+            var dump = await GetCombinedToolOutputAsync(adb,
+                "-s \"" + CurrentDeviceSerial + "\" dumpsys package",
+                TimeSpan.FromSeconds(60), AbortToken);
+            var pkg = ManagerApps.FindManagerInDumpsys(app, dump, RememberedManagerPackage(app.Name))?.Package;
             if (pkg == null)
             {
                 Log("[ERROR] " + app.Name + "'s app is not on the phone — GET MANAGER APP should install it first.");
@@ -1590,14 +1558,14 @@ namespace SRFlasher.ViewModels
                 // fully ACTIVE while `su` is missing from the shell. Before
                 // declaring failure, look for a root manager's package on the
                 // phone (exact, renamed or spoofed names all count).
-                var packages = await GetCombinedToolOutputAsync(adb,
-                    "-s \"" + CurrentDeviceSerial + "\" shell pm list packages",
-                    TimeSpan.FromSeconds(30), AbortToken);
+                var dump = await GetCombinedToolOutputAsync(adb,
+                    "-s \"" + CurrentDeviceSerial + "\" dumpsys package",
+                    TimeSpan.FromSeconds(60), AbortToken);
                 var managerHit = "";
                 foreach (var candidate in Services.ManagerApps.All)
                 {
-                    var hit = Services.ManagerApps.FindInstalledPackage(candidate, packages, RememberedManagerPackage(candidate.Name));
-                    if (hit != null) { managerHit = candidate.Name + " app installed (" + hit + ")"; break; }
+                    var hit = Services.ManagerApps.FindManagerInDumpsys(candidate, dump, RememberedManagerPackage(candidate.Name));
+                    if (hit != null) { managerHit = candidate.Name + " app installed (" + hit.Package + ")"; break; }
                 }
                 if (managerHit.Length > 0)
                 {

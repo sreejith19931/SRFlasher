@@ -50,6 +50,61 @@ namespace SRFlasher.Services
                 "https://github.com/" + RepoOwner + "/" + RepoName + "/releases";
         }
 
+        /// <summary>A root-manager app found on the phone.</summary>
+        public sealed class PhoneHit
+        {
+            public string Package;
+            public string VersionName;
+            public bool Spoofed;
+        }
+
+        /// <summary>
+        /// Looks for a root-manager app in one full 'dumpsys package' dump —
+        /// every installed package with its versionName in a single call.
+        /// Matches, in order of trust: a remembered (learned) package name,
+        /// the known hints, the manager token anywhere in the package name,
+        /// and for spoofed-preferring managers a versionName carrying the
+        /// "spoofed" marker (KernelSU Next's spoofed builds keep it even
+        /// though the package name is randomised).</summary>
+        public static PhoneHit FindManagerInDumpsys(ManagerApp app, string dumpsys, string remembered = null)
+        {
+            if (app == null || string.IsNullOrWhiteSpace(dumpsys)) return null;
+            var sections = dumpsys.Split(new[] { "Package [" }, StringSplitOptions.None);
+            PhoneHit spoofed = null;
+            for (var i = 1; i < sections.Length; i++)
+            {
+                var sec = sections[i];
+                var close = sec.IndexOf(']');
+                if (close <= 0) continue;
+                var pkg = sec.Substring(0, close).Trim();
+                if (pkg.Length == 0 || pkg.IndexOf(' ') >= 0) continue;
+
+                string version = null;
+                foreach (var raw in sec.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var line = raw.Trim();
+                    if (line.StartsWith("versionName=", StringComparison.Ordinal))
+                    {
+                        version = line.Substring(12).Trim();
+                        break;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(remembered) &&
+                    pkg.Equals(remembered, StringComparison.OrdinalIgnoreCase))
+                    return new PhoneHit { Package = pkg, VersionName = version, Spoofed = false };
+                foreach (var hint in app.PackageHints)
+                    if (pkg.Equals(hint, StringComparison.OrdinalIgnoreCase))
+                        return new PhoneHit { Package = pkg, VersionName = version, Spoofed = false };
+                if (pkg.ToLowerInvariant().Contains(app.SpoofToken))
+                    spoofed = new PhoneHit { Package = pkg, VersionName = version, Spoofed = true };
+                else if (app.PreferSpoofed && version != null &&
+                         version.ToLowerInvariant().Contains("spoofed"))
+                    spoofed = new PhoneHit { Package = pkg, VersionName = version, Spoofed = true };
+            }
+            return spoofed;
+        }
+
         public static readonly ManagerApp Magisk = new ManagerApp(
             "Magisk", "topjohnwu", "Magisk",
             new[] { "com.topjohnwu.magisk" },
