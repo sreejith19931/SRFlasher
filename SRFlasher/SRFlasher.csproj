@@ -240,6 +240,13 @@
     <EmbeddedResource Include="tools\AdbWinUsbApi.dll" />
     <EmbeddedResource Include="tools\fastboot.exe" />
     <EmbeddedResource Include="tools\payload-dumper-go.exe" />
+    <!-- 'fastboot -w' erases userdata and then runs make_f2fs/mke2fs from
+         beside fastboot.exe to recreate the filesystem. Without these the
+         format step dies with "Cannot generate image for userdata" AFTER the
+         erase, and a clean install is refused half-wiped. -->
+    <EmbeddedResource Include="tools\make_f2fs.exe" />
+    <EmbeddedResource Include="tools\mke2fs.exe" />
+    <EmbeddedResource Include="tools\mke2fs.conf" />
   </ItemGroup>
   <ItemGroup>
     <BootstrapperPackage Include=".NETFramework,Version=v4.8">

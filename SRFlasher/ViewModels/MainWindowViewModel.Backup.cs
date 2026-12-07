@@ -355,7 +355,7 @@ namespace SRFlasher.ViewModels
             StartFlashStopwatch();
             try
             {
-                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
                 {
                     ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
                     return;
@@ -414,7 +414,7 @@ namespace SRFlasher.ViewModels
             IsFlashing = true;
             try
             {
-                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
                 {
                     ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
                     return;
@@ -460,7 +460,7 @@ namespace SRFlasher.ViewModels
             IsFlashing = true;
             try
             {
-                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
                 {
                     ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
                     return;
@@ -504,7 +504,7 @@ namespace SRFlasher.ViewModels
             IsFlashing = true;
             try
             {
-                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
                 {
                     ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
                     return;
@@ -591,7 +591,7 @@ namespace SRFlasher.ViewModels
             StartFlashStopwatch();
             try
             {
-                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
                 {
                     ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
                     return;
@@ -1673,7 +1673,7 @@ namespace SRFlasher.ViewModels
             IsFlashing = true;
             try
             {
-                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
                 {
                     ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
                     return;

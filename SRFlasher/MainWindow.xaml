@@ -1458,6 +1458,10 @@
                                                          IsChecked="{Binding IsCleanFlash, Mode=TwoWay}"
                                                          ToolTip="Clean flash: runs 'fastboot -w' before flashing (userdata erased). Required when switching ROM families (AOSP ↔ HyperOS/MIUI)."/>
                                         </StackPanel>
+                                        <!-- Dirty only works as an in-family update; say so while DIRTY is picked. -->
+                                        <TextBlock Text="{Binding RomWipeCaution}" Visibility="{Binding RomWipeCautionVisibility}"
+                                                   Foreground="{DynamicResource WarningAmber}" FontSize="11.5"
+                                                   TextWrapping="Wrap" MaxWidth="620" Margin="0,10,0,0"/>
                                     </StackPanel>
                                     </StackPanel>
 

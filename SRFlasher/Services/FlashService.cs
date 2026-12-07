@@ -383,6 +383,36 @@ namespace SRFlasher.Services
         }
 
         /// <summary>
+        /// Point the bootloader at a slot ('fastboot --set-active'). A payload
+        /// install normally switches the slot itself, but that call goes through
+        /// the recovery's boot_control HAL and some bootloaders refuse it (this
+        /// POCO F7 answers '-2: Operation failed'): the phone is then left on the
+        /// old slot with the new boot chain written over it and cannot boot.
+        /// </summary>
+        public async Task<FlashResult> SetActiveSlotAsync(string serial, string slot, CancellationToken ct)
+        {
+            var wanted = (slot ?? string.Empty).Trim().TrimStart('_').ToLowerInvariant();
+            if (wanted != "a" && wanted != "b")
+                return FlashResult.Fail("Slot must be A or B.");
+            if (!IsValidSerial(serial))
+                return FlashResult.Fail("Invalid device serial.",
+                    "The device serial contains characters that are not allowed.");
+
+            var args = string.IsNullOrWhiteSpace(serial)
+                ? $"--set-active={wanted}"
+                : $"{Fb(serial)}--set-active={wanted}";
+            var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(30));
+            if (output == null)
+                return FlashResult.Fail("Set-active was cancelled.");
+
+            var lower = output.ToLowerInvariant();
+            if (lower.Contains("failed") || lower.Contains("error"))
+                return TranslateFastbootFailure(output, "set-active " + wanted);
+
+            return FlashResult.Ok("Active slot set to " + wanted.ToUpperInvariant() + ".");
+        }
+
+        /// <summary>
         /// Query the battery level of an ADB-connected device via dumpsys.
         /// Returns null if the level cannot be determined (e.g. device not in ADB mode).
         /// </summary>
@@ -476,8 +506,19 @@ namespace SRFlasher.Services
                     errorInfo);
             }
 
-            ReportProgress(100, "Sideload", null, "Sideload completed successfully.");
-            return FlashResult.Ok("Update package applied via sideload.");
+            ReportProgress(100, "Sideload", null, "Sideload transfer finished.");
+            // adb reports the TRANSFER, not the install. update_engine runs its
+            // post-install steps on the phone afterwards and can still abort —
+            // a real run printed "Total xfer: 1.00x" here while the phone ended
+            // on kPostinstallRunnerError and refused to switch slots. So this
+            // must never read as "installed": the ROM is confirmed once the
+            // system boots (post-boot check) or on the phone's own screen.
+            Log("[Sideload] The package reached the phone (the transfer finished). The phone's installer " +
+                "decides the result from here — if it stops on an error such as kPostInstallRunnerError, " +
+                "nothing was switched and the install did not complete.");
+            return FlashResult.Ok(
+                "The package was delivered to the phone. Its installer finishes on the device itself — " +
+                "watch the phone screen; the app verifies the ROM once the system boots.");
         }
 
         /// <summary>
@@ -851,6 +892,42 @@ namespace SRFlasher.Services
             var lower = output.ToLowerInvariant();
             if (lower.Contains("failed") || lower.Contains("error"))
             {
+                // 'fastboot -w' is two steps: erase userdata, then recreate its
+                // filesystem by running make_f2fs/mke2fs from next to
+                // fastboot.exe. The bundled tools ship neither, so on a normal
+                // Windows install the second step dies with "CreateProcess
+                // failed … Cannot generate image for userdata" AFTER userdata
+                // has already been erased — the wipe half-happened and the
+                // whole install was refused. Fall back to the erase-only wipe
+                // A/B installs use anyway: Android rebuilds the filesystem on
+                // first boot.
+                if (lower.Contains("cannot generate image") || lower.Contains("createprocess failed"))
+                {
+                    Log("[WIPE] fastboot -w erased userdata but could not format it — there is no " +
+                        "make_f2fs/mke2fs next to fastboot.exe. Falling back to erasing userdata + " +
+                        "metadata; Android rebuilds the filesystem on first boot.");
+
+                    // userdata + metadata only: A/B devices have no cache
+                    // partition, and erasing metadata drops the encryption keys.
+                    foreach (var target in new[] { "userdata", "metadata" })
+                    {
+                        var eraseArgs = string.IsNullOrWhiteSpace(serial)
+                            ? $"erase {target}"
+                            : $"{Fb(serial)}erase {target}";
+                        var erased = await RunToolAsync(FastbootPath, eraseArgs, ct, timeout: TimeSpan.FromMinutes(3));
+                        if (erased == null)
+                            return FlashResult.Fail("Factory wipe was cancelled.");
+                        if (erased.IndexOf("FAILED", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            erased.IndexOf("error:", StringComparison.OrdinalIgnoreCase) >= 0)
+                            return TranslateFastbootFailure(erased, "factory wipe (erase " + target + ")");
+                        Log("[WIPE] erase " + target + ": OKAY");
+                    }
+
+                    ReportProgress(100, "Factory wipe", null, "Factory wipe complete.");
+                    return FlashResult.Ok(
+                        "Factory wipe complete (userdata + metadata erased; the filesystem is rebuilt on first boot).");
+                }
+
                 return TranslateFastbootFailure(output, "factory wipe");
             }
 

@@ -672,6 +672,20 @@ namespace SRFlasher.ViewModels
         private string _romPlanAfterChip = string.Empty;
         public string RomPlanAfterChip { get => _romPlanAfterChip; private set => SetField(ref _romPlanAfterChip, value); }
 
+        // A full ROM installed dirty only works when the package is an update of
+        // the ROM already on the phone. The package's family lives inside
+        // payload.bin and cannot be read without a full extraction, so this states
+        // what to check instead of guessing a family.
+        public string RomWipeCaution =>
+            !ChkWipeDataBeforeFlash && RomIsPayloadOta && !string.IsNullOrWhiteSpace(SelectedFilePath)
+                ? "DIRTY keeps your apps and settings, and only works when this package is an update of the ROM " +
+                  "already on the phone. Coming from stock HyperOS/MIUI or a different ROM? Choose CLEAN — the " +
+                  "phone will not boot otherwise."
+                : string.Empty;
+
+        public Visibility RomWipeCautionVisibility =>
+            string.IsNullOrEmpty(RomWipeCaution) ? Visibility.Collapsed : Visibility.Visible;
+
         /// <summary>Refresh the plan sentence and its fact chips together.</summary>
         private void RaiseRomPlan()
         {
@@ -685,6 +699,9 @@ namespace SRFlasher.ViewModels
                 RomPlanPartitionsChip = string.Empty;
 
             RomPlanWipeChip = ChkWipeDataBeforeFlash ? "CLEAN INSTALL — DATA ERASED" : "KEEPS YOUR DATA";
+
+            OnPropertyChanged(nameof(RomWipeCaution));
+            OnPropertyChanged(nameof(RomWipeCautionVisibility));
 
             RomPlanAfterChip = RomIsPayloadOta
                 ? "AFTER ROM: REBOOTS ITSELF"
@@ -1486,7 +1503,7 @@ namespace SRFlasher.ViewModels
             var workDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "SRFlasher", "recovery_repair");
             try
             {
-                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
                 {
                     ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
                     return;
@@ -2654,16 +2671,21 @@ namespace SRFlasher.ViewModels
         public Visibility FlashProgressVisibility =>
             (IsFlashing || _payloadSessionActive || _romInstallWaitingRecovery) ? Visibility.Visible : Visibility.Collapsed;
 
-        // Full-content flash overlay: covers the tab content for the WHOLE
-        // install session — active operations (IsFlashing) AND the reboot
-        // waits between the two payload stages. The stage-wait previously
-        // dropped the overlay and the flashing view “moved away”, which read
-        // as the install being over. The RECOVERY BOOTED guidance window
+        // Full-content flash overlay: covers the tab content while work is
+        // actually happening on the phone — active operations (IsFlashing) and
+        // the reboot wait between the two payload stages, which the flashing
+        // view must not treat as finished. The RECOVERY BOOTED guidance window
         // (a separate owned window) floats above the overlay with the
         // “Apply from ADB” instructions, so the user can still act on the
         // phone without the app looking finished.
+        // The cover belongs to the WRITE stage and the stage-1 wait. Once the
+        // package is applied (stage >= 2, 90%) the work moves to the phone and
+        // to the ADDITIONAL FILES tab, so the cover must drop: it used to stay
+        // up for the rest of the session, still animating the transfer diagram,
+        // which read as "still flashing" while the phone sat in recovery. The
+        // footer keeps the 90% value, the session and ABORT.
         public Visibility FlashOverlayVisibility =>
-            (IsFlashing || _payloadSessionActive || _romInstallWaitingRecovery)
+            ((IsFlashing && _payloadStage < 2) || _romInstallWaitingRecovery)
                 ? Visibility.Visible : Visibility.Collapsed;
 
         // Overlay headline that follows the session state.
@@ -2671,7 +2693,12 @@ namespace SRFlasher.ViewModels
         {
             get
             {
-                if (IsFlashing) return "FLASHING IN PROGRESS";
+                // Stage 2 is set the moment the package is applied (90%), and
+                // IsFlashing only clears once the 90% block returns — so this
+                // checked IsFlashing first and the headline kept claiming a
+                // flash was running while the phone was already rebooting into
+                // recovery.
+                if (IsFlashing && _payloadStage < 2) return "FLASHING IN PROGRESS";
                 if (_payloadStage >= 2) return "ROM INSTALLED — WAITING FOR SYSTEM BOOT";
                 if (_payloadStage == 1 || _romInstallWaitingRecovery)
                     return "STAGE 1 COMPLETE — WAITING FOR RECOVERY";
@@ -2962,7 +2989,19 @@ namespace SRFlasher.ViewModels
                 {
                     if (_payloadStage != 1) break;
                     var applied = await SideloadUpdateAsync(SelectedFilePath, allowRebootChain: false);
-                    if (applied) return;
+                    if (applied)
+                    {
+                        // adb only proves the package was DELIVERED. The slot
+                        // switch update_engine asks for is refused by some
+                        // bootloaders (this POCO F7 answers '-2: Operation
+                        // failed'), which leaves the phone booting the old slot
+                        // with the new boot chain written over it. Check with the
+                        // bootloader and switch the slot if it did not.
+                        // The slot check now lives at the end of
+                        // SideloadUpdateAsync so the manual two-stage install
+                        // gets it too; running it here as well would double it.
+                        return;
+                    }
                     Log($"[Plan] Stage 2 — sideload attempt {attempt} of 3 failed" +
                         (attempt < 3 ? "; retrying in 10 seconds…" : "; the session keeps waiting. " +
                         "Enter 'Apply update from ADB' again to retry."));
@@ -2985,6 +3024,132 @@ namespace SRFlasher.ViewModels
             {
                 _payloadAutoApplyRunning = false;
             }
+        }
+
+        /// <summary>"a"/"b" from "A"/"B"/"_a"; null when the value carries no slot.</summary>
+        private static string NormalizeSlot(string slot)
+        {
+            var s = (slot ?? string.Empty).Trim().TrimStart('_').ToLowerInvariant();
+            return s == "a" || s == "b" ? s : null;
+        }
+
+        /// <summary>
+        /// A payload OTA writes the slot that was INACTIVE when the install
+        /// started, then asks the device to boot it. That switch runs through the
+        /// recovery's boot_control HAL, which some bootloaders refuse: this POCO
+        /// F7 answers "SetActiveBootSlot(1) failed ... '-2: Operation failed'",
+        /// update_engine then reports kPostInstallRunnerError, and the phone is
+        /// left on the OLD slot with the NEW boot chain written over it — it
+        /// cannot boot. Once the package is delivered, ask the bootloader which
+        /// slot is current, switch it if the installer could not, verify, then
+        /// boot the ROM.
+        /// </summary>
+        /// <summary>
+        /// One slot check at a time: the sideload path and the device monitor can
+        /// both notice the phone sitting in the bootloader after an install.
+        /// </summary>
+        private async Task EnsurePayloadSlotActiveAsync()
+        {
+            if (_slotCheckRunning) return;
+            _slotCheckRunning = true;
+            try { await EnsurePayloadSlotActiveCoreAsync(); }
+            finally { _slotCheckRunning = false; }
+        }
+
+        private bool _slotCheckRunning;
+
+        private async Task EnsurePayloadSlotActiveCoreAsync()
+        {
+            var token = _cts?.Token ?? CancellationToken.None;
+            var pre = NormalizeSlot(_preFlashSlot);
+            if (pre == null)
+            {
+                Log("[Slot] The pre-install slot is unknown, so the slot this payload installed to cannot be " +
+                    "checked. If the phone does not boot, use REBOOT TO BOOTLOADER and read 'current-slot'.");
+                return;
+            }
+
+            var target = pre == "a" ? "b" : "a";
+
+            // The installer keeps working after the transfer ends: it applies the
+            // payload and reboots the phone itself. Demanding the bootloader now
+            // would cut that off, so wait for the phone to settle first. A package
+            // that writes firmware usually ends up parked in the bootloader rather
+            // than in the new system, which is why the session used to stall at 90%.
+            for (int waited = 0; waited < 144; waited++)
+            {
+                var mode = await _flashService.DetectModeAsync(CurrentDeviceSerial, token);
+                if (mode == "Fastboot" || mode == "FastbootD") break;
+
+                // A recovery's adbd also answers "device" for a short while after
+                // the install (its shell is closed, though), so "AdbSystem" on its
+                // own does not prove the ROM booted. Without this the wait ended
+                // minutes early, the slot was never verified, and the phone was
+                // declared 100% while it was still restarting.
+                if (mode == "AdbSystem" && await IsSystemFullyBootedAsync())
+                {
+                    Log("[Slot] The phone booted the installed ROM by itself — no slot fix needed.");
+                    return;
+                }
+
+                if (waited % 12 == 0)
+                {
+                    Log(waited == 0
+                        ? "[Slot] Waiting for the installer to finish on the phone before checking the slot..."
+                        : $"[Slot] Still waiting for the phone ({waited * 5 / 2}s) — the installer is applying the package.");
+                    UpdateProgress(90, "Installer running on the phone");
+                }
+
+                await Task.Delay(2500, token);
+            }
+
+            // The recovery HAL is the component that refused the switch, so the
+            // answer has to come from the bootloader itself.
+            Log("[Slot] Asking the bootloader about the active slot — the installer's own switch cannot be " +
+                "taken on trust.");
+            if (!await EnsureFastbootAsync())
+            {
+                Log("[ERROR] The active slot stays unchecked. Run REBOOT TO BOOTLOADER and read " +
+                    "'current-slot' before booting.");
+                return;
+            }
+
+            var current = NormalizeSlot(await _flashService.QueryActiveSlotAsync(CurrentDeviceSerial, token));
+            if (current == target)
+            {
+                Log("[Slot] ✓ The installer switched the slot — the bootloader reports " +
+                    target.ToUpperInvariant() + ", which is where the package was written.");
+            }
+            else
+            {
+                Log("[WARNING] The package installed to slot " + target.ToUpperInvariant() +
+                    ", but the bootloader still boots " + (current?.ToUpperInvariant() ?? "an unknown slot") +
+                    ". Switching it so the new ROM can boot...");
+
+                var set = await _flashService.SetActiveSlotAsync(CurrentDeviceSerial, target, token);
+                if (!set.Success)
+                {
+                    Log("[ERROR] The slot switch was refused: " + set.Message);
+                    Log("[ERROR] Nothing else was changed and the phone is in the bootloader: run " +
+                        "'fastboot --set-active=" + target + "', then boot it.");
+                    return;
+                }
+
+                var after = NormalizeSlot(await _flashService.QueryActiveSlotAsync(CurrentDeviceSerial, token));
+                if (after != target)
+                {
+                    Log("[ERROR] The bootloader still reports " + (after?.ToUpperInvariant() ?? "an unknown slot") +
+                        " after the switch — boot the phone manually and check the LOGS tab.");
+                    return;
+                }
+                Log("[Slot] ✓ Slot switched to " + target.ToUpperInvariant() + ".");
+            }
+
+            var boot = await _flashService.RebootAsync(CurrentDeviceSerial, "system", token);
+            if (boot.Success)
+                Log("[Slot] Rebooting to system — the ROM is verified once it boots (100%).");
+            else
+                Log("[ERROR] Reboot to system failed: " + boot.Message + " — use REBOOT TO SYSTEM when ready.");
         }
 
         // C22: the window title carries the current state
@@ -3773,6 +3938,17 @@ namespace SRFlasher.ViewModels
                         Log("[Monitor] The phone is in EMERGENCY DOWNLOAD mode (Qualcomm 9008) — this is the hard-brick state. " +
                             "SR Flasher cannot talk to it from here; recovery requires an authorized EDL flasher (e.g. MiFlash with the right credentials) or manufacturer service. " +
                             "Nothing was lost by trying — the device is simply not flashable in this state.");
+                }
+
+                // A payload install can end with the phone parked in the
+                // bootloader, because a package that writes firmware reboots
+                // there. Pick that up from the monitor so the session does not
+                // sit at 90% once the install has actually finished.
+                if (_currentPhoneMode == DeviceMode.Fastboot && !IsFlashing &&
+                    _payloadSessionActive && _payloadStage >= 2)
+                {
+                    Log("[Monitor] The phone came back in the bootloader after the install — checking the slot, then booting it.");
+                    _ = EnsurePayloadSlotActiveAsync();
                 }
 
                 // P2: identify a booted custom recovery once per recovery
@@ -4995,6 +5171,13 @@ namespace SRFlasher.ViewModels
                     var errorMsg = string.Join("\n", validationResult.Errors);
                     Log($"[ERROR] ROM Validation Failed:\n{errorMsg}");
                     _logger.Error("ROM validation failed: {@Errors}", validationResult.Errors);
+                    // The reason used to reach the log only, so picking a bad file
+                    // on the ROM tab looked like nothing happened. Error toasts are
+                    // sticky, so the reason stays on screen until it is dismissed.
+                    ShowToast("Error", "ROM not accepted",
+                        string.IsNullOrWhiteSpace(errorMsg)
+                            ? "This file cannot be used as a ROM — the reason is on the LOGS tab."
+                            : errorMsg);
                     return false;
                 }
 
@@ -5083,6 +5266,7 @@ namespace SRFlasher.ViewModels
             {
                 _logger.Error("Error validating ROM: {Message}", ex.Message);
                 Log($"[ERROR] {ex.Message}");
+                ShowToast("Error", "ROM not accepted", ex.Message);
                 return false;
             }
         }
@@ -5318,12 +5502,21 @@ namespace SRFlasher.ViewModels
 
         public ObservableCollection<DeviceInfoRow> DeviceDashboard { get; private set; }
 
-        public bool DeviceDashboardRefreshEnabled => !IsFlashing && DeviceConnected && IsModeAdb;
+        // The dashboard read is passive (getprop/dumpsys only). It must never
+        // raise IsFlashing: that flag drives the full-window FLASHING IN
+        // PROGRESS overlay, the sidebar lock and the Close-button guard, so a
+        // refresh covered the whole app and stayed up for as long as the reads
+        // took — worst case through an unplug, when every call sat out its 8 s
+        // timeout one after another.
+        private bool _dashboardRefreshing;
+
+        public bool DeviceDashboardRefreshEnabled => !IsFlashing && !_dashboardRefreshing && DeviceConnected && IsModeAdb;
         public string DeviceDashboardRefreshReason
         {
             get
             {
                 if (IsFlashing) return "An operation is in progress";
+                if (_dashboardRefreshing) return "Reading the device…";
                 if (!DeviceConnected) return "No device connected";
                 if (!IsModeAdb) return "Full details need ADB — reboot out of bootloader mode";
                 return "Re-reads battery, fingerprint, encryption and storage state";
@@ -5341,7 +5534,7 @@ namespace SRFlasher.ViewModels
         /// </summary>
         public async System.Threading.Tasks.Task RefreshDeviceDashboardAsync()
         {
-            if (IsFlashing) return;
+            if (IsFlashing || _dashboardRefreshing) return;
             var serial = CurrentDeviceSerial;
 
             // No ADB session (disconnected, bootloader/fastboot, or no serial):
@@ -5381,7 +5574,8 @@ namespace SRFlasher.ViewModels
                 return;
             }
 
-            IsFlashing = true;
+            _dashboardRefreshing = true;
+            RefreshButtonStates();
             try
             {
                 var rows = new List<DeviceInfoRow>();
@@ -5466,7 +5660,7 @@ namespace SRFlasher.ViewModels
             }
             finally
             {
-                IsFlashing = false;
+                _dashboardRefreshing = false;
                 RefreshButtonStates();
             }
         }
@@ -5752,13 +5946,14 @@ namespace SRFlasher.ViewModels
         /// <summary>
         /// Load a recent ROM file.
         /// </summary>
-        public async Task LoadRecentFileAsync(string filePath)
+        public async Task<bool> LoadRecentFileAsync(string filePath)
         {
             var isValid = await ValidateAndSelectRomAsync(filePath);
             if (isValid)
             {
                 RecentFilesManager.Instance.AddRecentFile(filePath);
             }
+            return isValid;
         }
 
         #region Flashing operations
@@ -6354,6 +6549,11 @@ namespace SRFlasher.ViewModels
                             "•  flash add-on zips (GAPPS etc.) now on the ADDITIONAL FILES tab by rebooting to recovery on the device.\n" +
                             "•  or REBOOT TO SYSTEM for the first boot.",
                             "OK", null, danger: false);
+
+                        // The installer finishes on the phone and can leave it in
+                        // the bootloader; without this the session sat at 90%
+                        // waiting for a system that was never going to boot itself.
+                        _ = EnsurePayloadSlotActiveAsync();
                     }
                     else if (_payloadSessionActive && _payloadStage == 2)
                     {
@@ -6814,6 +7014,17 @@ namespace SRFlasher.ViewModels
             // link can be resolved automatically after the reboot.
             _preFlashFingerprint = await GetDeviceFingerprintAsync(CurrentDeviceSerial);
             _preFlashSlot = await GetDeviceSlotAsync(CurrentDeviceSerial);
+            if (string.IsNullOrWhiteSpace(_preFlashSlot))
+            {
+                // Starting from the bootloader: adb getprop is not available, but
+                // the bootloader answers the slot question itself. Without it the
+                // slot this payload will install to is unknown and the switch
+                // that has to be checked afterwards cannot be verified.
+                var fbSlot = await _flashService.QueryActiveSlotAsync(
+                    CurrentDeviceSerial, _cts?.Token ?? CancellationToken.None);
+                if (fbSlot == "A" || fbSlot == "B")
+                    _preFlashSlot = "_" + fbSlot.ToLowerInvariant();
+            }
             Log("[Plan] Pre-install active slot: '" + (_preFlashSlot ?? "?") + "'.");
             Log(_preFlashFingerprint != null
                 ? "[Plan] Pre-install build fingerprint captured: " + _preFlashFingerprint
@@ -6934,7 +7145,7 @@ namespace SRFlasher.ViewModels
                     RomStepText = "STEP 3: Erasing user data (clean install) before the recovery install…";
                     UpdateProgress(8, "Erasing user data…");
 
-                    if (!await EnsureFastbootForWipeAsync())
+                    if (!await EnsureFastbootAsync())
                     {
                         RomStepText = "Clean install stopped at the wipe step — nothing was installed.";
                         return;
@@ -6972,10 +7183,11 @@ namespace SRFlasher.ViewModels
         }
 
         /// <summary>
-        /// Get the device into fastboot so a factory wipe can run, rebooting it
-        /// there when it is currently reachable over ADB.
+        /// Get the device into fastboot (the factory wipe and the post-sideload
+        /// slot check both need it), rebooting it there when it is only
+        /// reachable over ADB.
         /// </summary>
-        private async Task<bool> EnsureFastbootForWipeAsync()
+        private async Task<bool> EnsureFastbootAsync()
         {
             var token = _cts?.Token ?? CancellationToken.None;
             var mode = await _flashService.DetectModeAsync(CurrentDeviceSerial, token);
@@ -6985,7 +7197,7 @@ namespace SRFlasher.ViewModels
 
             if (mode == "AdbSystem" || mode == "AdbRecovery" || mode == "Sideload")
             {
-                Log("[Wipe] Rebooting the device to the bootloader first...");
+                Log("[Bootloader] Rebooting the device to the bootloader...");
                 var res = await _flashService.RebootToBootloaderAsync(CurrentDeviceSerial, token);
                 if (!res.Success)
                 {
@@ -6999,7 +7211,7 @@ namespace SRFlasher.ViewModels
                     var detected = await _flashService.DetectModeAsync(CurrentDeviceSerial, token);
                     if (detected == "Fastboot" || detected == "FastbootD")
                     {
-                        Log("[Wipe] Device reached fastboot mode.");
+                        Log("[Bootloader] Device reached fastboot mode.");
                         return true;
                     }
                 }
@@ -7008,7 +7220,7 @@ namespace SRFlasher.ViewModels
                 return false;
             }
 
-            Log("[Wipe] Device is not reachable — connect it over ADB or fastboot and retry.");
+            Log("[Bootloader] Device is not reachable — connect it over ADB or fastboot and retry.");
             return false;
         }
 
@@ -7081,7 +7293,7 @@ namespace SRFlasher.ViewModels
             {
                 // One-press chain: reach bootloader automatically instead of
                 // sending the user to REBOOT TO BOOTLOADER and back.
-                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
                 {
                     ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
                     return;
@@ -7344,7 +7556,7 @@ namespace SRFlasher.ViewModels
             {
                 // One-press chain: reach bootloader automatically instead of
                 // asking for a manual REBOOT TO BOOTLOADER first.
-                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
                 {
                     ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
                     return;
@@ -7500,7 +7712,7 @@ namespace SRFlasher.ViewModels
             {
                 // One-press chain: reach bootloader automatically instead of
                 // asking for a manual REBOOT TO BOOTLOADER first.
-                if (!IsFastbootMode && !await EnsureFastbootForWipeAsync())
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
                 {
                     ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
                     RomStepText = "Factory wipe stopped — the bootloader was not reachable.";

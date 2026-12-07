@@ -727,8 +727,8 @@ namespace SRFlasher
                 return;
             }
 
-            await _viewModel.LoadRecentFileAsync(filePath);
-            PathText.Text = filePath;
+            if (await _viewModel.LoadRecentFileAsync(filePath))
+                PathText.Text = filePath;
         }
 
         // ROM Selection Tab - Browse Button
@@ -759,9 +759,12 @@ namespace SRFlasher
             if (openFileDialog.ShowDialog() == true)
             {
                 var ok = await _viewModel.ValidateAndSelectRomAsync(openFileDialog.FileName);
-                PathText.Text = ok ? openFileDialog.FileName : "Validation failed.";
+                // A rejected file leaves the currently selected ROM alone: the
+                // sticky error toast explains why, and the path box keeps
+                // showing what would actually be flashed.
                 if (ok)
                 {
+                    PathText.Text = openFileDialog.FileName;
                     RefreshRecentFilesUI();
                 }
             }
@@ -846,6 +849,13 @@ namespace SRFlasher
                     ? "CLEAN (all user data will be erased)"
                     : "Dirty (user data retained)";
 
+                // Dirty is only safe as an in-family update. The package's
+                // family cannot be read without extracting its payload, so
+                // state the condition instead of claiming to detect it.
+                var dirtyCaution = string.IsNullOrEmpty(_viewModel.RomWipeCaution)
+                    ? string.Empty
+                    : "\n\n" + _viewModel.RomWipeCaution;
+
                 var twoStageMessage =
                     "Install this ROM?\n\n" +
                     $"• Package: {Path.GetFileName(_viewModel.SelectedFilePath)}{sizeNote}\n" +
@@ -853,7 +863,7 @@ namespace SRFlasher
                     "• Stage 1: flash the boot-chain images (" +
                     string.Join(", ", _viewModel.GetFlashPartitions()) + ") over fastboot, then reboot to recovery\n" +
                     "• Stage 2: sideload this package so its installer writes system, vendor and product\n" +
-                    "\n\n!!Do not unplug the cable at any point." +
+                    "\n\n!!Do not unplug the cable at any point." + dirtyCaution +
                     (string.IsNullOrEmpty(_viewModel.RomPackageNote) ? string.Empty : "\n\n" + _viewModel.RomPackageNote);
 
                 if (!Confirm(twoStageMessage, "Confirm ROM Install"))
@@ -1248,9 +1258,9 @@ namespace SRFlasher
                 (ext == ".gz" && file.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)))
             {
                 var ok = await _viewModel.ValidateAndSelectRomAsync(file);
-                PathText.Text = ok ? file : "Validation failed.";
                 if (ok)
                 {
+                    PathText.Text = file;
                     RefreshRecentFilesUI();
                 }
                 return;

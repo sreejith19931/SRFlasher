@@ -29,8 +29,17 @@ namespace SRFlasher.Tests
                   string.Equals(expected, actual, StringComparison.Ordinal));
         }
 
-        public static int Main()
+        public static int Main(string[] args)
         {
+            // --live runs the end-to-end checks against a connected phone and
+            // the real ROM packages (LiveTests.cs). Everything else — including
+            // the CI run with no arguments — is the offline regression gate.
+            if (args != null && args.Any(a =>
+                    string.Equals(a, "--live", StringComparison.OrdinalIgnoreCase)))
+            {
+                return LiveTests.Run();
+            }
+
             GuessPartitionImageTests();
             LooksLikePatchedImageTests();
             BootImageHeaderTests();

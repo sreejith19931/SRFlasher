@@ -48,6 +48,9 @@ namespace SRFlasher.Services
             _processManager = processManager;
         }
 
+        // One line per app run when the locked-looking props disagree with the build type.
+        private bool _lockMismatchLogged;
+
         private string AdbPath => ToolPathResolver.GetToolPath("adb");
         private string FastbootPath => ToolPathResolver.GetToolPath("fastboot");
 
@@ -158,16 +161,39 @@ namespace SRFlasher.Services
                         details.ActiveSlot = s;
                 }
 
+                // Bootloader lock state. Orange/yellow verified boot is an
+                // unlocked bootloader, but GREEN IS NOT PROOF OF A LOCK: a
+                // custom ROM carrying its own AVB keys reports green and usually
+                // spoofs flash.locked=1 / vbmeta.device_state=locked so Play
+                // Integrity passes. Neoteric 5.0 on this POCO F7 does exactly
+                // that — adb reports green + flash.locked=1 while the bootloader
+                // answers fastboot's 'unlocked: yes' and happily takes flashes.
+                // A locked retail bootloader cannot run a userdebug/eng build with
+                // a self-signed boot chain, so a debuggable build is unlocked.
                 var vbs = Get("ro.boot.verifiedbootstate")?.ToLowerInvariant();
                 var flashLocked = Get("ro.boot.flash.locked")?.Trim();
+                var buildType = (Get("ro.build.type") ?? string.Empty).Trim();
+                var customBuild = Get("ro.debuggable") == "1" ||
+                                  buildType.Equals("userdebug", StringComparison.OrdinalIgnoreCase) ||
+                                  buildType.Equals("eng", StringComparison.OrdinalIgnoreCase);
+
                 if (vbs == "orange" || vbs == "yellow")
                     details.BootloaderState = "Unlocked";
-                else if (vbs == "green")
-                    details.BootloaderState = "Locked";
+                else if (vbs == "green" || flashLocked == "1")
+                {
+                    details.BootloaderState = customBuild ? "Unlocked" : "Locked";
+                    // Say it once per run, not on every monitor poll.
+                    if (customBuild && !_lockMismatchLogged)
+                    {
+                        _lockMismatchLogged = true;
+                        _logger.Information(
+                            "Bootloader state: verifiedbootstate={Vbs} with flash.locked={FlashLocked} looks locked, " +
+                            "but a {BuildType} build cannot run on a locked bootloader — reporting Unlocked.",
+                            vbs, flashLocked, buildType);
+                    }
+                }
                 else if (flashLocked == "0")
                     details.BootloaderState = "Unlocked";
-                else if (flashLocked == "1")
-                    details.BootloaderState = "Locked";
             }
 
             // Battery (may be unavailable in recovery/sideload; cache keeps the last value).
