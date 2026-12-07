@@ -1043,6 +1043,9 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(AdditionalRootImageText));
             OnPropertyChanged(nameof(AdditionalRootImageVisibility));
             OnPropertyChanged(nameof(RootingGuideVisibility));
+            OnPropertyChanged(nameof(StagedFileExplanation));
+            OnPropertyChanged(nameof(StagedFileActionsVisibility));
+            OnPropertyChanged(nameof(RecoveryToolsVisibility));
             OnPropertyChanged(nameof(BootRecoveryImageEnabled));
             OnPropertyChanged(nameof(BootRecoveryImageReason));
             OnPropertyChanged(nameof(FlashRecoveryImageEnabled));
@@ -2036,6 +2039,56 @@ namespace SRFlasher.ViewModels
         public Visibility RootingGuideVisibility =>
             AdditionalRootImageVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
+        /// <summary>Noob-first redesign: the staged-file actions collapse into
+        /// ONE expander, visible only when any action block applies.</summary>
+        public Visibility StagedFileActionsVisibility =>
+            (AdditionalZipPlainVisibility == Visibility.Visible ||
+             AdditionalZipInstallerVisibility == Visibility.Visible ||
+             AdditionalRecoveryVisibility == Visibility.Visible ||
+             AdditionalPlainImageVisibility == Visibility.Visible)
+                ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Recovery safety-net expander: backups, restore, TWRP tools,
+        /// the recovery probe — visible when any of them has something to say.</summary>
+        public Visibility RecoveryToolsVisibility =>
+            (RecoveryBackupVisibility == Visibility.Visible ||
+             RecoveryTwrpBackupVisibility == Visibility.Visible ||
+             RecoveryZipCliVisibility == Visibility.Visible ||
+             RecoveryImageCliVisibility == Visibility.Visible ||
+             RecoveryProbeVisibility == Visibility.Visible)
+                ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>One plain-language line about the staged file — what it IS
+        /// and what happens next — shown under the file name.</summary>
+        public string StagedFileExplanation
+        {
+            get
+            {
+                var path = _recoveryFilePath;
+                if (string.IsNullOrWhiteSpace(path)) return "";
+                var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+                if (ext == ".zip")
+                {
+                    if (AdditionalZipIsRecoveryInstaller)
+                        return "A recovery installer — sideloading it replaces the phone's recovery (TWRP / OrangeFox).";
+                    if (AdditionalZipIsRootManager)
+                        return "A root-manager installer — installs on the phone through recovery sideload.";
+                    return "A flashable package — it installs through recovery sideload (APPLY UPDATE.ZIP).";
+                }
+                if (ext == ".img")
+                {
+                    if (AdditionalImageIsRecovery)
+                        return "A custom recovery image — boot it once (writes nothing) or flash it permanently.";
+                    if (!string.IsNullOrEmpty(AdditionalRootImageText))
+                        return "A patched root image — flashing it roots the phone. Target: " +
+                            EffectiveAdditionalImagePartition + ".";
+                    return "An image that writes to the " + EffectiveAdditionalImagePartition +
+                        " partition — the target is detected from the file itself.";
+                }
+                return "";
+            }
+        }
+
         public string RecoveryFilePath
         {
             get => _recoveryFilePath;
@@ -2057,6 +2110,9 @@ namespace SRFlasher.ViewModels
                     OnPropertyChanged(nameof(AdditionalZipInstallerVisibility));
                     OnPropertyChanged(nameof(AdditionalZipPlainVisibility));
                     OnPropertyChanged(nameof(AdditionalImageChosenVisibility));
+                    OnPropertyChanged(nameof(StagedFileExplanation));
+                    OnPropertyChanged(nameof(StagedFileActionsVisibility));
+                    OnPropertyChanged(nameof(RecoveryToolsVisibility));
                     var ext = System.IO.Path.GetExtension(value ?? "").ToLowerInvariant();
                     var zipName = System.IO.Path.GetFileName(value ?? "").ToLowerInvariant();
                     var zipInstaller = ext == ".zip" &&

@@ -1711,6 +1711,113 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
 
+                                <!-- Noob-first redesign: one plain-language line
+                                     about the staged file, then ONE question with
+                                     one recommended answer; everything advanced
+                                     lives in expanders below. -->
+                                <TextBlock Text="{Binding StagedFileExplanation, Mode=OneWay}"
+                                           Style="{StaticResource TextCaption}" TextWrapping="Wrap"
+                                           Margin="0,10,0,0"
+                                           Visibility="{Binding RecoveryFileLoadedVisibility}"/>
+
+                                <!-- WHAT DO YOU WANT TO DO? — guided vs by hand.
+                                     Hides once a patched image is staged: then the
+                                     staged-file action becomes the primary task. -->
+                                <StackPanel Visibility="{Binding RootingGuideVisibility}" Margin="0,16,0,0">
+                                    <TextBlock Text="WHAT DO YOU WANT TO DO?" Foreground="{DynamicResource TextPrimary}"
+                                               FontWeight="Bold" FontSize="12" Margin="0,0,0,8"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- ROOT MY PHONE (recommended) -->
+                                        <Border Grid.Column="0" CornerRadius="8" Padding="14"
+                                                Background="{DynamicResource PanelBackground}"
+                                                BorderBrush="{DynamicResource AccentRed}" BorderThickness="1">
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="ROOT MY PHONE" FontSize="12" FontWeight="Bold"
+                                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <Border CornerRadius="8" Padding="8,3" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                            Background="{DynamicResource ControlInputBg}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
+                                                        <TextBlock Text="RECOMMENDED" FontSize="10" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource AccentRed}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="One button does everything: saves the stock image, installs and opens the manager app, waits for the patch, flashes and verifies root."
+                                                           Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                                                <Button x:Name="BtnGuidedRoot" Style="{StaticResource PrimaryButton}" Height="38"
+                                                        Content="GUIDED ROOT — START"
+                                                        Click="BtnGuidedRoot_Click"
+                                                        IsEnabled="{Binding GuidedRootEnabled}"
+                                                        ToolTip="{Binding GuidedRootReason}"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- DO IT MYSELF -->
+                                        <Border Grid.Column="2" CornerRadius="8" Padding="14"
+                                                Background="{DynamicResource PanelBackground}"
+                                                BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
+                                            <StackPanel>
+                                                <TextBlock Text="DO IT MYSELF" FontSize="12" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimary}"/>
+                                                <TextBlock Text="The same steps, one at a time — you press each button."
+                                                           Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                                                <Button x:Name="BtnGetManagerAppGuide" Style="{StaticResource GhostButton}" Height="32" FontSize="11"
+                                                        HorizontalContentAlignment="Left" Padding="14,0" Content="GET MANAGER APP"
+                                                        Click="BtnGetManagerApp_Click"
+                                                        IsEnabled="{Binding ManagerAppActionEnabled}"
+                                                        ToolTip="{Binding ManagerAppActionReason}"/>
+                                                <Button x:Name="BtnSaveStockBoot" Style="{StaticResource GhostButton}" Height="32" FontSize="11"
+                                                        HorizontalContentAlignment="Left" Padding="14,0" Margin="0,8,0,0" Content="SAVE STOCK INIT_BOOT"
+                                                        Click="BtnSaveStockBoot_Click"
+                                                        IsEnabled="{Binding SaveStockBootImageEnabled}"
+                                                        ToolTip="{Binding SaveStockBootImageReason}"/>
+                                                <Expander Margin="0,10,0,0">
+                                                    <Expander.Header>
+                                                        <TextBlock Text="THE FIVE STEPS, IN DETAIL" FontSize="10.5" FontWeight="Bold"
+                                                                   Foreground="{DynamicResource TextSecondary}"/>
+                                                    </Expander.Header>
+                                                    <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}"
+                                                               TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="17">
+                                                        <Run Text="1.  Flash your ROM and let it boot once."/><LineBreak/>
+                                                        <Run Text="2.  GET MANAGER APP — installs the manager APK on the phone over adb."/><LineBreak/>
+                                                        <Run Text="3.  SAVE STOCK INIT_BOOT — saves the stock image to the PC. Copy it to the"/><LineBreak/>
+                                                        <Run Text="     phone, open the manager → Install → 'Select and Patch a File', pick it."/><LineBreak/>
+                                                        <Run Text="4.  Copy the PATCHED image the manager produces back to the PC and drop it here"/><LineBreak/>
+                                                        <Run Text="     — the app detects it and picks the right partition automatically."/><LineBreak/>
+                                                        <Run Text="5.  FLASH IMAGE → reboot → VERIFY ROOT. Done."/>
+                                                    </TextBlock>
+                                                </Expander>
+                                                <TextBlock Text="The patched image must come from the ROM that is currently installed — patching a foreign ROM's image can leave the phone unable to boot."
+                                                           FontSize="10" Foreground="{DynamicResource TextSecondary}"
+                                                           TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- ADVANCED: every per-file-type action block in one
+                                     expander. Opens automatically when a patched image
+                                     is staged — FLASH IMAGE then IS the task. -->
+                                <Expander Margin="0,14,0,0" Visibility="{Binding StagedFileActionsVisibility}">
+                                    <Expander.Header>
+                                        <TextBlock Text="ADVANCED — FLASH OR INSTALL THE STAGED FILE MYSELF" FontSize="10.5" FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextSecondary}"/>
+                                    </Expander.Header>
+                                    <Expander.Style>
+                                        <Style TargetType="Expander">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding AdditionalPlainImageVisibility}" Value="Visible">
+                                                    <Setter Property="IsExpanded" Value="True"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Expander.Style>
+                                    <StackPanel Margin="0,8,0,0">
                                 <!-- Contextual next step for a .zip -->
                                 <StackPanel Visibility="{Binding AdditionalZipPlainVisibility}" Margin="0,12,0,0">
                                     <Button x:Name="BtnApplyAdditionalZip" Content="APPLY UPDATE.ZIP (SIDELOAD)" Style="{StaticResource PrimaryButton}"
@@ -1758,52 +1865,6 @@
                                                TextWrapping="Wrap" Margin="0,6,0,0"/>
                                 </StackPanel>
 
-                                <!-- v1.3 noob flow: the rooting loop, written out.
-                                     Visible until a patched image is staged — then
-                                     the staged-image block takes over with the
-                                     same buttons plus FLASH. -->
-                                <Border Margin="0,12,0,0" CornerRadius="6" Padding="14,12"
-                                        Background="{DynamicResource PanelBackground}"
-                                        BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1"
-                                        Visibility="{Binding RootingGuideVisibility}">
-                                    <StackPanel>
-                                        <TextBlock Text="ROOTING, STEP BY STEP" FontSize="11.5" FontWeight="Bold"
-                                                   Foreground="{DynamicResource TextPrimary}"/>
-                                        <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}"
-                                                   TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="17">
-                                            <Run Text="1.  Flash your ROM and let it boot once."/><LineBreak/>
-                                            <Run Text="2.  GET MANAGER APP — installs the manager APK on the phone over adb."/><LineBreak/>
-                                            <Run Text="3.  SAVE STOCK INIT_BOOT — saves the stock image to the PC. Copy it to the"/><LineBreak/>
-                                            <Run Text="     phone, open the manager → Install → 'Select and Patch a File', pick it."/><LineBreak/>
-                                            <Run Text="4.  Copy the PATCHED image the manager produces back to the PC and drop it here"/><LineBreak/>
-                                            <Run Text="     — the app detects it and picks the right partition automatically."/><LineBreak/>
-                                            <Run Text="5.  FLASH IMAGE → reboot → VERIFY ROOT. Done."/>
-                                        </TextBlock>
-                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                            <Button x:Name="BtnGuidedRoot" Style="{StaticResource PrimaryButton}" Height="32" FontSize="11.5"
-                                                    Padding="14,0" Content="GUIDED ROOT — THE APP DRIVES"
-                                                    Click="BtnGuidedRoot_Click"
-                                                    IsEnabled="{Binding GuidedRootEnabled}"
-                                                    ToolTip="{Binding GuidedRootReason}"/>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                            <Button x:Name="BtnGetManagerAppGuide" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
-                                                    Padding="14,0" Content="GET MANAGER APP"
-                                                    Click="BtnGetManagerApp_Click"
-                                                    IsEnabled="{Binding ManagerAppActionEnabled}"
-                                                    ToolTip="{Binding ManagerAppActionReason}"/>
-                                            <Button x:Name="BtnSaveStockBoot" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
-                                                    Padding="14,0" Margin="8,0,0,0" Content="SAVE STOCK INIT_BOOT"
-                                                    Click="BtnSaveStockBoot_Click"
-                                                    IsEnabled="{Binding SaveStockBootImageEnabled}"
-                                                    ToolTip="{Binding SaveStockBootImageReason}"/>
-                                        </StackPanel>
-                                        <TextBlock Text="The patched image must come from the ROM that is currently installed — patching a foreign ROM's image can leave the phone unable to boot."
-                                                   FontSize="10" Foreground="{DynamicResource TextSecondary}"
-                                                   TextWrapping="Wrap" Margin="0,8,0,0"/>
-                                    </StackPanel>
-                                </Border>
-
                                 <!-- Contextual next step for a plain .img -->
                                 <StackPanel Visibility="{Binding AdditionalPlainImageVisibility}" Margin="0,12,0,0">
                                     <!-- v1.2 root flow: states the header detection and
@@ -1823,12 +1884,6 @@
                                             Click="BtnVerifyRoot_Click"
                                             IsEnabled="{Binding VerifyRootEnabled}"
                                             ToolTip="{Binding VerifyRootReason}"/>
-                                    <Button x:Name="BtnGetManagerApp" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
-                                            Padding="14,0" Margin="8,8,0,0" HorizontalAlignment="Left"
-                                            Content="GET MANAGER APP"
-                                            Click="BtnGetManagerApp_Click"
-                                            IsEnabled="{Binding ManagerAppActionEnabled}"
-                                            ToolTip="{Binding ManagerAppActionReason}"/>
                                     <CheckBox x:Name="ChkBootBothSlots" Content="Write to BOTH slots (root survives the next OTA slot flip)"
                                               FontSize="11" Margin="0,6,0,0"
                                               IsChecked="{Binding AdditionalImageBothSlots, Mode=TwoWay}"
@@ -1847,6 +1902,17 @@
                                                Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
                                 </Border>
 
+                                    </StackPanel>
+                                </Expander>
+
+                                <!-- RECOVERY SAFETY NET: backups, restore and the
+                                     TWRP CLI tools — grouped, collapsed by default. -->
+                                <Expander Margin="0,10,0,0" Visibility="{Binding RecoveryToolsVisibility}">
+                                    <Expander.Header>
+                                        <TextBlock Text="RECOVERY SAFETY NET — BACKUPS, RESTORE, TWRP TOOLS" FontSize="10.5" FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextSecondary}"/>
+                                    </Expander.Header>
+                                    <StackPanel Margin="0,8,0,0">
                                 <!-- Stock recovery backup (safety net) -->
                                 <Border Margin="0,12,0,0" CornerRadius="6" Padding="10,8"
                                         Background="{DynamicResource SuccessTintBg}"
@@ -1957,6 +2023,8 @@
                                     </StackPanel>
                                 </Border>
 
+                                    </StackPanel>
+                                </Expander>
                                 <!-- What the last flash wrote (transparency, collapsed) -->
                                 <Expander Margin="0,10,0,0">
                                     <Expander.Header>
@@ -2011,12 +2079,18 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- FINISH STRIP: wipes and the way out -->
+                        <!-- FINISH STRIP: the way out first, wipes last and
+                             clearly separated — a noob cannot hit a wipe while
+                             hunting for the exit. Each wipe asks to confirm. -->
                         <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{DynamicResource PanelBackground}" BorderBrush="{StaticResource SectionAccentAmber}"
                                 BorderThickness="3,0,0,0" CornerRadius="8" Padding="16,12" Margin="0,16,0,0">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <Button x:Name="BtnRescue" Style="{StaticResource GhostButton}" Height="34" MinWidth="140"
+                                <Button x:Name="BtnFinish" Style="{StaticResource SuccessButton}" Height="34" MinWidth="160"
+                                        Click="BtnFinish_Click" IsEnabled="{Binding FinishRebootEnabled}" ToolTip="{Binding FinishRebootReason}">
+                                    <TextBlock><Run Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="13"/><Run Text="   FINISH &amp; REBOOT"/></TextBlock>
+                                </Button>
+                                <Button x:Name="BtnRescue" Style="{StaticResource GhostButton}" Height="34" MinWidth="140" Margin="12,0,0,0"
                                         IsEnabled="{Binding WipeCacheEnabled}" ToolTip="{Binding WipeCacheReason}" Click="BtnRescue_Click">
                                     <TextBlock><Run Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="13"/><Run Text="   WIPE CACHE"/></TextBlock>
                                 </Button>
@@ -2026,11 +2100,10 @@
                                         AutomationProperties.Name="Factory wipe (erase userdata)">
                                     <TextBlock><Run Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="13"/><Run Text="   WIPE DATA"/></TextBlock>
                                 </Button>
-                                <Button x:Name="BtnFinish" Style="{StaticResource SuccessButton}" Height="34" MinWidth="160" Margin="12,0,0,0"
-                                        Click="BtnFinish_Click" IsEnabled="{Binding FinishRebootEnabled}" ToolTip="{Binding FinishRebootReason}">
-                                    <TextBlock><Run Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="13"/><Run Text="   FINISH &amp; REBOOT"/></TextBlock>
-                                </Button>
                                 </StackPanel>
+                                <TextBlock Text="WIPE buttons erase data on the phone — each one asks for confirmation first. FINISH &amp; REBOOT erases nothing."
+                                           Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                           HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
                         </Grid>
