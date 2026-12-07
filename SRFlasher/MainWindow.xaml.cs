@@ -2055,6 +2055,11 @@ namespace SRFlasher
                 header.Child = headerGrid;
 
                 var existing = window.Content as UIElement;
+                // Detach before re-parenting: adding a child that is still the
+                // window's content throws "Specified element is already the
+                // logical child of another element", which left every popup with
+                // the OS title bar and logged the same warning on each open.
+                window.Content = null;
                 var outer = new System.Windows.Controls.Grid();
                 outer.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new GridLength(1, GridUnitType.Auto) });
                 outer.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new GridLength(1, GridUnitType.Star) });

@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+
+namespace SRFlasher.Utilities
+{
+    /// <summary>
+    /// Decisions shared by the device monitor, the flash service and the offline
+    /// tests. Everything here is a pure function of its arguments — no process
+    /// launches, no UI — so behaviours that would otherwise need a real phone to
+    /// observe can be asserted in milliseconds.
+    /// </summary>
+    public static class DeviceStateRules
+    {
+        // Mode names exchanged with FlashService.DetectModeAsync.
+        public const string ModeAdbSystem = "AdbSystem";
+        public const string ModeAdbRecovery = "AdbRecovery";
+        /// <summary>adb lists the device as "device", but its shell is closed.</summary>
+        public const string ModeAdbRecoveryNoShell = "AdbRecoveryNoShell";
+        public const string ModeSideload = "Sideload";
+        public const string ModeUnauthorized = "Unauthorized";
+
+        /// <summary>
+        /// One state column of 'adb devices' -> the mode the app reports.
+        /// Returns null for states this app does not act on.
+        /// </summary>
+        public static string ClassifyAdbState(string adbState, bool shellAnswers)
+        {
+            var state = (adbState ?? string.Empty).Trim().ToLowerInvariant();
+            switch (state)
+            {
+                case "sideload":
+                case "sideload-auth":
+                    return ModeSideload;
+                case "recovery":
+                    return ModeAdbRecovery;
+                case "unauthorized":
+                    return ModeUnauthorized;
+                case "device":
+                    // A recovery adbd reports "device" while every shell command
+                    // fails with "error: closed": after a data format it holds no
+                    // trusted host key, and this recovery offers no prompt to
+                    // grant one. Reporting that as a booted system announced a
+                    // finished install while the phone was still restarting.
+                    return shellAnswers ? ModeAdbSystem : ModeAdbRecoveryNoShell;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// The flash cover belongs to work happening on the phone: an active
+        /// write, or the stage-1 reboot wait. At stage 2 (90%) the package is
+        /// applied and the phone owns the next step, so the cover drops — it
+        /// used to stay up with the transfer animation still running.
+        /// </summary>
+        public static bool OverlayVisible(bool isFlashing, int payloadStage, bool waitingRecovery)
+            => (isFlashing && payloadStage < 2) || waitingRecovery;
+
+        /// <summary>Headline for the flash cover; never calls a delivered package "flashing".</summary>
+        public static string OverlayTitle(bool isFlashing, int payloadStage, bool waitingRecovery)
+        {
+            if (isFlashing && payloadStage < 2) return "FLASHING IN PROGRESS";
+            if (payloadStage >= 2) return "ROM INSTALLED — WAITING FOR SYSTEM BOOT";
+            if (payloadStage == 1 || waitingRecovery) return "STAGE 1 COMPLETE — WAITING FOR RECOVERY";
+            return "FLASHING IN PROGRESS";
+        }
+
+        /// <summary>"slot-unbootable:b: yes" -> true; unreadable -> null.</summary>
+        public static bool? ParseSlotUnbootable(string fastbootOutput, string slot)
+        {
+            var match = Regex.Match(fastbootOutput ?? string.Empty,
+                @"slot-unbootable:\s*_?" + Regex.Escape((slot ?? string.Empty).Trim()) + @":\s*(yes|no)",
+                RegexOptions.IgnoreCase);
+            if (!match.Success) return null;
+            return match.Groups[1].Value.Equals("yes", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>"slot-retry-count:a: 5" -> 5; unreadable -> null.</summary>
+        public static int? ParseSlotRetryCount(string fastbootOutput, string slot)
+        {
+            var match = Regex.Match(fastbootOutput ?? string.Empty,
+                @"slot-retry-count:\s*_?" + Regex.Escape((slot ?? string.Empty).Trim()) + @":\s*(\d+)",
+                RegexOptions.IgnoreCase);
+            if (!match.Success) return null;
+            int value;
+            return int.TryParse(match.Groups[1].Value, out value) ? value : (int?)null;
+        }
+
+        /// <summary>
+        /// "A bootable, retry 5 · B UNBOOTABLE, retry 0" — null when the
+        /// bootloader answered neither question (non-A/B devices do not).
+        /// </summary>
+        public static string DescribeSlotHealth(
+            bool? aUnbootable, int? aRetries, bool? bUnbootable, int? bRetries)
+        {
+            var parts = new List<string>();
+            var a = DescribeOne("A", aUnbootable, aRetries);
+            var b = DescribeOne("B", bUnbootable, bRetries);
+            if (a != null) parts.Add(a);
+            if (b != null) parts.Add(b);
+            return parts.Count == 0 ? null : string.Join(" · ", parts);
+        }
+
+        private static string DescribeOne(string slot, bool? unbootable, int? retries)
+        {
+            if (unbootable == null && retries == null) return null;
+            var fields = new List<string>();
+            if (unbootable == true) fields.Add("UNBOOTABLE");
+            else if (unbootable == false) fields.Add("bootable");
+            if (retries.HasValue) fields.Add("retry " + retries.Value);
+            return slot + " " + string.Join(", ", fields);
+        }
+    }
+}

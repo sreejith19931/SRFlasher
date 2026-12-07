@@ -39,7 +39,10 @@ namespace SRFlasher.ViewModels
             Fastboot,
             FastbootD,
             Unauthorized,
-            Edl
+            Edl,
+            /// <summary>adb lists the device but its shell is closed — a recovery
+            /// holding no authorized host key, with no prompt to grant one.</summary>
+            AdbRecoveryNoShell
         }
 
         private DeviceMode _currentPhoneMode = DeviceMode.Disconnected;
@@ -242,6 +245,7 @@ namespace SRFlasher.ViewModels
             {
                 case "AdbSystem": return "ADB (System)";
                 case "AdbRecovery": return "ADB (Recovery)";
+                case "AdbRecoveryNoShell": return "ADB (recovery, no shell)";
                 case "Sideload": return "ADB (Sideload)";
                 case "Fastboot": return "Fastboot";
                 case "FastbootD": return "FastbootD";
@@ -2685,26 +2689,17 @@ namespace SRFlasher.ViewModels
         // which read as "still flashing" while the phone sat in recovery. The
         // footer keeps the 90% value, the session and ABORT.
         public Visibility FlashOverlayVisibility =>
-            ((IsFlashing && _payloadStage < 2) || _romInstallWaitingRecovery)
+            Utilities.DeviceStateRules.OverlayVisible(IsFlashing, _payloadStage, _romInstallWaitingRecovery)
                 ? Visibility.Visible : Visibility.Collapsed;
 
         // Overlay headline that follows the session state.
-        public string FlashOverlayTitle
-        {
-            get
-            {
-                // Stage 2 is set the moment the package is applied (90%), and
-                // IsFlashing only clears once the 90% block returns — so this
-                // checked IsFlashing first and the headline kept claiming a
-                // flash was running while the phone was already rebooting into
-                // recovery.
-                if (IsFlashing && _payloadStage < 2) return "FLASHING IN PROGRESS";
-                if (_payloadStage >= 2) return "ROM INSTALLED — WAITING FOR SYSTEM BOOT";
-                if (_payloadStage == 1 || _romInstallWaitingRecovery)
-                    return "STAGE 1 COMPLETE — WAITING FOR RECOVERY";
-                return "FLASHING IN PROGRESS";
-            }
-        }
+        // The decision lives in Utilities.DeviceStateRules so the payload stage
+        // machine is covered by the offline tests: stage 2 is set the moment the
+        // package is applied (90%), while IsFlashing only clears when the 90%
+        // block returns — checking IsFlashing first claimed a running flash while
+        // the phone was already rebooting into recovery.
+        public string FlashOverlayTitle =>
+            Utilities.DeviceStateRules.OverlayTitle(IsFlashing, _payloadStage, _romInstallWaitingRecovery);
 
         private void RaiseFlashOverlayChanged()
         {
@@ -3934,6 +3929,11 @@ namespace SRFlasher.ViewModels
                     Log($"[Monitor] Device state changed to: {_currentPhoneMode}{serialSuffix}");
                     if (_currentPhoneMode == DeviceMode.Unauthorized)
                         Log("[Monitor] The phone is connected but not authorized — accept the USB debugging prompt on its screen (the new ROM starts with no trusted hosts).");
+                    if (_currentPhoneMode == DeviceMode.AdbRecoveryNoShell)
+                        Log("[Monitor] The phone's recovery is connected, but its adb shell is closed: this recovery holds no " +
+                            "authorized host key and shows no prompt to accept one (a data format erases /data/misc/adb/adb_keys). " +
+                            "Nothing can be read from it over adb — use the recovery's own menu or Terminal on the phone, then boot " +
+                            "the ROM. Sideload still works from this state.");
                     if (_currentPhoneMode == DeviceMode.Edl)
                         Log("[Monitor] The phone is in EMERGENCY DOWNLOAD mode (Qualcomm 9008) — this is the hard-brick state. " +
                             "SR Flasher cannot talk to it from here; recovery requires an authorized EDL flasher (e.g. MiFlash with the right credentials) or manufacturer service. " +
@@ -4218,7 +4218,15 @@ namespace SRFlasher.ViewModels
                         var state = parts[1].Trim();
                         DeviceMode mode;
                         if (state == "sideload") mode = DeviceMode.Sideload;
-                        else if (state == "device") mode = DeviceMode.AdbSystem;
+                        else if (state == "device")
+                        {
+                            // A recovery adbd answers "device" while its shell is
+                            // closed, so a booted system is only reported once the
+                            // shell actually answers.
+                            mode = await _flashService.IsAdbShellAliveAsync(serial, CancellationToken.None)
+                                ? DeviceMode.AdbSystem
+                                : DeviceMode.AdbRecoveryNoShell;
+                        }
                         else if (state == "recovery") mode = DeviceMode.AdbRecovery;
                         // A freshly installed ROM starts with no authorized
                         // hosts: adb reports "unauthorized" until the RSA
@@ -5562,6 +5570,14 @@ namespace SRFlasher.ViewModels
                         _flashService.LastKnownAntiVersion.HasValue
                             ? _flashService.LastKnownAntiVersion.Value + " (checked at the last flash)"
                             : "checked at flash time");
+                }
+
+                // The bootloader's own verdict on both slots — the one line that
+                // explains "every write was OKAY and it still will not boot".
+                if (IsFastbootMode)
+                {
+                    var slotHealth = await _flashService.QuerySlotHealthAsync(serial, CancellationToken.None);
+                    AddDashboardRow(mini, "Slot health", slotHealth);
                 }
                 AddDashboardRow(mini, "Recovery probe",
                     string.IsNullOrWhiteSpace(RecoveryProbeSummary) ? null : RecoveryProbeSummary);
@@ -6981,7 +6997,10 @@ namespace SRFlasher.ViewModels
                 case "FastbootD": return DeviceMode.FastbootD;
                 case "AdbSystem": return DeviceMode.AdbSystem;
                 case "AdbRecovery": return DeviceMode.AdbRecovery;
+                case "AdbRecoveryNoShell": return DeviceMode.AdbRecoveryNoShell;
                 case "Sideload": return DeviceMode.Sideload;
+                case "Unauthorized": return DeviceMode.Unauthorized;
+                case "Edl": return DeviceMode.Edl;
                 default: return DeviceMode.Disconnected;
             }
         }
@@ -7013,6 +7032,16 @@ namespace SRFlasher.ViewModels
             // Snapshot the current build fingerprint so a dropped sideload
             // link can be resolved automatically after the reboot.
             _preFlashFingerprint = await GetDeviceFingerprintAsync(CurrentDeviceSerial);
+            if (string.IsNullOrWhiteSpace(_preFlashFingerprint))
+            {
+                // Starting from the bootloader: adb cannot read the fingerprint,
+                // but the last adb session already did. Without this the
+                // post-boot comparison was declared inconclusive before the
+                // install had even begun.
+                _preFlashFingerprint = _lastConnectedDetails?.Fingerprint;
+                if (!string.IsNullOrWhiteSpace(_preFlashFingerprint))
+                    Log("[Plan] Pre-install build fingerprint taken from the last adb connection (the phone is in the bootloader now).");
+            }
             _preFlashSlot = await GetDeviceSlotAsync(CurrentDeviceSerial);
             if (string.IsNullOrWhiteSpace(_preFlashSlot))
             {
@@ -7026,8 +7055,25 @@ namespace SRFlasher.ViewModels
                     _preFlashSlot = "_" + fbSlot.ToLowerInvariant();
             }
             Log("[Plan] Pre-install active slot: '" + (_preFlashSlot ?? "?") + "'.");
-            Log(_preFlashFingerprint != null
-                ? "[Plan] Pre-install build fingerprint captured: " + _preFlashFingerprint
+
+            // A payload OTA always writes the slot that is INACTIVE right now.
+            // Name it, and name the trap: if that slot cannot boot, the bootloader
+            // falls back to this one, which by then carries the new boot chain
+            // over the previous ROM's system.
+            var preSlotName = (_preFlashSlot ?? string.Empty).Trim().TrimStart('_').ToLowerInvariant();
+            if (preSlotName == "a" || preSlotName == "b")
+            {
+                var installSlotName = preSlotName == "a" ? "b" : "a";
+                Log("[Plan] This package installs to slot " + installSlotName.ToUpperInvariant() +
+                    " — the inactive one. Slot " + preSlotName.ToUpperInvariant() + " keeps the ROM running now.");
+                Log("[WARNING] If slot " + installSlotName.ToUpperInvariant() + " cannot boot, the bootloader falls back to slot " +
+                    preSlotName.ToUpperInvariant() + ", whose system is the PREVIOUS ROM while its boot chain is this package's — " +
+                    "that combination cannot boot either. A logo loop after a 'successful' install is usually this: use " +
+                    "'fastboot --set-active=" + preSlotName + "' or reinstall, do not wipe.");
+            }
+
+            Log(!string.IsNullOrWhiteSpace(_preFlashFingerprint)
+                ? "[Plan] Pre-install build fingerprint: " + _preFlashFingerprint
                 : "[Plan] Pre-install build fingerprint unavailable - the post-reboot check will be inconclusive.");
             BeginFlashJournal($"Two-stage install of {Path.GetFileName(SelectedFilePath)}");
 

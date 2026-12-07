@@ -1404,6 +1404,26 @@ namespace SRFlasher.Services
                     }
                 }
 
+                // Slot health: the bootloader's verdict on both slots. A slot it
+                // has already given up on cannot boot even when every write
+                // reports OKAY, and the A/B fallback then boots the other slot
+                // with a mismatched system.
+                ReportProgress(13, "Slot health", null, "Reading the bootloader's slot status...");
+                var slotHealth = await QuerySlotHealthAsync(serial, token);
+                if (!string.IsNullOrWhiteSpace(slotHealth))
+                {
+                    Log("[Slot] Bootloader slot status: " + slotHealth + ".");
+                    if (slotHealth.IndexOf("UNBOOTABLE", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        Log("[WARNING] A slot is marked unbootable (" + slotHealth + "). A payload writes the " +
+                            "INACTIVE slot: if that is the failing one, the install lands there, its first boot " +
+                            "fails and the bootloader falls back to the other slot — whose system belongs to the " +
+                            "previous ROM while its boot chain belongs to this package, a combination that cannot " +
+                            "boot either. That is the logo loop to look for; fix it with '--set-active' or a " +
+                            "reinstall, not a wipe.");
+                    }
+                }
+
                 // Optional pre-flash wipe (clean install): erase userdata + cache
                 // BEFORE any image is written. Deselected = dirty flash.
                 if (context.WipeData)
@@ -1665,17 +1685,86 @@ namespace SRFlasher.Services
                 if (parts.Length != 2)
                     continue;
 
-                switch (parts[1].Trim().ToLowerInvariant())
+                var state = parts[1].Trim();
+                if (state.Equals("device", StringComparison.OrdinalIgnoreCase))
                 {
-                    case "sideload": return "Sideload";
-                    case "sideload-auth": return "Sideload";
-                    case "device": return "AdbSystem";
-                    case "recovery": return "AdbRecovery";
-                    case "unauthorized": return "Unauthorized";
+                    // A recovery's adbd reports "device" exactly like a booted
+                    // system, but its shell is closed. Only a system whose shell
+                    // answers is reported as AdbSystem.
+                    return await IsAdbShellAliveAsync(serial, ct)
+                        ? Utilities.DeviceStateRules.ModeAdbSystem
+                        : Utilities.DeviceStateRules.ModeAdbRecoveryNoShell;
                 }
+                var classified = Utilities.DeviceStateRules.ClassifyAdbState(state, true);
+                if (classified != null) return classified;
             }
 
             return "Disconnected";
+        }
+
+        /// <summary>
+        /// True when this adb device answers a shell command. A recovery's adbd
+        /// lists as "device" yet refuses the shell ("error: closed") after a data
+        /// format: it holds no authorized host key and this recovery offers no
+        /// prompt to create one. That must never read as a booted system.
+        /// </summary>
+        public async Task<bool> IsAdbShellAliveAsync(string serial, CancellationToken ct)
+        {
+            try
+            {
+                var args = string.IsNullOrWhiteSpace(serial) ? "shell echo ok" : $"{Fb(serial)}shell echo ok";
+                var output = await RunToolAsync(AdbPath, args, ct, timeout: TimeSpan.FromSeconds(6), verbose: false);
+                if (output == null) return false;
+                var lower = output.ToLowerInvariant();
+                if (lower.Contains("closed") || lower.Contains("error:") || lower.Contains("unauthorized"))
+                    return false;
+                return lower.Contains("ok");
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("adb shell probe failed: {Message}", ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// The bootloader's own verdict on both slots ('slot-unbootable:a/b',
+        /// 'slot-retry-count:a/b'). A slot it has given up on is why an install
+        /// can report every write OKAY and still never boot: the A/B fallback
+        /// then starts the other slot, whose system belongs to another ROM.
+        /// Returns null when the bootloader does not expose the variables.
+        /// </summary>
+        public async Task<string> QuerySlotHealthAsync(string serial, CancellationToken ct, bool verbose = true)
+        {
+            try
+            {
+                // ONE 'getvar all': this POCO F7 bootloader answers
+                // "GetVar Variable Not found" for 'getvar slot-unbootable' and
+                // 'getvar slot-retry-count' asked individually, while both are
+                // present in the full dump (as "(bootloader) slot-unbootable:b:no").
+                var args = string.IsNullOrWhiteSpace(serial) ? "getvar all" : $"{Fb(serial)}getvar all";
+                var combined = await RunToolAsync(FastbootPath, args, ct,
+                    timeout: TimeSpan.FromSeconds(30), verbose: false);
+                if (string.IsNullOrWhiteSpace(combined)) return null;
+                return Utilities.DeviceStateRules.DescribeSlotHealth(
+                    Utilities.DeviceStateRules.ParseSlotUnbootable(combined, "a"),
+                    Utilities.DeviceStateRules.ParseSlotRetryCount(combined, "a"),
+                    Utilities.DeviceStateRules.ParseSlotUnbootable(combined, "b"),
+                    Utilities.DeviceStateRules.ParseSlotRetryCount(combined, "b"));
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("Error querying slot health: {Message}", ex.Message);
+                return null;
+            }
         }
 
         private FlashResult TranslateFastbootFailure(string output, string operation)

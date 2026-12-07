@@ -29,6 +29,55 @@ namespace SRFlasher.Tests
                   string.Equals(expected, actual, StringComparison.Ordinal));
         }
 
+        // The decisions a real clean flash taught the hard way: a recovery adbd
+        // that reports "device" with a closed shell, the flash cover at 90%, and
+        // the bootloader's own slot verdict.
+        private static void DeviceStateRulesTests()
+        {
+            CheckEqual("adb state: a device whose shell answers is a system",
+                "AdbSystem", DeviceStateRules.ClassifyAdbState("device", true));
+            CheckEqual("adb state: a device whose shell is closed is NOT a system",
+                "AdbRecoveryNoShell", DeviceStateRules.ClassifyAdbState("device", false));
+            CheckEqual("adb state: sideload", "Sideload", DeviceStateRules.ClassifyAdbState("sideload", false));
+            CheckEqual("adb state: recovery", "AdbRecovery", DeviceStateRules.ClassifyAdbState("recovery", true));
+            CheckEqual("adb state: unauthorized", "Unauthorized", DeviceStateRules.ClassifyAdbState("unauthorized", false));
+            Check("adb state: an unknown state is ignored", DeviceStateRules.ClassifyAdbState("offline", true) == null);
+
+            Check("flash cover: an active write is covered", DeviceStateRules.OverlayVisible(true, 0, false));
+            Check("flash cover: the stage-1 wait is covered", DeviceStateRules.OverlayVisible(false, 1, true));
+            Check("flash cover: 90% drops the cover",
+                !DeviceStateRules.OverlayVisible(true, 2, false) && !DeviceStateRules.OverlayVisible(false, 2, false));
+            CheckEqual("flash cover: never says 'flashing' at 90%",
+                "ROM INSTALLED — WAITING FOR SYSTEM BOOT", DeviceStateRules.OverlayTitle(true, 2, false));
+            CheckEqual("flash cover: stage 1 says which stage it waits for",
+                "STAGE 1 COMPLETE — WAITING FOR RECOVERY", DeviceStateRules.OverlayTitle(false, 1, true));
+
+            const string vars = "slot-unbootable:a: no\nslot-unbootable:b: yes\nslot-retry-count:a: 5\nslot-retry-count:b: 0\n";
+            Check("slot vars: b unbootable parsed", DeviceStateRules.ParseSlotUnbootable(vars, "b") == true);
+            Check("slot vars: a bootable parsed", DeviceStateRules.ParseSlotUnbootable(vars, "a") == false);
+            Check("slot vars: retry count parsed", DeviceStateRules.ParseSlotRetryCount(vars, "a") == 5);
+            Check("slot vars: unreadable answers null",
+                DeviceStateRules.ParseSlotUnbootable("Finished.", "a") == null &&
+                DeviceStateRules.ParseSlotRetryCount("Finished.", "b") == null);
+            CheckEqual("slot vars: health line", "A bootable, retry 5 · B UNBOOTABLE, retry 0",
+                DeviceStateRules.DescribeSlotHealth(false, 5, true, 0));
+            Check("slot vars: an unbootable slot is bolded for the dashboard",
+                DeviceStateRules.DescribeSlotHealth(null, null, true, 0).Contains("UNBOOTABLE"));
+
+            // The real POCO F7 'fastboot getvar all' rows: prefixed by the
+            // bootloader tag, no space after the slot colon.
+            const string allDump =
+                "(bootloader) current-slot:b\n" +
+                "(bootloader) slot-retry-count:b:6\n" +
+                "(bootloader) slot-unbootable:b:no\n" +
+                "(bootloader) slot-retry-count:a:7\n" +
+                "(bootloader) slot-unbootable:a:no\n";
+            Check("slot vars: getvar all rows parsed",
+                DeviceStateRules.ParseSlotUnbootable(allDump, "b") == false &&
+                DeviceStateRules.ParseSlotRetryCount(allDump, "b") == 6 &&
+                DeviceStateRules.ParseSlotRetryCount(allDump, "a") == 7);
+        }
+
         public static int Main(string[] args)
         {
             // --live runs the end-to-end checks against a connected phone and
@@ -54,6 +103,7 @@ namespace SRFlasher.Tests
             BundledToolsTests();
             UpdatePackageValidationTests();
             UpdateVersionTests();
+            DeviceStateRulesTests();
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");

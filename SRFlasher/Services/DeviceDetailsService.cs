@@ -19,6 +19,9 @@ namespace SRFlasher.Services
         public string MarketingName { get; set; }
         public string Model { get; set; }
         public string Codename { get; set; }
+        /// <summary>Build fingerprint from the last adb session — carried over so a
+        /// pre-install snapshot taken in the bootloader is not "unavailable".</summary>
+        public string Fingerprint { get; set; }
         public string AndroidVersion { get; set; }
         public string SecurityPatch { get; set; }
         public string BootloaderState { get; set; }   // Unlocked / Locked / Unknown
@@ -88,7 +91,7 @@ namespace SRFlasher.Services
 
             try
             {
-                if (mode == "AdbSystem" || mode == "AdbRecovery" || mode == "Sideload")
+                if (mode == "AdbSystem" || mode == "AdbRecovery" || mode == "AdbRecoveryNoShell" || mode == "Sideload")
                 {
                     await FillFromAdbAsync(details, serial, ct);
                 }
@@ -118,6 +121,7 @@ namespace SRFlasher.Services
             MarketingName = d.MarketingName,
             Model = d.Model,
             Codename = d.Codename,
+            Fingerprint = d.Fingerprint,
             AndroidVersion = d.AndroidVersion,
             SecurityPatch = d.SecurityPatch,
             BootloaderState = d.BootloaderState,
@@ -152,6 +156,7 @@ namespace SRFlasher.Services
                 details.Codename = Get("ro.product.device");
                 details.AndroidVersion = Get("ro.build.version.release");
                 details.SecurityPatch = Get("ro.build.version.security_patch");
+                details.Fingerprint = Get("ro.build.fingerprint");
 
                 var slot = Get("ro.boot.slot_suffix");
                 if (!string.IsNullOrEmpty(slot))

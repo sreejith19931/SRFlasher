@@ -130,6 +130,7 @@
     <Compile Include="Utilities\Motion.cs" />
     <Compile Include="Utilities\VerifiedDevices.cs" />
     <Compile Include="Utilities\ProgressToPhoneFillConverter.cs" />
+    <Compile Include="Utilities\DeviceStateRules.cs" />
     <Compile Include="ViewModels\MainWindowViewModel.cs" />
     <Compile Include="ViewModels\MainWindowViewModel.Backup.cs" />
     <Compile Include="ViewModels\ViewModelBase.cs" />
