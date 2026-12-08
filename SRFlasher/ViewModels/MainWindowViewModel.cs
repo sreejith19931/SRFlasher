@@ -6993,11 +6993,15 @@ namespace SRFlasher.ViewModels
                     {
                         unauthorizedHintShown = true;
                         Log("[Sideload] Device is connected but not authorized — accept the USB debugging prompt on the device screen to continue.");
+                        Log("[Sideload] If no prompt appears: LEAVE 'Apply from ADB' (back one screen) and enter it again. " +
+                            "Re-entering kicks the recovery's adb into sideload mode, which needs no authorization — " +
+                            "the transfer then starts on its own.");
                     }
                     if ((DateTime.UtcNow - lastProgressLog).TotalSeconds >= 30)
                     {
                         lastProgressLog = DateTime.UtcNow;
-                        Log("[Sideload] Still waiting for authorization (accept the prompt on the phone)...");
+                        Log("[Sideload] Still waiting for authorization (accept the prompt on the phone). " +
+                            "No prompt? Leave 'Apply from ADB' and re-enter it.");
                     }
                     continue;
                 }
@@ -7173,21 +7177,32 @@ namespace SRFlasher.ViewModels
             Log("[Plan] Stage 2 — waiting for the device to enter sideload " +
                 "(on the device: Apply update → Apply from ADB)...");
 
-            // One-click guidance: as soon as the device reaches recovery, pop a
-            // short dialog telling the user exactly what to tap on the phone.
-            // If the user was quick and is already in sideload, skip it.
+            // One-click guidance: as soon as the device reaches recovery, WAIT
+            // before popping the instruction dialog. A quick user reaches for
+            // the phone and taps 'Apply update → Apply from ADB' within
+            // seconds — a popup firing on top of what they just did is noise
+            // (seen live 08 Dec). Only a device that sits in recovery for
+            // ~20 s WITHOUT entering sideload is plausibly lost and earns the
+            // dialog. The banner already carries the same instruction.
+            int recoveryDwellMs = 0;
+            bool guidanceShown = false;
             for (int i = 0; i < 40; i++)
             {
                 await Task.Delay(1500);
                 var det = await _flashService.DetectModeAsync(
                     CurrentDeviceSerial, _cts?.Token ?? CancellationToken.None);
                 if (det == "Sideload") { RaiseSideloadGuidanceClosed(); break; } // already in sideload
-                if (det == "AdbRecovery" || det == "Unauthorized" || i == 39)
+                if (det == "AdbRecovery" || det == "Unauthorized")
                 {
-                    Log("[Plan] Recovery detected — showing the on-device instruction dialog.");
-                    ShowSideloadGuidance();
-                    break;
+                    recoveryDwellMs += 1500;
+                    if (!guidanceShown && recoveryDwellMs >= 20000)
+                    {
+                        guidanceShown = true;
+                        Log("[Plan] Recovery has been waiting 20 s — showing the on-device instruction dialog.");
+                        ShowSideloadGuidance();
+                    }
                 }
+                else recoveryDwellMs = 0;
             }
 
             if (!await WaitForSideloadChainModeAsync(DeviceMode.Sideload, iterations: 160))
