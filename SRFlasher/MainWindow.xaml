@@ -1247,9 +1247,12 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <!-- THE PLAN card — the contract for the button (both modes) -->
+                                    <!-- THE PLAN card — the contract for the button (both modes).
+                                         Hidden until a package is staged: with no file it is noise,
+                                         quoting a plan that cannot exist yet. -->
                                 <Border Grid.Row="0" Grid.ColumnSpan="2" Style="{StaticResource BannerInfo}"
-                                        Margin="0,0,0,12">
+                                        Margin="0,0,0,12"
+                                        Visibility="{Binding RomFileStagedVisibility}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="3"/>
@@ -1444,8 +1447,9 @@
                                         </StackPanel>
 
                                     <!-- Row 2b: clean or dirty flash — the same chips in
-                                         both Simple and Advanced views (one backing flag) -->
-                                    <StackPanel Margin="0,18,0,0">
+                                         both Simple and Advanced views (one backing flag).
+                                         The data choice can only be made for a staged package. -->
+                                    <StackPanel Margin="0,18,0,0" Visibility="{Binding RomFileStagedVisibility}">
                                         <TextBlock Text="DATA" FontSize="13" FontWeight="Bold"
                                                    Foreground="{DynamicResource TextPrimary}"/>
                                         <TextBlock Text="How the install handles your apps, photos and settings."
@@ -1465,8 +1469,11 @@
                                     </StackPanel>
                                     </StackPanel>
 
-                                    <!-- Row 3: Reboot and Flash buttons -->
-                                    <Grid Grid.Row="4" Grid.ColumnSpan="2" Margin="0,24,0,0">
+                                    <!-- Row 3: Reboot and Flash buttons. Hidden until a
+                                         package is staged — INSTALL ROM with no file is a
+                                         disabled puzzle; adding the file is the job. -->
+                                    <Grid Grid.Row="4" Grid.ColumnSpan="2" Margin="0,24,0,0"
+                                          Visibility="{Binding RomFileStagedVisibility}">
                                         <!-- One-click install: a single primary action. Manual
                                              bootloader reboots live on ADDITIONAL FILES (BOOTLOADER
                                              chip → FINISH &amp; REBOOT). While disabled it is
@@ -2155,12 +2162,19 @@
                                 <ComboBox x:Name="DevicePickerCombo" Height="30" MinWidth="180" Margin="12,0,0,0"
                                           ItemsSource="{Binding KnownDeviceSerials}"
                                           ToolTip="All devices seen over adb right now — your pick wins over the automatic choice"/>
+                            </StackPanel>
+                            <!-- Wireless debugging lives OUTSIDE the multi-device picker:
+                                 it was previously buried in it, so with a single phone
+                                 attached the button never rendered. Always visible now. -->
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                                 <Button x:Name="BtnWirelessPair" Style="{StaticResource GhostButton}" Height="30" FontSize="10.5"
-                                        Padding="12,0" Margin="10,0,0,0" VerticalAlignment="Center"
+                                        Padding="12,0" VerticalAlignment="Center"
                                         Content="CONNECT OVER WI-FI"
                                         Click="BtnWirelessPair_Click"
                                         IsEnabled="{Binding WirelessPairingEnabled}"
                                         ToolTip="Pair and connect over wireless debugging (adb pair + adb connect) — the phone and PC must be on the same network"/>
+                                <TextBlock Text="Pair with the phone over wireless debugging — no cable."
+                                           Style="{StaticResource TextCaption}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                             </StackPanel>
                             <!-- Community-verified devices: what was actually
                                  tested on real hardware, and by whom. -->

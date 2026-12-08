@@ -1136,6 +1136,7 @@ namespace SRFlasher.ViewModels
                     OnPropertyChanged(nameof(RomIsFileLoaded));
                     OnPropertyChanged(nameof(RomFileLoadedVisibility));
                     OnPropertyChanged(nameof(RomFileEmptyVisibility));
+                    OnPropertyChanged(nameof(RomFileStagedVisibility));
                 }
             }
         }
@@ -1143,6 +1144,11 @@ namespace SRFlasher.ViewModels
         // ==================== File card (drop zone, loaded state) ====================
         public bool RomIsFileLoaded => !string.IsNullOrWhiteSpace(SelectedFilePath);
         public Visibility RomFileLoadedVisibility => RomIsFileLoaded ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>The plan, the data choice and INSTALL ROM mean nothing until a
+        /// package is staged — they stay hidden so the empty tab shows one
+        /// job: ADD A FILE. They appear the moment a file is picked.</summary>
+        public Visibility RomFileStagedVisibility => RomIsFileLoaded ? Visibility.Visible : Visibility.Collapsed;
         public Visibility RomFileEmptyVisibility => RomIsFileLoaded ? Visibility.Collapsed : Visibility.Visible;
         public string RomFileName => RomIsFileLoaded ? Path.GetFileName(SelectedFilePath) : "";
 
@@ -1287,6 +1293,7 @@ namespace SRFlasher.ViewModels
         {
             if (IsFlashing || !BootRecoveryImageEnabled) return;
             var path = _recoveryFilePath;
+            SetBusyOverlayTitle("BOOTING RECOVERY IMAGE");
             IsFlashing = true;
             StartFlashStopwatch();
             SetFlashPhase("Done", "Done", "Done", "Active", "WRITE");
@@ -2659,9 +2666,15 @@ namespace SRFlasher.ViewModels
             {
                 if (SetField(ref _isFlashing, value))
                 {
+                    // Falling out of busy clears the per-operation cover headline
+                    // (REBOOTING TO BOOTLOADER etc.) — the next cover shows the
+                    // session-state title again.
+                    if (!value && _busyOverlayTitle != null)
+                        _busyOverlayTitle = null;
                     OnPropertyChanged(nameof(IsNotFlashing));
                     OnPropertyChanged(nameof(FlashProgressVisibility));
                     OnPropertyChanged(nameof(FlashOverlayVisibility));
+                    OnPropertyChanged(nameof(FlashOverlayTitle));
                     OnPropertyChanged(nameof(QueueBadgeVisibility));
                     OnPropertyChanged(nameof(QueueBadgeText));
                     OnPropertyChanged(nameof(IdleFooterVisibility));
@@ -2699,7 +2712,19 @@ namespace SRFlasher.ViewModels
         // block returns — checking IsFlashing first claimed a running flash while
         // the phone was already rebooting into recovery.
         public string FlashOverlayTitle =>
-            Utilities.DeviceStateRules.OverlayTitle(IsFlashing, _payloadStage, _romInstallWaitingRecovery);
+            Utilities.DeviceStateRules.OverlayTitle(IsFlashing, _payloadStage, _romInstallWaitingRecovery, _busyOverlayTitle);
+
+        // Short operations (reboots, wipes, backups) set their own headline so
+        // the cover says what the user actually clicked instead of the generic
+        // 'FLASHING IN PROGRESS'. It is picked up by FlashOverlayTitle and
+        // cleared when the operation finishes.
+        private string _busyOverlayTitle;
+        private void SetBusyOverlayTitle(string title)
+        {
+            if (_busyOverlayTitle == title) return;
+            _busyOverlayTitle = title;
+            RaiseFlashOverlayChanged();
+        }
 
         private void RaiseFlashOverlayChanged()
         {
@@ -7533,6 +7558,7 @@ namespace SRFlasher.ViewModels
         public async Task RebootToBootloaderAsync()
         {
             if (IsFlashing) return;
+            SetBusyOverlayTitle("REBOOTING TO BOOTLOADER");
             IsFlashing = true;
             try
             {
@@ -7552,6 +7578,7 @@ namespace SRFlasher.ViewModels
         public async Task RebootToRecoveryAsync()
         {
             if (IsFlashing) return;
+            SetBusyOverlayTitle("REBOOTING TO RECOVERY");
             IsFlashing = true;
             try
             {
@@ -7572,9 +7599,9 @@ namespace SRFlasher.ViewModels
         public async Task WipeCacheAsync()
         {
             if (IsFlashing) return;
-            // In a TWRP/OrangeFox recovery: cache + dalvik via the CLI.
             if (_currentPhoneMode == DeviceMode.AdbRecovery && RecoveryInRecoveryMode)
             {
+                SetBusyOverlayTitle("WIPING CACHE");
                 IsFlashing = true;
                 try
                 {
@@ -7597,6 +7624,8 @@ namespace SRFlasher.ViewModels
                 }
                 return;
             }
+            if (_busyOverlayTitle == null)
+                SetBusyOverlayTitle("WIPING CACHE");
             IsFlashing = true;
             try
             {
@@ -7623,10 +7652,12 @@ namespace SRFlasher.ViewModels
         public async Task FinishAndRebootAsync()
         {
             if (IsFlashing) return;
+            SetBusyOverlayTitle("REBOOTING TO SYSTEM");
             // In a TWRP/OrangeFox recovery the twrp CLI does the reboot —
             // TWRP itself never reboots on its own.
             if (_currentPhoneMode == DeviceMode.AdbRecovery && RecoveryInRecoveryMode)
             {
+                SetBusyOverlayTitle("REBOOTING TO SYSTEM");
                 IsFlashing = true;
                 try
                 {
@@ -7648,6 +7679,7 @@ namespace SRFlasher.ViewModels
             // the twrp CLI may not respond; a plain adb reboot works from there.
             if (_currentPhoneMode == DeviceMode.Sideload)
                 Log("[Finish] Leaving sideload — rebooting to system via adb...");
+            SetBusyOverlayTitle("REBOOTING TO SYSTEM");
             IsFlashing = true;
             try
             {
@@ -7696,6 +7728,7 @@ namespace SRFlasher.ViewModels
                 return;
             }
 
+            SetBusyOverlayTitle("ENTERING SIDELOAD MODE");
             IsFlashing = true;
             try
             {
@@ -7725,6 +7758,7 @@ namespace SRFlasher.ViewModels
             // screen lock (needed when a locked /data blocks everything).
             if (_currentPhoneMode == DeviceMode.AdbRecovery && RecoveryInRecoveryMode)
             {
+                SetBusyOverlayTitle("WIPING DATA");
                 IsFlashing = true;
                 RomStepText = "Formatting data via the twrp CLI — EVERYTHING is being erased, including encryption keys...";
                 try
@@ -7752,6 +7786,7 @@ namespace SRFlasher.ViewModels
                 }
                 return;
             }
+            SetBusyOverlayTitle("WIPING DATA");
             IsFlashing = true;
             RomStepText = "Factory wipe in progress — userdata and cache are being erased...";
             try

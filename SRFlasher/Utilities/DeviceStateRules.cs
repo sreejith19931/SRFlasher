@@ -57,9 +57,13 @@ namespace SRFlasher.Utilities
         public static bool OverlayVisible(bool isFlashing, int payloadStage, bool waitingRecovery)
             => (isFlashing && payloadStage < 2) || waitingRecovery;
 
-        /// <summary>Headline for the flash cover; never calls a delivered package "flashing".</summary>
-        public static string OverlayTitle(bool isFlashing, int payloadStage, bool waitingRecovery)
+        /// <summary>Headline for the flash cover; never calls a delivered package "flashing".
+        /// A short operation (reboot, wipe, backup) can pass its own headline so the
+        /// cover matches what the user clicked instead of the generic flash title.</summary>
+        public static string OverlayTitle(bool isFlashing, int payloadStage, bool waitingRecovery,
+            string customTitle = null)
         {
+            if (!string.IsNullOrEmpty(customTitle)) return customTitle;
             if (isFlashing && payloadStage < 2) return "FLASHING IN PROGRESS";
             if (payloadStage >= 2) return "ROM INSTALLED — WAITING FOR SYSTEM BOOT";
             if (payloadStage == 1 || waitingRecovery) return "STAGE 1 COMPLETE — WAITING FOR RECOVERY";

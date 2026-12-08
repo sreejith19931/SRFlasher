@@ -583,10 +583,25 @@ namespace SRFlasher.ViewModels
             }
         }
 
+        // Session knowledge: this bootloader answered a fetch with "Device does
+        // not support fetch command". Remembered so the next BACKUP CRITICAL
+        // press refuses BEFORE reboots the phone and re-asks nine times.
+        private bool _fastbootFetchUnsupported;
+
         public async System.Threading.Tasks.Task BackupCriticalPartitionsAsync()
         {
             if (IsFlashing || !CriticalBackupEnabled) return;
+            if (_fastbootFetchUnsupported && !IsFastbootMode)
+            {
+                Log("[Backup] This bootloader has already refused 'fastboot fetch' — the critical partitions " +
+                    "cannot be pulled over fastboot. An empty backup reboot is skipped; nothing was changed.");
+                ShowToast("Error", "Backup not possible on this device",
+                    "This bootloader does not support 'fastboot fetch'. The modem/dsp/bluetooth images ship inside " +
+                    "the ROM package you can flash; with root they can also be read from the running phone.");
+                return;
+            }
             var wasAdb = !IsFastbootMode;   // we move the phone ourselves — put it back afterwards
+            SetBusyOverlayTitle("BACKING UP CRITICAL PARTITIONS");
             IsFlashing = true;
             StartFlashStopwatch();
             try
@@ -608,6 +623,8 @@ namespace SRFlasher.ViewModels
                         ToolPathResolver.GetToolPath("fastboot"),
                         "-s \"" + CurrentDeviceSerial + "\" fetch " + part + " \"" + file + "\"",
                         TimeSpan.FromMinutes(8), AbortToken);
+                    if (output != null && output.IndexOf("does not support fetch", StringComparison.OrdinalIgnoreCase) >= 0)
+                        _fastbootFetchUnsupported = true;
                     var exists = File.Exists(file) && new FileInfo(file).Length > 512;
                     if (exists)
                     {
@@ -644,9 +661,14 @@ namespace SRFlasher.ViewModels
                 }
                 else
                 {
-                    Log("[ERROR] None of the critical partitions could be fetched — this bootloader may not " +
-                        "expose them to fastboot. Nothing was changed on the phone.");
-                    ShowToast("Error", "Backup failed", "This bootloader refuses 'fetch' for the critical partitions — nothing was changed.");
+                    Log("[ERROR] None of the critical partitions could be fetched — this bootloader does not " +
+                        "support the fastboot 'fetch' command, so it cannot hand these partitions to the PC. " +
+                        "The modem, dsp and bluetooth images ship inside the ROM package itself (extract them from " +
+                        "the payload); with root, a running system can read any block device directly. " +
+                        "Nothing was changed on the phone.");
+                    ShowToast("Error", "Backup not possible on this device",
+                        "This bootloader does not support 'fastboot fetch'. The modem/dsp/bluetooth images ship " +
+                        "inside the ROM package; with root they can also be read from the running phone.");
                 }
             }
             finally
@@ -902,6 +924,7 @@ namespace SRFlasher.ViewModels
         public async System.Threading.Tasks.Task SaveStockBootImageAsync()
         {
             if (IsFlashing || !SaveStockBootImageEnabled) return;
+            SetBusyOverlayTitle("SAVING STOCK INIT_BOOT");
             IsFlashing = true;
             try
             {
