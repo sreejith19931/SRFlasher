@@ -76,5 +76,8 @@
       <Profile_Pinned_Value>(Default)</Profile_Pinned_Value>
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="FetchRefusingSerials" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
   </Settings>
 </SettingsFile>

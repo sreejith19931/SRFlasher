@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -85,21 +85,7 @@ namespace SRFlasher.Services
                 string message = messageTemplate;
                 if (propertyValues != null && propertyValues.Length > 0)
                 {
-                    try
-                    {
-                        message = string.Format(messageTemplate, propertyValues);
-                    }
-                    catch
-                    {
-                        // string.Format fails when the template contains literal braces
-                        // (e.g. "{Message}"). Keep the template and append the values so
-                        // nothing is lost.
-                        message = messageTemplate;
-                        if (propertyValues != null && propertyValues.Length > 0)
-                        {
-                            message += " [" + string.Join(", ", propertyValues.Select(v => v?.ToString() ?? "null")) + "]";
-                        }
-                    }
+                    message = FillPlaceholders(messageTemplate, propertyValues);
                 }
 
                 string logEntry = $"{timestamp} [{levelStr}] {message}";
@@ -123,6 +109,38 @@ namespace SRFlasher.Services
         /// <summary>
         /// Log a verbose message.
         /// </summary>
+        /// <summary>
+        /// Replace {Name} placeholders with their values, in order. The logging
+        /// templates use semantic names ({FileName}, {Message}, {FilePath} …)
+        /// that string.Format cannot fill (literal braces throw), which used to
+        /// leave raw templates in the log file.
+        /// </summary>
+        private static string FillPlaceholders(string template, object[] values)
+        {
+            int vi = 0;
+            var sb = new System.Text.StringBuilder(template.Length + 64);
+            for (int i = 0; i < template.Length; i++)
+            {
+                char c = template[i];
+                if (c == '{' && vi < values.Length)
+                {
+                    int close = template.IndexOf('}', i + 1);
+                    if (close > i)
+                    {
+                        sb.Append(values[vi]?.ToString() ?? "null");
+                        vi++;
+                        i = close;
+                        continue;
+                    }
+                }
+                sb.Append(c);
+            }
+            // More values than holes: append the rest so nothing is lost.
+            for (; vi < values.Length; vi++)
+                sb.Append(" [").Append(values[vi]?.ToString() ?? "null").Append(']');
+            return sb.ToString();
+        }
+
         public void Verbose(string messageTemplate, params object[] propertyValues)
         {
             WriteLog(LogLevel.Verbose, messageTemplate, propertyValues);

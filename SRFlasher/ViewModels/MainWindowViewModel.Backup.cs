@@ -585,16 +585,55 @@ namespace SRFlasher.ViewModels
 
         // Session knowledge: this bootloader answered a fetch with "Device does
         // not support fetch command". Remembered so the next BACKUP CRITICAL
-        // press refuses BEFORE reboots the phone and re-asks nine times.
+        // press refuses BEFORE rebooting the phone and re-asking nine times.
+        // Persisted per-device in Settings — a per-run field forgot the answer
+        // whenever the flash session refreshed the VM state, so the phone was
+        // rebooted and asked nine futile times again the same evening.
         private bool _fastbootFetchUnsupported;
+
+        /// <summary>Bootloaders that already refused 'fastboot fetch',
+        /// keyed by serial — loaded once, saved on every new refusal.</summary>
+        private System.Collections.Generic.HashSet<string> _fetchRefusingDevices;
+
+        private void LoadFetchRefusals()
+        {
+            try
+            {
+                var saved = Properties.Settings.Default.FetchRefusingSerials;
+                _fetchRefusingDevices = new System.Collections.Generic.HashSet<string>(
+                    (saved ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries));
+            }
+            catch { _fetchRefusingDevices = new System.Collections.Generic.HashSet<string>(); }
+        }
+
+        private void RememberFetchRefusal(string serial)
+        {
+            if (string.IsNullOrWhiteSpace(serial)) return;
+            if (_fetchRefusingDevices == null) LoadFetchRefusals();
+            if (_fetchRefusingDevices.Add(serial))
+            {
+                try
+                {
+                    Properties.Settings.Default.FetchRefusingSerials = string.Join(";", _fetchRefusingDevices);
+                    Properties.Settings.Default.Save();
+                }
+                catch (Exception ex) { _logger.Debug("Fetch-refusal save failed: {Message}", ex.Message); }
+            }
+            _fastbootFetchUnsupported = true;
+        }
+
+        private bool DeviceRefusedFetch =>
+            _fastbootFetchUnsupported ||
+            (!string.IsNullOrWhiteSpace(CurrentDeviceSerial) && _fetchRefusingDevices != null &&
+             _fetchRefusingDevices.Contains(CurrentDeviceSerial));
 
         public async System.Threading.Tasks.Task BackupCriticalPartitionsAsync()
         {
             if (IsFlashing || !CriticalBackupEnabled) return;
-            if (_fastbootFetchUnsupported && !IsFastbootMode)
+            if (DeviceRefusedFetch)
             {
                 Log("[Backup] This bootloader has already refused 'fastboot fetch' — the critical partitions " +
-                    "cannot be pulled over fastboot. An empty backup reboot is skipped; nothing was changed.");
+                    "cannot be pulled over fastboot. Refusing before any reboot; nothing was changed.");
                 ShowToast("Error", "Backup not possible on this device",
                     "This bootloader does not support 'fastboot fetch'. The modem/dsp/bluetooth images ship inside " +
                     "the ROM package you can flash; with root they can also be read from the running phone.");
@@ -624,7 +663,7 @@ namespace SRFlasher.ViewModels
                         "-s \"" + CurrentDeviceSerial + "\" fetch " + part + " \"" + file + "\"",
                         TimeSpan.FromMinutes(8), AbortToken);
                     if (output != null && output.IndexOf("does not support fetch", StringComparison.OrdinalIgnoreCase) >= 0)
-                        _fastbootFetchUnsupported = true;
+                        RememberFetchRefusal(CurrentDeviceSerial);
                     var exists = File.Exists(file) && new FileInfo(file).Length > 512;
                     if (exists)
                     {

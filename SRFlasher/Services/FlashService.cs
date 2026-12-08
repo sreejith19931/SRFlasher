@@ -774,6 +774,8 @@ namespace SRFlasher.Services
                 return FlashResult.Fail($"Flash of {partition} was cancelled.");
 
             var lower = output.ToLowerInvariant();
+            if (lower.Contains("partition not found: cache"))
+                Log("[WIPE] This A/B device has no cache partition — the 'not found: cache' line below is expected, not a failure.");
             if (lower.Contains("failed") || lower.Contains("error"))
             {
                 return TranslateFastbootFailure(output, $"flash {partition} (verity disabled)");
@@ -890,6 +892,8 @@ namespace SRFlasher.Services
                 return FlashResult.Fail("Factory wipe was cancelled.");
 
             var lower = output.ToLowerInvariant();
+            if (lower.Contains("partition not found: cache"))
+                Log("[WIPE] This A/B device has no cache partition — the 'not found: cache' line below is expected, not a failure.");
             if (lower.Contains("failed") || lower.Contains("error"))
             {
                 // 'fastboot -w' is two steps: erase userdata, then recreate its
@@ -932,6 +936,9 @@ namespace SRFlasher.Services
             }
 
             ReportProgress(100, "Factory wipe", null, "Factory wipe complete.");
+            if (lower.Contains("partition not found: cache"))
+                Log("[WIPE] No cache partition on this device (A/B layout) — userdata + metadata erased, cache skipped (normal).");
+            Log("[WIPE] Factory wipe complete (userdata + cache erased).");
             return FlashResult.Ok("Factory wipe complete (userdata + cache erased).");
         }
 
@@ -1666,6 +1673,10 @@ namespace SRFlasher.Services
         public async Task<string> DetectModeAsync(string serial, CancellationToken ct)
             => await DetectDeviceModeAsync(serial, ct);
 
+        /// <summary>Set when adb itself answers with a protocol fault — the PC
+        /// server is wedged and every device looks Disconnected until it dies.</summary>
+        public bool LastAdbServerFault { get; private set; }
+
         private async Task<string> DetectDeviceModeAsync(string serial, CancellationToken ct)
         {
             if (await IsDeviceInFastbootAsync(serial, ct))
@@ -1675,6 +1686,14 @@ namespace SRFlasher.Services
             var adbOutput = await RunToolAsync(AdbPath, adbArgs, ct, timeout: TimeSpan.FromSeconds(10));
             if (adbOutput == null)
                 return "Disconnected";
+            if (adbOutput.Contains("protocol fault") || adbOutput.Contains("failed to check server version"))
+            {
+                if (!LastAdbServerFault)
+                    Log("[Monitor] The PC adb server is stuck (protocol fault) — no device can show connected " +
+                        "until it restarts. Kill the adb processes, then reconnect the phone.");
+                LastAdbServerFault = true;
+            }
+            else LastAdbServerFault = false;
 
             // Same robust row parsing as the fastboot check above: state column
             // split, then trimmed, so padding in any adb/fastboot build is fine.

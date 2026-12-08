@@ -238,5 +238,17 @@ namespace SRFlasher.Properties {
             }
         }
         
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string FetchRefusingSerials {
+            get {
+                return ((string)(this["FetchRefusingSerials"]));
+            }
+            set {
+                this["FetchRefusingSerials"] = value;
+            }
+        }
+        
     }
 }

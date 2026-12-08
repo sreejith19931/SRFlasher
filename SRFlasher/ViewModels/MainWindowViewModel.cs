@@ -2864,6 +2864,7 @@ namespace SRFlasher.ViewModels
 
         private void EndPayloadSession()
         {
+            CancelSlotWait("payload session ended");
             _payloadSessionActive = false;
             SetPayloadStage(0);
             SetRomInstallWaitingRecovery(false);
@@ -3077,10 +3078,22 @@ namespace SRFlasher.ViewModels
         }
 
         private bool _slotCheckRunning;
+        /// <summary>Cancelled when a NEW sideload starts or the payload session
+        /// ends — a stale slot-waiter must never reboot the phone during another
+        /// operation's transfer (it killed a GApps sideload at 47%).</summary>
+        private CancellationTokenSource _slotWaitCts;
+
+        private void CancelSlotWait(string why)
+        {
+            try { _slotWaitCts?.Cancel(); } catch { }
+            _slotWaitCts = new CancellationTokenSource();
+            if (why != null) _logger.Debug("Slot wait cancelled: {Message}", why);
+        }
 
         private async Task EnsurePayloadSlotActiveCoreAsync()
         {
-            var token = _cts?.Token ?? CancellationToken.None;
+            CancelSlotWait(null);          // fresh wait, fresh token
+            var token = _slotWaitCts.Token;
             var pre = NormalizeSlot(_preFlashSlot);
             if (pre == null)
             {
@@ -3096,10 +3109,11 @@ namespace SRFlasher.ViewModels
             // would cut that off, so wait for the phone to settle first. A package
             // that writes firmware usually ends up parked in the bootloader rather
             // than in the new system, which is why the session used to stall at 90%.
+            var reachedBootloader = false;
             for (int waited = 0; waited < 144; waited++)
             {
                 var mode = await _flashService.DetectModeAsync(CurrentDeviceSerial, token);
-                if (mode == "Fastboot" || mode == "FastbootD") break;
+                if (mode == "Fastboot" || mode == "FastbootD") { reachedBootloader = true; break; }
 
                 // A recovery's adbd also answers "device" for a short while after
                 // the install (its shell is closed, though), so "AdbSystem" on its
@@ -3120,7 +3134,23 @@ namespace SRFlasher.ViewModels
                     UpdateProgress(90, "Installer running on the phone");
                 }
 
-                await Task.Delay(2500, token);
+                try { await Task.Delay(2500, token); }
+                catch (OperationCanceledException)
+                {
+                    Log("[Slot] Installer wait ended — a new operation took over the device.");
+                    return;   // never reboot during someone else's transfer
+                }
+            }
+
+            if (!reachedBootloader)
+            {
+                // Timed out after ~6 min without the phone reaching fastboot or
+                // a booted system: leave the decision to the user. Rebooting
+                // from here once killed a GApps sideload that had started
+                // meanwhile.
+                Log("[Slot] The installer wait timed out — the slot check is left to you. " +
+                    "If the phone does not boot, use REBOOT TO BOOTLOADER and check 'current-slot'.");
+                return;
             }
 
             // The recovery HAL is the component that refused the switch, so the
@@ -4314,23 +4344,32 @@ namespace SRFlasher.ViewModels
                 _lastEdlProbe = DateTime.Now;
                 try
                 {
-                    // pnputil lives in System32 and is not always on PATH —
-                    // probing by bare name failed on real machines with
-                    // "file not found" every 8 seconds.
+                    // pnputil lives in System32 but is NOT present on every
+                    // Windows install (Home/ltsc images drop it) — the failed
+                    // CreateProcess logged an ERROR every 8 seconds for the
+                    // whole session. Check the file first; a missing pnputil
+                    // is a permanent, quiet "EDL detection off", not noise.
                     var pnputil = System.IO.Path.Combine(Environment.SystemDirectory, "pnputil.exe");
-                    var pnp = await GetCombinedToolOutputAsync(pnputil, "/enum-devices /connected",
-                        TimeSpan.FromSeconds(4));
-                    if (string.IsNullOrWhiteSpace(pnp))
+                    if (!System.IO.File.Exists(pnputil))
                     {
-                        // A start failure returns an empty result rather than
-                        // throwing — one silent failure is enough to stop
-                        // probing every 8 seconds.
                         _edlProbeUnavailable = true;
-                        Log("[Monitor] EDL (hard-brick) detection unavailable — pnputil could not run on this machine. Everything else is unaffected.");
+                        _logger.Debug("pnputil.exe not present — EDL (hard-brick) detection disabled quietly.");
                     }
-                    if (!string.IsNullOrWhiteSpace(pnp) &&
-                        pnp.ToUpperInvariant().Contains("VID_05C6&PID_9008"))
-                        return (DeviceMode.Edl, "9008");
+                    else
+                    {
+                        var pnp = await GetCombinedToolOutputAsync(pnputil, "/enum-devices /connected",
+                            TimeSpan.FromSeconds(4));
+                        if (string.IsNullOrWhiteSpace(pnp))
+                        {
+                            // A start failure returns an empty result rather than
+                            // throwing — one silent failure is enough to stop
+                            // probing every 8 seconds.
+                            _edlProbeUnavailable = true;
+                            Log("[Monitor] EDL (hard-brick) detection unavailable — pnputil could not run on this machine. Everything else is unaffected.");
+                        }
+                        else if (pnp.ToUpperInvariant().Contains("VID_05C6&PID_9008"))
+                            return (DeviceMode.Edl, "9008");
+                    }
                 }
                 catch
                 {
@@ -6489,6 +6528,11 @@ namespace SRFlasher.ViewModels
         /// </summary>
         public async Task<bool> SideloadUpdateAsync(string filePath, bool allowRebootChain = true)
         {
+            // A new sideload owns the device from here — any leftover
+            // slot-waiter from the previous payload install must not wake up
+            // mid-transfer and reboot the phone (that killed a GApps sideload
+            // at 47% on 08 Dec).
+            CancelSlotWait("new sideload started");
             if (IsFlashing)
             {
                 // Two detection paths can both see the phone reach sideload
