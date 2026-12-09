@@ -1350,6 +1350,136 @@ namespace SRFlasher.ViewModels
         // only manual step), the patched image is PULLED back, staged and
         // flashed, and the phone reboots to system. The code-behind owns the
         // dialogs; these are the phone-side primitives.
+        // ==================== REMOVE ROOT (back to stock) ====================
+        // The mirrored loop of GUIDED ROOT: the user picks the ROM zip that is
+        // CURRENTLY installed, and the app pulls the stock boot + init_boot
+        // images straight out of its payload and writes them back over the
+        // patched ones — root gone, no data touched, no re-flash.
+
+        public bool UnrootEnabled => !IsFlashing && DeviceConnected && IsModeAdb &&
+            _currentPhoneMode != DeviceMode.Unauthorized && _currentLockStatus == "Unlocked";
+
+        public string UnrootReason
+        {
+            get
+            {
+                if (IsFlashing) return "An operation is in progress";
+                if (!DeviceConnected) return "Needs the phone connected over adb";
+                if (_currentPhoneMode == DeviceMode.Unauthorized)
+                    return "Accept the USB debugging prompt on the phone first";
+                if (!IsModeAdb) return "Needs the phone booted into the system (adb mode)";
+                if (_currentLockStatus != "Unlocked")
+                    return "Needs an unlocked bootloader to rewrite the boot images";
+                return "Rewrites the stock boot + init_boot images from your installed ROM's zip, " +
+                    "removing the manager's patch — data is NOT touched; the phone reboots twice";
+            }
+        }
+
+        public async System.Threading.Tasks.Task UnrootAsync()
+        {
+            if (IsFlashing || !UnrootEnabled) return;
+
+            var zip = ResolveStockImageRomZip();
+            if (zip == null)
+            {
+                Log("[Unroot] No ROM zip with a payload.bin is available — pick the zip of the ROM " +
+                    "CURRENTLY installed on the phone first.");
+                ShowToast("Error", "Rom zip needed", "The stock images are taken from the installed ROM's zip — choose it first.");
+                return;
+            }
+
+            SetBusyOverlayTitle("REMOVING ROOT");
+            IsFlashing = true;
+            StartFlashStopwatch();
+            var wroteAny = false;
+            try
+            {
+                var dir = SavedImagesDir();
+                Directory.CreateDirectory(dir);
+
+                // Extract the STOCK boot chain from the chosen zip — the same
+                // images GUIDED ROOT saved before patching. No phone reboots
+                // needed for this part.
+                var images = new List<string>();
+                foreach (var part in new[] { "boot", "init_boot" })
+                {
+                    var img = ExtractStockImageFromRomZip(part, dir);
+                    if (img != null && File.Exists(img) && new FileInfo(img).Length > 512) images.Add(img);
+                }
+                if (images.Count == 0)
+                {
+                    Log("[ERROR] The ROM zip's payload yielded no boot images — unroot stopped before touching the phone.");
+                    ShowToast("Error", "Could not extract stock images", "The payload had no usable boot/init_boot — nothing was written.");
+                    return;
+                }
+
+                Log("[Unroot] " + System.IO.Path.GetFileName(zip) + " → stock " +
+                    string.Join(" + ", images.Select(System.IO.Path.GetFileName)) + " extracted.");
+
+                // Reach the bootloader (one-press chain, like every flash).
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
+                {
+                    Log("[ERROR] The bootloader was not reachable — unroot stopped, nothing was written.");
+                    ShowToast("Error", "No fastboot device", "Could not reach the bootloader — nothing was written.");
+                    return;
+                }
+
+                // Write the stock images over the patched ones. BOTH slots:
+                // the manager's patch may sit on either, and a future OTA slot
+                // flip must not resurrect root silently. Data is not touched.
+                var slotNote = new List<string>();
+                foreach (var img in images)
+                {
+                    var part = System.IO.Path.GetFileNameWithoutExtension(img);
+                    if (!(part.Equals("boot", StringComparison.OrdinalIgnoreCase) ||
+                          part.Equals("init_boot", StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    Log("[Unroot] Writing stock " + part + " to both slots...");
+                    foreach (var slot in new[] { "a", "b" })
+                    {
+                        var res = await _flashService.FlashPartitionAsync(
+                            CurrentDeviceSerial, part, img, slot, _cts?.Token ?? CancellationToken.None);
+                        if (res.Success) slotNote.Add(part + "_" + slot);
+                        else
+                        {
+                            Log("[ERROR] Writing " + part + " to slot " + slot.ToUpperInvariant() + " failed: " + res.Message);
+                            ShowToast("Error", "Unroot failed",
+                                "The stock " + part + " could not be written — the LOGS tab has the details. " +
+                                "Partitions already written remain stock.");
+                            return;
+                        }
+                    }
+                }
+                wroteAny = slotNote.Count > 0;
+                if (!wroteAny) return;
+
+                Log("[Unroot] ✓ Stock boot chain restored: " + string.Join(", ", slotNote) +
+                    " — the manager's patch is gone.");
+
+                // Bring the phone back to the system.
+                if (IsFastbootMode)
+                {
+                    Log("[Unroot] Rebooting to the system...");
+                    var rb = await _flashService.RebootAsync(CurrentDeviceSerial, "system", _cts?.Token ?? CancellationToken.None);
+                    if (!rb.Success)
+                        Log("[WARNING] Reboot to system failed (" + rb.Message + ") — use REBOOT TO SYSTEM when ready.");
+                }
+
+                NoteSessionBackup("Root removed — stock boot chain restored from " + System.IO.Path.GetFileName(zip));
+                ShowToast("Success", "Root removed",
+                    "The stock boot images replaced the manager's patch. After the phone boots, " +
+                    "press VERIFY ROOT to confirm you are back to stock.");
+                Log("[Unroot] After the phone boots, press VERIFY ROOT to confirm root is gone. " +
+                    "The manager app REMAINS installed on the phone (uninstall it like any app) — " +
+                    "without the patched boot image it no longer has superuser rights.");
+            }
+            finally
+            {
+                IsFlashing = false;
+                RefreshButtonStates();
+            }
+        }
+
         public bool GuidedRootEnabled => !IsFlashing && DeviceConnected && IsModeAdb &&
             _currentPhoneMode != DeviceMode.Unauthorized;
 

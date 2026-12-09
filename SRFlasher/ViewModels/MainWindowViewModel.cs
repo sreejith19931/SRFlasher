@@ -1033,6 +1033,8 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(SaveStockBootImageReason));
             OnPropertyChanged(nameof(GuidedRootEnabled));
             OnPropertyChanged(nameof(GuidedRootReason));
+            OnPropertyChanged(nameof(UnrootEnabled));
+            OnPropertyChanged(nameof(UnrootReason));
             OnPropertyChanged(nameof(FlashEnabled));
             OnPropertyChanged(nameof(FlashReason));
             OnPropertyChanged(nameof(AdditionalFlashEnabled));

@@ -1581,6 +1581,48 @@ namespace SRFlasher
             _viewModel.Log("[Root] GUIDED ROOT done through the flash — after the phone boots, press VERIFY ROOT.");
         }
 
+        // REMOVE ROOT: stock boot chain back over the manager's patch.
+        private async void BtnUnroot_Click(object sender, RoutedEventArgs e)
+        {
+            // The stock images come out of the installed ROM's zip — make sure
+            // one is available before touching anything (same deal as GUIDED ROOT).
+            if (_viewModel.ResolveStockImageRomZip() == null)
+            {
+                var want = ConfirmDialog.Show(this,
+                    "REMOVE ROOT NEEDS YOUR ROM FILE",
+                    "The stock boot images are taken straight out of the ROM zip that is currently " +
+                    "installed on the phone — no root needed for that part.\n\n" +
+                    "No zip with a payload.bin is staged or in RECENT. Choose the ROM file for this phone.",
+                    "CHOOSE ROM FILE", "CANCEL", danger: false);
+                if (!want) return;
+                var dlg = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Choose the ROM zip that is installed on the phone",
+                    Filter = "ROM Files (*.zip)|*.zip|All Files (*.*)|*.*",
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                };
+                if (dlg.ShowDialog() != true)
+                {
+                    _viewModel.Log("[Unroot] Cancelled — no ROM zip was chosen.");
+                    return;
+                }
+                _viewModel.SetGuidedRomZip(dlg.FileName);
+                _viewModel.Log("[Unroot] ROM zip for the stock images: " + dlg.FileName);
+            }
+
+            var proceed = ConfirmDialog.Show(this,
+                "REMOVE ROOT?",
+                "This writes the STOCK boot and init_boot images (from your installed ROM's zip) over " +
+                "the manager's patched ones — on both slots.\n\n" +
+                "•  Root is REMOVED (the manager app itself stays installed — uninstall it like any app).\n" +
+                "•  Your data is NOT touched — no wipe.\n" +
+                "•  The phone reboots to the bootloader, then back to the system.\n\n" +
+                "This is the normal, reversible end of root: flash the patched image again any time to return.",
+                "REMOVE ROOT", "CANCEL", danger: true);
+            if (!proceed) return;
+            await _viewModel.UnrootAsync();
+        }
+
         // v1.2 root flow: ask the phone whether root actually works.
         private async void BtnVerifyRoot_Click(object sender, RoutedEventArgs e)
         {

@@ -1787,6 +1787,11 @@
                                                         Click="BtnSaveStockBoot_Click"
                                                         IsEnabled="{Binding SaveStockBootImageEnabled}"
                                                         ToolTip="{Binding SaveStockBootImageReason}"/>
+                                                <Button x:Name="BtnUnroot" Style="{StaticResource GhostButton}" Height="32" FontSize="11"
+                                                        HorizontalContentAlignment="Left" Padding="14,0" Margin="0,8,0,0" Content="REMOVE ROOT (BACK TO STOCK)"
+                                                        Click="BtnUnroot_Click"
+                                                        IsEnabled="{Binding UnrootEnabled}"
+                                                        ToolTip="{Binding UnrootReason}"/>
                                                 <Expander Margin="0,10,0,0">
                                                     <Expander.Header>
                                                         <TextBlock Text="THE FIVE STEPS, IN DETAIL" FontSize="10.5" FontWeight="Bold"
@@ -1803,9 +1808,12 @@
                                                         <Run Text="5.  FLASH IMAGE → reboot → VERIFY ROOT. Done."/>
                                                     </TextBlock>
                                                 </Expander>
-                                                <TextBlock Text="The patched image must come from the ROM that is currently installed — patching a foreign ROM's image can leave the phone unable to boot."
+                                                <TextBlock Text="REMOVE ROOT takes the stock boot + init_boot images from your installed ROM's zip and writes them back — root gone, data untouched."
                                                            FontSize="10" Foreground="{DynamicResource TextSecondary}"
                                                            TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                                <TextBlock Text="The patched image must come from the ROM that is currently installed — patching a foreign ROM's image can leave the phone unable to boot."
+                                                           FontSize="10" Foreground="{DynamicResource TextSecondary}"
+                                                           TextWrapping="Wrap" Margin="0,4,0,0"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
