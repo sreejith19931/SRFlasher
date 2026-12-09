@@ -540,12 +540,18 @@ namespace SRFlasher.ViewModels
         public bool RomIsPayloadOta => _romKind == RomPackageKind.PayloadOta;
 
         /// <summary>
-        /// Boot-chain partitions asked from a payload. payload-dumper-go extracts
-        /// whichever of these the payload actually carries; the rest are logged
-        /// as absent, so nothing is invented.
+        /// What stage 1 writes over fastboot before the package installs itself.
+        /// Only vendor_boot and recovery: that is all a recovery needs to start
+        /// on this phone, and the package's own installer writes boot, init_boot,
+        /// dtbo, vbmeta and everything else into the target slot — so writing
+        /// them twice buys nothing and risks overwriting the slot that still
+        /// boots. Proven on the 13:14 RR install: vendor_boot + recovery were
+        /// the only images flashed, the recovery started, the sideload applied
+        /// and the system booted. payload-dumper-go extracts whichever of these
+        /// the payload actually carries; an absent one is logged, not invented.
         /// </summary>
-        public static readonly string[] PayloadBootChain =
-            { "boot", "init_boot", "vendor_boot", "dtbo", "recovery", "vbmeta", "vbmeta_system" };
+        public static readonly string[] PayloadStage1Partitions =
+            { "vendor_boot", "recovery" };
 
         /// <summary>Banner that explains the route when fastboot alone cannot install the package.</summary>
         public Visibility RomRouteVisibility =>
@@ -696,7 +702,7 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(RomPlanSummary));
 
             if (RomIsPayloadOta)
-                RomPlanPartitionsChip = "STAGE 1 WRITES: " + string.Join(" · ", PayloadBootChain);
+                RomPlanPartitionsChip = "STAGE 1 WRITES: " + string.Join(" · ", PayloadStage1Partitions);
             else if (_romInstallMethod == RomInstallMethod.FastbootFlash && _romPlanPartitions != null && _romPlanPartitions.Length > 0)
                 RomPlanPartitionsChip = "WRITES: " + string.Join(" · ", _romPlanPartitions);
             else
@@ -723,9 +729,9 @@ namespace SRFlasher.ViewModels
                 // A package that has to install itself from recovery is described by
                 // its route, not by a partition list it will never honour.
                 if (RomIsPayloadOta)
-                    return "Two-stage install: the boot-chain images are flashed over fastboot, the device " +
+                    return "Two-stage install: vendor_boot and recovery are flashed over fastboot, the device " +
                            "reboots to recovery, and the package is sideloaded so its installer writes " +
-                           "system, vendor and product.";
+                           "everything else — system, vendor, product, boot and init_boot.";
                 if (_romInstallMethod == RomInstallMethod.Sideload)
                     return "This package is applied from recovery. Use INSTALL FROM RECOVERY below.";
 
@@ -759,7 +765,7 @@ namespace SRFlasher.ViewModels
         public List<string> GetFlashPartitions()
         {
             if (_isExpertMode) return GetSelectedPartitions();
-            if (RomIsPayloadOta) return PayloadBootChain.ToList();
+            if (RomIsPayloadOta) return PayloadStage1Partitions.ToList();
             return _romPlanPartitions.ToList();
         }
 
@@ -3131,9 +3137,15 @@ namespace SRFlasher.ViewModels
             // that writes firmware usually ends up parked in the bootloader rather
             // than in the new system, which is why the session used to stall at 90%.
             var reachedBootloader = false;
+            // Did anything answer on either transport during the wait? A phone
+            // that BOOTED with USB debugging off answers nothing at all, and
+            // that silence must not be reported as a timed-out installer.
+            var answeredAfterInstall = false;
             for (int waited = 0; waited < 144; waited++)
             {
                 var mode = await _flashService.DetectModeAsync(CurrentDeviceSerial, token);
+                if (!string.IsNullOrEmpty(mode) && mode != "Disconnected")
+                    answeredAfterInstall = true;
                 if (mode == "Fastboot" || mode == "FastbootD") { reachedBootloader = true; break; }
 
                 // A recovery's adbd also answers "device" for a short while after
@@ -3165,10 +3177,29 @@ namespace SRFlasher.ViewModels
 
             if (!reachedBootloader)
             {
-                // Timed out after ~6 min without the phone reaching fastboot or
-                // a booted system: leave the decision to the user. Rebooting
-                // from here once killed a GApps sideload that had started
-                // meanwhile.
+                if (!answeredAfterInstall)
+                {
+                    // Six minutes of silence on both transports. On a fresh
+                    // install that is the NORMAL end, not a failure: USB
+                    // debugging is off, so a phone that booted into setup is
+                    // invisible to adb. Say what the silence means and give the
+                    // one action that finishes the check.
+                    Log("[Slot] Nothing answered adb or fastboot for six minutes — the phone is neither in the " +
+                        "installer nor in the bootloader. A fresh install has USB debugging off, so a phone that " +
+                        "booted looks exactly like this. Turn on Developer options → USB debugging: the monitor " +
+                        "finishes the check and the session closes at 100% by itself.");
+                    UpdateProgress(90, "INSTALL UNCONFIRMED — TURN ON USB DEBUGGING");
+                    RomStepText = "STEP 4: the package is installed and the phone left recovery. The app cannot " +
+                        "confirm the first boot because a fresh install has USB debugging off. Turn it on " +
+                        "(Settings → About phone → tap Build number 7 times → Developer options → USB debugging) " +
+                        "and the session closes at 100% on its own.";
+                    AdditionalStepText = "Install unconfirmed — turn on USB debugging and the app finishes the check.";
+                    return;
+                }
+
+                // The phone answered, but never reached fastboot or a booted
+                // system: leave the decision to the user. Rebooting from here
+                // once killed a GApps sideload that had started meanwhile.
                 Log("[Slot] The installer wait timed out — the slot check is left to you. " +
                     "If the phone does not boot, use REBOOT TO BOOTLOADER and check 'current-slot'.");
                 return;
@@ -5327,8 +5358,9 @@ namespace SRFlasher.ViewModels
                 Log($"[Plan] {_romPlanNote}");
                 if (_romPlanPartitions.Length > 0)
                     if (RomIsPayloadOta)
-                        Log($"[Plan] Stage 1 requests the boot chain: {string.Join(", ", PayloadBootChain)} — " +
-                            "only the images the payload actually carries are flashed.");
+                        Log($"[Plan] Stage 1 writes {string.Join(", ", PayloadStage1Partitions)} — only the images " +
+                            "the payload actually carries are flashed. The package's installer writes boot, init_boot, " +
+                            "dtbo, vbmeta and the rest into the target slot.");
                     else if (_romPlanPartitions.Length > 0)
                         Log($"[Plan] Partitions this package can write over fastboot: {string.Join(", ", _romPlanPartitions)}");
 
