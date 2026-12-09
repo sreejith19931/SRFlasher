@@ -2946,6 +2946,11 @@ namespace SRFlasher.ViewModels
         private double _sideloadRampExpectedMs;
         private double _sideloadRampStreamedPct = -1;
         private bool _sideloadRampActive;
+        // The transfer is the longest silent stretch of an install. adb flushes
+        // its own counters late, so the app must show and log its progress
+        // itself — the field holds the last logged percentage for that.
+        private int _sideloadLastLoggedPct = -1;
+        private DateTime _sideloadRampLastLogged;
 
         private void StartSideloadRamp(string filePath)
         {
@@ -2957,6 +2962,8 @@ namespace SRFlasher.ViewModels
                 : TimeSpan.FromMinutes(10).TotalMilliseconds;
             _sideloadRampStart = DateTime.UtcNow;
             _sideloadRampStreamedPct = -1;
+            _sideloadLastLoggedPct = -1;
+            _sideloadRampLastLogged = DateTime.UtcNow;
             _sideloadRampActive = true;
             if (_sideloadRampTimer == null)
             {
@@ -2970,15 +2977,18 @@ namespace SRFlasher.ViewModels
                         ? Math.Min(1.0, elapsed / _sideloadRampExpectedMs) * 100
                         : 0;
                     var shownPct = _sideloadRampStreamedPct >= 0 ? _sideloadRampStreamedPct : estPct;
+                    // Say how far the transfer is, in the cover text: a still
+                    // caption for 8 minutes read as a frozen app.
+                    var pctLabel = Math.Round(shownPct);
                     if (_payloadSessionActive && _payloadStage == 1)
                     {
                         var mapped = Math.Min(15 + shownPct * 0.75, 89.5);
-                        UpdateProgress(mapped, "SIDELOADING ROM…");
+                        UpdateProgress(mapped, $"SIDELOADING ROM… {pctLabel:0}%");
                     }
                     else if (_payloadSessionActive && _payloadStage == 2)
                     {
                         var mapped = Math.Min(90 + shownPct * 0.05, 94.9);
-                        UpdateProgress(mapped, "APPLYING ADD-ON ZIP…");
+                        UpdateProgress(mapped, $"APPLYING ADD-ON ZIP… {pctLabel:0}%");
                     }
                     else
                     {
@@ -2986,7 +2996,16 @@ namespace SRFlasher.ViewModels
                         // outside a payload session): the bar used to freeze —
                         // now it follows the same estimated-pace ramp.
                         var mapped = Math.Min(5 + shownPct * 0.85, 89.5);
-                        UpdateProgress(mapped, "SIDELOADING PACKAGE…");
+                        UpdateProgress(mapped, $"SIDELOADING PACKAGE… {pctLabel:0}%");
+                    }
+                    // A heartbeat every 15 s: the log then shows the transfer
+                    // moving instead of one wall of lines when it ends.
+                    if ((DateTime.UtcNow - _sideloadRampLastLogged).TotalSeconds >= 15)
+                    {
+                        _sideloadRampLastLogged = DateTime.UtcNow;
+                        Log($"[Sideload] Transfer running — about {pctLabel:0}% " +
+                            $"({(DateTime.UtcNow - _sideloadRampStart).TotalSeconds:0}s elapsed). " +
+                            "The phone is reading the package; adb prints its own counters when its buffer flushes.");
                     }
                 };
             }
@@ -3153,6 +3172,20 @@ namespace SRFlasher.ViewModels
                 Log("[Slot] The installer wait timed out — the slot check is left to you. " +
                     "If the phone does not boot, use REBOOT TO BOOTLOADER and check 'current-slot'.");
                 return;
+            }
+
+            // The phone landing in the bootloader is the first real verdict of
+            // the install: the target slot was tried and did not boot, or the
+            // apply itself failed. Read the bootloader's own flags before
+            // touching the slot, so a failed boot is visible in the log instead
+            // of looking like a slot mix-up.
+            var slotHealth = await _flashService.QuerySlotHealthAsync(
+                CurrentDeviceSerial, token, verbose: false);
+            if (!string.IsNullOrWhiteSpace(slotHealth))
+            {
+                Log("[Slot] Bootloader slot status after the install: " + slotHealth + ". " +
+                    "A slot that lost retries — or reads UNBOOTABLE — was tried and did not boot: that is the " +
+                    "install failing, not a slot mix-up.");
             }
 
             // The recovery HAL is the component that refused the switch, so the
@@ -3344,19 +3377,26 @@ namespace SRFlasher.ViewModels
                         // mapped onto the stage slice (15-90 / 90-95).
                         _sideloadRampStreamedPct = e.Percent;
                         percent = sliceBase + e.Percent * sliceWidth;
+                        // Log the real, adb-reported percentage in 10% steps so
+                        // the log carries the transfer while it happens.
+                        if (e.Percent >= _sideloadLastLoggedPct + 10)
+                        {
+                            _sideloadLastLoggedPct = e.Percent;
+                            Log($"[Sideload] The phone has read {e.Percent}% of the package.");
+                        }
                     }
                     // Bar and text must agree — and the status text carries
                     // no percentage: the phone's own screen shows the ROM's
                     // progress. Raw device values never leak into the text.
                     text = _payloadStage < 2
-                        ? "SIDELOADING ROM…"
-                        : "APPLYING ADD-ON ZIP…";
+                        ? $"SIDELOADING ROM… {e.Percent}%"
+                        : $"APPLYING ADD-ON ZIP… {e.Percent}%";
                 }
                 else if (_payloadStage >= 2)
                 {
                     percent = _payloadStage == 2 ? 90 : 95;
                     text = _payloadStage == 2
-                        ? "ROM installed — waiting for system boot"
+                        ? "Package delivered — installer running on the phone"
                         : "Add-on installed — waiting for system boot";
                 }
             }
@@ -6583,7 +6623,11 @@ namespace SRFlasher.ViewModels
                 if (!_payloadSessionActive || _payloadStage != 2)
                     SetFlashPhase("Done", "Active", "Pending", "Pending", "WRITE");
                 var result = await _flashService.SideloadAsync(
-                    CurrentDeviceSerial, filePath, _cts?.Token ?? CancellationToken.None);
+                    CurrentDeviceSerial, filePath, _cts?.Token ?? CancellationToken.None,
+                    // The transfer's real percentage drives the bar even when no
+                    // payload session is open (standalone zips), where the
+                    // progress remap in OnFlashProgress does not run.
+                    pct => _sideloadRampStreamedPct = pct);
                 StopSideloadRamp();
                 Log(result.Success ? $"[✓] {result.Message}" : $"[ERROR] {result.Message}");
                 if (!result.Success && !string.IsNullOrWhiteSpace(result.TechnicalDetails))
@@ -6607,31 +6651,37 @@ namespace SRFlasher.ViewModels
                 {
                     if (_payloadSessionActive && _payloadStage == 1)
                     {
-                        // The ROM itself is now installed: exactly 90%.
+                        // DELIVERED, not installed. adb has proved only that the
+                        // phone took every byte; the recovery applies the package
+                        // and switches the slot afterwards, and says so only on
+                        // its own screen. Two Clover installs were called "ROM
+                        // installed" at this point and then bootlooped, so 90%
+                        // now states exactly what is known.
                         SetPayloadStage(2);  // overlay headline follows
-                        UpdateProgress(90, "ROM installed — 90%");
-                        // The package applied — the reboot to the new system
-                        // is the last slice of the install.
+                        UpdateProgress(90, "PACKAGE DELIVERED — INSTALLER RUNNING");
+                        // The installer on the phone owns the next slice.
                         SetFlashPhase("Done", "Done", "Done", "Active", "WRITE");
-                        // The ROM tab is done the moment the package applies:
+                        // The ROM tab is done the moment the package is delivered:
                         // add-ons, reboots and completion all live on the
                         // ADDITIONAL FILES tab, so switch there regardless of
                         // the after-flash choice.
                         _additionalFilesSwitched = true;
                         SelectedTabIndex = 1;
-                        Log("[Plan] ROM applied (90%) — switching to the ADDITIONAL FILES tab.");
+                        Log("[Plan] Package delivered (90%) — switching to the ADDITIONAL FILES tab. The phone's " +
+                            "installer applies it now; the ROM counts as installed when the system boots.");
                         RefreshButtonStates();
-                        RomStepText = "STEP 4: ROM installed — 90%. The device is rebooting on its own. " +
-                            "To flash GAPPS or other zips: add the ZIP on the ADDITIONAL FILES tab, then press APPLY UPDATE.ZIP (SIDELOAD) — " +
-                            "the progress reaches 95% when the zip is applied. The install completes at 100% once the system boots.";
-                        AdditionalStepText = "ROM applied (90%) — the device is rebooting. Flash zips via APPLY UPDATE.ZIP (SIDELOAD); " +
-                            "the session completes when the system boots.";
-                        ShowToast("Success", "ROM installed",
-                            "The ROM is applied. Flash GAPPS now or let the device boot.");
+                        RomStepText = "STEP 4: package delivered — 90%. The phone's installer is applying it and switches " +
+                            "the slot itself. To flash GAPPS or other zips: add the ZIP on the ADDITIONAL FILES tab, then press " +
+                            "APPLY UPDATE.ZIP (SIDELOAD). The install reaches 100% only when the system boots.";
+                        AdditionalStepText = "Package delivered (90%) — the installer runs on the phone. Flash zips via " +
+                            "APPLY UPDATE.ZIP (SIDELOAD); the session completes when the system boots.";
+                        ShowToast("Success", "Package delivered",
+                            "The phone is applying it now. The install completes when the system boots.");
                         Dialogs.ConfirmDialog.Show(
                             System.Windows.Application.Current?.MainWindow,
-                            "ROM FLASH COMPLETE",
-                            "ROM installed. The device is still in recovery.\n" +
+                            "PACKAGE DELIVERED",
+                            "The package is on the phone. Its installer is applying it now and switches the slot\n" +
+                            "itself — the app reports the install as done only when the system is up.\n\n" +
                             "Before the first boot you can:\n" +
                             "•  flash add-on zips (GAPPS etc.) now on the ADDITIONAL FILES tab by rebooting to recovery on the device.\n" +
                             "•  or REBOOT TO SYSTEM for the first boot.",

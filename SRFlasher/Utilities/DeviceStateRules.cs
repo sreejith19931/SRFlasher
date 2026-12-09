@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace SRFlasher.Utilities
@@ -65,9 +66,76 @@ namespace SRFlasher.Utilities
         {
             if (!string.IsNullOrEmpty(customTitle)) return customTitle;
             if (isFlashing && payloadStage < 2) return "FLASHING IN PROGRESS";
-            if (payloadStage >= 2) return "ROM INSTALLED — WAITING FOR SYSTEM BOOT";
+            // A delivered package is not an installed one: the recovery applies
+            // it and switches the slot afterwards, and says so only on its own
+            // screen. Calling it "ROM INSTALLED" here announced a finished
+            // install that then bootlooped twice.
+            if (payloadStage >= 2) return "PACKAGE DELIVERED — INSTALLER RUNNING ON THE PHONE";
             if (payloadStage == 1 || waitingRecovery) return "STAGE 1 COMPLETE — WAITING FOR RECOVERY";
             return "FLASHING IN PROGRESS";
+        }
+
+        /// <summary>
+        /// "serving: 'rom.zip'  (~42%)" -> 42. adb prints that line as it feeds
+        /// the phone; -1 means the line carries no transfer percentage.
+        /// </summary>
+        public static int ParseSideloadPercent(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return -1;
+            var match = Regex.Match(line, @"\(\s*~?\s*(?<pct>\d{1,3})\s*%\s*\)");
+            if (!match.Success) return -1;
+            int percent;
+            if (!int.TryParse(match.Groups["pct"].Value, out percent)) return -1;
+            return percent < 0 || percent > 100 ? -1 : percent;
+        }
+
+        /// <summary>What one 'adb sideload' run proved, from its exit code and output.</summary>
+        public enum SideloadOutcome
+        {
+            /// <summary>adb fed the phone the whole package ("Total xfer" above 0x).</summary>
+            Delivered,
+            /// <summary>The phone closed the link, or adb failed: nothing was applied.</summary>
+            Rejected,
+            /// <summary>The run ended with no yes and no no.</summary>
+            Unconfirmed
+        }
+
+        /// <summary>
+        /// The only install verdict the app can read by itself. 'adb sideload'
+        /// ends with "Total xfer: N.NNx" when the phone took every byte, and
+        /// with "failed to read command" (exit 1) when the recovery aborts the
+        /// package. Anything else is not a result.
+        /// </summary>
+        public static SideloadOutcome ClassifySideloadOutcome(int exitCode, string output)
+        {
+            var text = output ?? string.Empty;
+            var lower = text.ToLowerInvariant();
+
+            // The recovery drops the USB link when it refuses the package or
+            // stops part-way through it.
+            foreach (var marker in new[]
+            {
+                "failed to read command", "connection reset", "protocol fault",
+                "error: closed", "cannot read", "failed to read"
+            })
+            {
+                if (lower.IndexOf(marker, StringComparison.Ordinal) >= 0)
+                    return SideloadOutcome.Rejected;
+            }
+
+            if (exitCode != 0)
+                return SideloadOutcome.Rejected;
+
+            var match = Regex.Match(text, @"Total xfer:\s*(?<factor>[\d.]+)x", RegexOptions.IgnoreCase);
+            if (!match.Success)
+                return SideloadOutcome.Unconfirmed;
+
+            double factor;
+            if (!double.TryParse(match.Groups["factor"].Value, NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out factor))
+                return SideloadOutcome.Unconfirmed;
+
+            return factor > 0 ? SideloadOutcome.Delivered : SideloadOutcome.Rejected;
         }
 
         /// <summary>"slot-unbootable:b: yes" -> true; unreadable -> null.</summary>

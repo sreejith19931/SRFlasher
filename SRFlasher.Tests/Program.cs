@@ -48,7 +48,10 @@ namespace SRFlasher.Tests
             Check("flash cover: 90% drops the cover",
                 !DeviceStateRules.OverlayVisible(true, 2, false) && !DeviceStateRules.OverlayVisible(false, 2, false));
             CheckEqual("flash cover: never says 'flashing' at 90%",
-                "ROM INSTALLED — WAITING FOR SYSTEM BOOT", DeviceStateRules.OverlayTitle(true, 2, false));
+                "PACKAGE DELIVERED — INSTALLER RUNNING ON THE PHONE", DeviceStateRules.OverlayTitle(true, 2, false));
+            Check("flash cover: a delivered package is never called installed",
+                DeviceStateRules.OverlayTitle(true, 2, false).IndexOf("INSTALLED",
+                    StringComparison.OrdinalIgnoreCase) < 0);
             CheckEqual("flash cover: stage 1 says which stage it waits for",
                 "STAGE 1 COMPLETE — WAITING FOR RECOVERY", DeviceStateRules.OverlayTitle(false, 1, true));
 
@@ -78,6 +81,43 @@ namespace SRFlasher.Tests
                 DeviceStateRules.ParseSlotRetryCount(allDump, "a") == 7);
         }
 
+        // Two Clover installs went through the app's stage-2 sideload, were
+        // called "ROM installed" at 90%, and dropped to fastboot. The same
+        // package applied by hand in cmd reached "status 0" and booted. The
+        // transfer has to be reported while it runs, and the run's own verdict
+        // (exit code + "Total xfer") has to be read before anything is called
+        // done — these rules lock both down.
+        private static void SideloadOutcomeTests()
+        {
+            Check("sideload: a full transfer is delivered",
+                DeviceStateRules.ClassifySideloadOutcome(0,
+                    "serving: 'rom.zip'  (~100%)\r\nTotal xfer: 2.00x") == DeviceStateRules.SideloadOutcome.Delivered);
+            Check("sideload: a zero-byte transfer is rejected",
+                DeviceStateRules.ClassifySideloadOutcome(0, "Total xfer: 0.00x") ==
+                DeviceStateRules.SideloadOutcome.Rejected);
+            Check("sideload: a closed link is rejected",
+                DeviceStateRules.ClassifySideloadOutcome(1,
+                    "serving: 'rom.zip'  (~37%)\r\nadb: failed to read command: No error") ==
+                DeviceStateRules.SideloadOutcome.Rejected);
+            Check("sideload: a non-zero exit is rejected even with a total",
+                DeviceStateRules.ClassifySideloadOutcome(1, "Total xfer: 2.00x") ==
+                DeviceStateRules.SideloadOutcome.Rejected);
+            Check("sideload: a reset link is rejected",
+                DeviceStateRules.ClassifySideloadOutcome(0,
+                    "adb: failed to read command: Connection reset by peer") ==
+                DeviceStateRules.SideloadOutcome.Rejected);
+            Check("sideload: an exit without a total is unconfirmed",
+                DeviceStateRules.ClassifySideloadOutcome(0, string.Empty) ==
+                DeviceStateRules.SideloadOutcome.Unconfirmed);
+
+            Check("sideload: percent is read while the transfer runs",
+                DeviceStateRules.ParseSideloadPercent("serving: 'rom.zip'  (~42%)") == 42);
+            Check("sideload: a line with no percent is not progress",
+                DeviceStateRules.ParseSideloadPercent("Total xfer: 2.00x") == -1);
+            Check("sideload: an impossible percent is ignored",
+                DeviceStateRules.ParseSideloadPercent("serving: 'rom.zip'  (~140%)") == -1);
+        }
+
         public static int Main(string[] args)
         {
             // --live runs the end-to-end checks against a connected phone and
@@ -104,6 +144,7 @@ namespace SRFlasher.Tests
             UpdatePackageValidationTests();
             UpdateVersionTests();
             DeviceStateRulesTests();
+            SideloadOutcomeTests();
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");

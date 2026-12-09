@@ -201,22 +201,9 @@ namespace SRFlasher.Services
         private async Task<string> RunToolAsync(string tool, string arguments, CancellationToken ct,
             Action<string> outputCallback = null, TimeSpan? timeout = null, bool verbose = true)
         {
-            var toolName = Path.GetFileNameWithoutExtension(tool);
-            if (verbose)
-                Log($"[{toolName}] {arguments}");
-
-            var result = await _processManager.ExecuteAsync(tool, arguments, timeout, ct, outputCallback);
-
+            var result = await RunToolDetailedAsync(tool, arguments, ct, outputCallback, timeout, verbose);
             if (result.Cancelled)
-            {
-                Log($"[{toolName}] operation cancelled.");
                 return null;
-            }
-
-            if (result.TimedOut)
-            {
-                Log($"[{toolName}] operation timed out after {timeout?.TotalMilliseconds ?? 0}ms.");
-            }
 
             var combinedOutput = new System.Text.StringBuilder();
             AppendToolOutput(combinedOutput, result.Output, "OUT");
@@ -234,6 +221,49 @@ namespace SRFlasher.Services
             if (!string.IsNullOrWhiteSpace(result.Error))
                 rawCombined = rawCombined + Environment.NewLine + result.Error;
             return rawCombined.Trim();
+        }
+
+        /// <summary>
+        /// Same run as RunToolAsync, but hands back the process result so a
+        /// caller can read the EXIT CODE — the only verdict 'adb sideload'
+        /// gives that the phone accepted a package. A long transfer that logs
+        /// its own percentage can pass logCombinedOutput:false so the whole
+        /// progress stream is not written to the log a second time at the end.
+        /// </summary>
+        private async Task<ProcessManager.ProcessResult> RunToolDetailedAsync(string tool, string arguments,
+            CancellationToken ct, Action<string> outputCallback = null, TimeSpan? timeout = null,
+            bool verbose = true, bool logCombinedOutput = true)
+        {
+            var toolName = Path.GetFileNameWithoutExtension(tool);
+            if (verbose)
+                Log($"[{toolName}] {arguments}");
+
+            var result = await _processManager.ExecuteAsync(tool, arguments, timeout, ct, outputCallback);
+
+            if (result.Cancelled)
+            {
+                Log($"[{toolName}] operation cancelled.");
+                return result;
+            }
+
+            if (result.TimedOut)
+            {
+                Log($"[{toolName}] operation timed out after {timeout?.TotalMilliseconds ?? 0}ms.");
+            }
+
+            if (logCombinedOutput)
+            {
+                var combinedOutput = new System.Text.StringBuilder();
+                AppendToolOutput(combinedOutput, result.Output, "OUT");
+                AppendToolOutput(combinedOutput, result.Error, "ERR");
+
+                if (combinedOutput.Length > 0 && verbose)
+                {
+                    Log(combinedOutput.ToString().TrimEnd());
+                }
+            }
+
+            return result;
         }
 
         // fastboot writes its normal progress ("Sending 'boot_b' … OKAY") to
@@ -454,7 +484,8 @@ namespace SRFlasher.Services
         /// Apply an update package via ADB sideload. The device must already be
         /// in sideload mode (Recovery -> Apply update from ADB).
         /// </summary>
-        public async Task<FlashResult> SideloadAsync(string serial, string filePath, CancellationToken ct)
+        public async Task<FlashResult> SideloadAsync(string serial, string filePath, CancellationToken ct,
+            Action<int> transferPercent = null)
         {
             if (!IsValidSerial(serial))
             {
@@ -473,52 +504,75 @@ namespace SRFlasher.Services
                 ? $"sideload \"{filePath}\""
                 : $"-s \"{serial}\" sideload \"{filePath}\"";
 
-            // adb sideload streams the device's own install percentage (~NN%)
-            // to stderr while the package applies. Parse it live so the app's
-            // progress bar mirrors the ROM's real flashing progress instead of
-            // sitting frozen until completion.
-            int lastStreamedPercent = 0;
+            // adb sideload prints 'serving: <file>  (~NN%)' as the bytes move,
+            // but only when its stdout buffer flushes — an 8 minute transfer
+            // used to arrive in one burst at the end, so the log showed nothing
+            // while the phone was reading the package. Report every real
+            // percentage the moment it arrives, and keep the raw stream out of
+            // the log (it is ~95 duplicate lines).
+            int lastStreamedPercent = -1;
             void StreamSideloadProgress(string line)
             {
-                if (string.IsNullOrEmpty(line)) return;
-                var m = System.Text.RegularExpressions.Regex.Match(line, @"(?<pct>\d{1,3})\s*%");
-                if (!m.Success) return;
-                if (!int.TryParse(m.Groups["pct"].Value, out var pct)) return;
-                if (pct > 100) return;
+                if (string.IsNullOrWhiteSpace(line)) return;
+
+                var pct = Utilities.DeviceStateRules.ParseSideloadPercent(line);
+                if (pct < 0)
+                {
+                    // Not a progress row: adb's complaint, or "Total xfer".
+                    Log("[Sideload] " + line.Trim());
+                    return;
+                }
+
                 if (pct <= lastStreamedPercent) return;
                 lastStreamedPercent = pct;
-                ReportProgress(pct, "Sideload", null, $"Streaming update — {pct}%...");
+                transferPercent?.Invoke(pct);
+                ReportProgress(pct, "Sideload", null, $"Transferring the package — {pct}%...");
             }
 
-            // Large OTA packages can take many minutes over sideload.
-            var output = await RunToolAsync(AdbPath, args, ct, StreamSideloadProgress,
-                timeout: TimeSpan.FromMinutes(30));
-            if (output == null)
+            // Large OTA packages take many minutes over sideload.
+            var run = await RunToolDetailedAsync(AdbPath, args, ct, StreamSideloadProgress,
+                timeout: TimeSpan.FromMinutes(30), logCombinedOutput: false);
+            if (run.Cancelled)
                 return FlashResult.Fail("Sideload was cancelled.");
+            if (run.TimedOut)
+                return FlashResult.Fail("The transfer did not finish in 30 minutes — the phone stopped reading the package.",
+                    "adb sideload timed out.");
 
-            var lower = output.ToLowerInvariant();
-            if (lower.Contains("failed") || lower.Contains("error") || lower.Contains("cannot read"))
+            var output = run.Output ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(run.Error))
+                output = output + Environment.NewLine + run.Error;
+
+            var outcome = Utilities.DeviceStateRules.ClassifySideloadOutcome(run.ExitCode, output);
+            if (outcome == Utilities.DeviceStateRules.SideloadOutcome.Rejected)
             {
                 var errorInfo = _errorTranslator.TranslateAdbError(output);
+                Log("[Sideload] adb exited with " + run.ExitCode + " and the phone stopped the package — nothing was " +
+                    "applied and no slot was switched.");
                 return FlashResult.Fail(
-                    $"Sideload failed: {errorInfo.UserMessage}",
+                    $"The phone refused the package: {errorInfo.UserMessage}",
                     _errorTranslator.ExtractErrorMessage(output),
                     errorInfo);
             }
 
-            ReportProgress(100, "Sideload", null, "Sideload transfer finished.");
-            // adb reports the TRANSFER, not the install. update_engine runs its
-            // post-install steps on the phone afterwards and can still abort —
-            // a real run printed "Total xfer: 1.00x" here while the phone ended
-            // on kPostinstallRunnerError and refused to switch slots. So this
-            // must never read as "installed": the ROM is confirmed once the
-            // system boots (post-boot check) or on the phone's own screen.
-            Log("[Sideload] The package reached the phone (the transfer finished). The phone's installer " +
-                "decides the result from here — if it stops on an error such as kPostInstallRunnerError, " +
-                "nothing was switched and the install did not complete.");
+            ReportProgress(100, "Sideload", null, "Transfer finished.");
+            if (outcome == Utilities.DeviceStateRules.SideloadOutcome.Delivered)
+            {
+                // adb reports the TRANSFER, not the install. update_engine runs
+                // its post-install steps on the phone afterwards and can still
+                // abort — two Clover installs printed a full transfer here and
+                // then bootlooped. So this is never worded as installed.
+                Log("[Sideload] adb reported a full transfer ('Total xfer'). The package is on the phone; the " +
+                    "installer now applies it and switches the slot, and reports that only on its own screen.");
+                return FlashResult.Ok(
+                    "The package reached the phone (adb reported a full transfer). The installer finishes on the " +
+                    "device; the app watches what the phone does next and reports the result it sees.");
+            }
+
+            Log("[Sideload] adb ended with exit code " + run.ExitCode + " and no 'Total xfer' line — the transfer is " +
+                "unconfirmed. The installer on the phone decides.");
             return FlashResult.Ok(
-                "The package was delivered to the phone. Its installer finishes on the device itself — " +
-                "watch the phone screen; the app verifies the ROM once the system boots.");
+                "The transfer ended without confirmation from adb (no 'Total xfer' line). The installer on the " +
+                "phone decides; the app watches what the phone does next.");
         }
 
         /// <summary>
