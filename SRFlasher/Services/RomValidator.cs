@@ -136,6 +136,15 @@ namespace SRFlasher.Services
             /// <summary>True when the archive carries nested archives (factory images).</summary>
             public bool HasNestedArchive { get; set; }
 
+            /// <summary>
+            /// The package's own build fingerprint (metadata 'post-build='). Used
+            /// to tell a package built on a DIFFERENT ROM base from one that
+            /// matches what the phone already runs: stage 1 writes only
+            /// vendor_boot and recovery, so the recovery runs the kernel that is
+            /// already there.
+            /// </summary>
+            public string PostBuild { get; set; }
+
             public string Error { get; set; }
         }
 
@@ -420,7 +429,9 @@ namespace SRFlasher.Services
                     var metadata = FindEntry(archive, "META-INF/com/android/metadata");
                     if (metadata != null)
                     {
-                        facts.DeviceIdentifiers = ParseMetadataDevices(ReadEntryText(metadata));
+                        var metadataText = ReadEntryText(metadata);
+                        facts.DeviceIdentifiers = ParseMetadataDevices(metadataText);
+                        facts.PostBuild = ParseMetadataValue(metadataText, "post-build=");
                         if (facts.DeviceIdentifiers.Length > 0)
                             facts.DeviceIdentifierSource = "META-INF/com/android/metadata";
                     }
@@ -749,6 +760,18 @@ namespace SRFlasher.Services
             {
                 return reader.ReadToEnd();
             }
+        }
+
+        /// <summary>One 'key=value' line of the OTA metadata; null when absent.</summary>
+        private static string ParseMetadataValue(string text, string key)
+        {
+            foreach (var line in (text ?? string.Empty).Split('\n'))
+            {
+                var trimmed = line.Trim();
+                if (trimmed.StartsWith(key, StringComparison.OrdinalIgnoreCase))
+                    return trimmed.Substring(key.Length).Trim();
+            }
+            return null;
         }
 
         private static string[] ParseMetadataDevices(string text)

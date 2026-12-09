@@ -138,6 +138,34 @@ namespace SRFlasher.Utilities
             return factor > 0 ? SideloadOutcome.Delivered : SideloadOutcome.Rejected;
         }
 
+        /// <summary>
+        /// The base a build fingerprint belongs to:
+        /// "POCO/onyx_global/onyx:15/AQ3A.250226.002/OS3.0.7.0.WOLMIXM:user/release-keys"
+        /// -> "15/AQ3A.250226.002/OS3.0.7.0.WOLMIXM" (release + build id + base OS).
+        /// null when the string is not a fingerprint.
+        /// </summary>
+        public static string FingerprintBase(string fingerprint)
+        {
+            var value = (fingerprint ?? string.Empty).Trim();
+            if (value.Length == 0) return null;
+            var parts = value.Split(':');
+            if (parts.Length < 3) return null;
+            var basePart = parts[1].Trim();
+            return basePart.Length == 0 ? null : basePart;
+        }
+
+        /// <summary>
+        /// Do the phone and the package come from different ROM bases? null when
+        /// either side cannot be read, so an unknown never turns into a warning.
+        /// </summary>
+        public static bool? RomBaseDiffers(string phoneFingerprint, string packageFingerprint)
+        {
+            var phoneBase = FingerprintBase(phoneFingerprint);
+            var packageBase = FingerprintBase(packageFingerprint);
+            if (phoneBase == null || packageBase == null) return null;
+            return !string.Equals(phoneBase, packageBase, StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>"slot-unbootable:b: yes" -> true; unreadable -> null.</summary>
         public static bool? ParseSlotUnbootable(string fastbootOutput, string slot)
         {

@@ -7232,6 +7232,56 @@ namespace SRFlasher.ViewModels
             Log(!string.IsNullOrWhiteSpace(_preFlashFingerprint)
                 ? "[Plan] Pre-install build fingerprint: " + _preFlashFingerprint
                 : "[Plan] Pre-install build fingerprint unavailable - the post-reboot check will be inconclusive.");
+
+            // Stage 1 writes only vendor_boot and recovery now, so the recovery
+            // runs whatever kernel this slot already has. A package built on a
+            // different ROM base can hand that recovery vendor modules that do
+            // not match the kernel: the recovery never starts and the phone
+            // answers only fastboot. Warn BEFORE the wipe, because that is the
+            // moment the user expects a fresh start, not a phone with no recovery.
+            string packagePostBuild = null;
+            try { packagePostBuild = _romValidator.ReadZipFacts(SelectedFilePath)?.PostBuild; }
+            catch { /* an unreadable metadata is 'unknown', never a warning */ }
+
+            var baseVerdict = DeviceStateRules.RomBaseDiffers(_preFlashFingerprint, packagePostBuild);
+            if (baseVerdict == true)
+            {
+                var phoneBase = DeviceStateRules.FingerprintBase(_preFlashFingerprint);
+                var packageBase = DeviceStateRules.FingerprintBase(packagePostBuild);
+                Log("[WARNING] Different ROM base: the phone runs '" + phoneBase + "' but this package is built on '" +
+                    packageBase + "'. Stage 1 writes only vendor_boot and recovery, so the recovery runs the kernel " +
+                    "already on the phone; if this package's vendor modules do not match that kernel, the recovery " +
+                    "will not start and only fastboot will answer. If that happens, flash boot and init_boot from " +
+                    "this package over fastboot and boot the recovery again.");
+
+                if (ChkWipeDataBeforeFlash)
+                {
+                    var proceed = Dialogs.ConfirmDialog.Show(
+                        System.Windows.Application.Current?.MainWindow,
+                        "DIFFERENT ROM BASE — CLEAN FLASH",
+                        "The phone runs:\n  " + phoneBase + "\n\n" +
+                        "This package is built on:\n  " + packageBase + "\n\n" +
+                        "A clean flash writes only vendor_boot and recovery, so the recovery uses the kernel that is " +
+                        "already on the phone. If this package's vendor modules do not match that kernel, the recovery " +
+                        "will not start and the phone will answer only fastboot. No data is touched at that point, " +
+                        "but the install stops until boot and init_boot are flashed too.\n\n" +
+                        "Continue with the clean flash?",
+                        "CONTINUE", "CANCEL", danger: true);
+                    if (!proceed)
+                    {
+                        Log("[ROM] Cancelled before the clean flash — the package is built on a different ROM base " +
+                            "than the phone runs. Nothing was wiped and nothing was written.");
+                        return;
+                    }
+                    Log("[ROM] Continuing the clean flash across ROM bases — accepted after the warning.");
+                }
+            }
+            else if (baseVerdict == null)
+            {
+                Log("[Plan] ROM base check skipped — the phone's build fingerprint or the package's post-build " +
+                    "could not be read, so no base comparison is possible.");
+            }
+
             BeginFlashJournal($"Two-stage install of {Path.GetFileName(SelectedFilePath)}");
 
             // The session starts HERE so stage 1's partition flashes occupy the

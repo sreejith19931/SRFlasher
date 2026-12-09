@@ -118,6 +118,30 @@ namespace SRFlasher.Tests
                 DeviceStateRules.ParseSideloadPercent("serving: 'rom.zip'  (~140%)") == -1);
         }
 
+        // Stage 1 writes only vendor_boot and recovery, so the recovery runs the
+        // kernel already on the phone. A package from a different ROM base may
+        // hand it modules that do not match, and then no recovery starts at all —
+        // the case the clean-flash warning exists for.
+        private static void RomBaseTests()
+        {
+            const string phone =
+                "POCO/onyx_global/onyx:15/AQ3A.250226.002/OS3.0.7.0.WOLMIXM:user/release-keys";
+            const string otherBase =
+                "POCO/onyx_global/onyx:16/BQ3A.250510.001/OS4.0.1.0.WOLMIXM:user/release-keys";
+
+            CheckEqual("rom base: read from a fingerprint",
+                "15/AQ3A.250226.002/OS3.0.7.0.WOLMIXM", DeviceStateRules.FingerprintBase(phone));
+            CheckEqual("rom base: a bare name is not a fingerprint", null,
+                DeviceStateRules.FingerprintBase("ResurrectedRemix-20261207-OFFICIAL-onyx"));
+            Check("rom base: the same base is not a mismatch",
+                DeviceStateRules.RomBaseDiffers(phone, phone) == false);
+            Check("rom base: a new Android release is a mismatch",
+                DeviceStateRules.RomBaseDiffers(phone, otherBase) == true);
+            Check("rom base: an unknown phone base never warns",
+                DeviceStateRules.RomBaseDiffers(null, otherBase) == null &&
+                DeviceStateRules.RomBaseDiffers(phone, "") == null);
+        }
+
         public static int Main(string[] args)
         {
             // --live runs the end-to-end checks against a connected phone and
@@ -145,6 +169,7 @@ namespace SRFlasher.Tests
             UpdateVersionTests();
             DeviceStateRulesTests();
             SideloadOutcomeTests();
+            RomBaseTests();
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
