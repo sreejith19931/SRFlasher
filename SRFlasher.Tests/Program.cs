@@ -140,6 +140,21 @@ namespace SRFlasher.Tests
             Check("rom base: an unknown phone base never warns",
                 DeviceStateRules.RomBaseDiffers(null, otherBase) == null &&
                 DeviceStateRules.RomBaseDiffers(phone, "") == null);
+
+            // Custom ROMs keep the stock fingerprint, so RR and Clover share a
+            // base; the ROM's own name is what separates them.
+            CheckEqual("rom name: read from a build id", "ResurrectedRemix",
+                DeviceStateRules.RomFamilyToken("ResurrectedRemix-20261207-OFFICIAL-onyx"));
+            CheckEqual("rom name: read from a package path", "CloverProject",
+                DeviceStateRules.RomFamilyToken(@"C:\Users\me\Downloads\CloverProject-4.2-20261207-OFFICIAL-onyx-GMS.zip"));
+            Check("rom name: the same ROM is not a mismatch",
+                DeviceStateRules.RomFamiliesDiffer("ResurrectedRemix-20261207-OFFICIAL-onyx",
+                    "ResurrectedRemix-20261121-OFFICIAL-onyx.zip") == false);
+            Check("rom name: RR on the phone, Clover in the package is a mismatch",
+                DeviceStateRules.RomFamiliesDiffer("ResurrectedRemix-20261207-OFFICIAL-onyx",
+                    "CloverProject-4.2-20261207-OFFICIAL-onyx-GMS.zip") == true);
+            Check("rom name: a numeric build id never warns",
+                DeviceStateRules.RomFamiliesDiffer("20261207", "CloverProject-4.2.zip") == null);
         }
 
         public static int Main(string[] args)

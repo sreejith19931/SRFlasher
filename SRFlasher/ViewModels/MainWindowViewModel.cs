@@ -2841,6 +2841,26 @@ namespace SRFlasher.ViewModels
             }
         }
 
+        // Reads the build id the phone reports ('ro.build.display.id'). A custom
+        // ROM usually puts its own name and build date here even when it keeps
+        // the stock build fingerprint, so this is what tells RR from Clover.
+        private async Task<string> GetDeviceDisplayIdAsync(string serial)
+        {
+            if (string.IsNullOrWhiteSpace(serial)) return null;
+            try
+            {
+                var output = await _processManager.GetOutputAsync(
+                    ToolPathResolver.GetToolPath("adb"),
+                    "-s " + serial + " shell getprop ro.build.display.id",
+                    timeout: TimeSpan.FromSeconds(10));
+                return string.IsNullOrWhiteSpace(output) ? null : output.Trim();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private void BeginPayloadSession()
         {
             _sessionRomFile = SelectedFilePath;
@@ -7243,43 +7263,52 @@ namespace SRFlasher.ViewModels
             try { packagePostBuild = _romValidator.ReadZipFacts(SelectedFilePath)?.PostBuild; }
             catch { /* an unreadable metadata is 'unknown', never a warning */ }
 
+            // Two comparisons, because a custom ROM usually keeps the stock build
+            // fingerprint: the base catches a new Android release or OS build,
+            // the ROM name catches RR -> Clover on the SAME base.
+            var phoneBuildId = await GetDeviceDisplayIdAsync(CurrentDeviceSerial);
             var baseVerdict = DeviceStateRules.RomBaseDiffers(_preFlashFingerprint, packagePostBuild);
-            if (baseVerdict == true)
+            var familyVerdict = DeviceStateRules.RomFamiliesDiffer(phoneBuildId, SelectedFilePath);
+            if (baseVerdict == true || familyVerdict == true)
             {
-                var phoneBase = DeviceStateRules.FingerprintBase(_preFlashFingerprint);
-                var packageBase = DeviceStateRules.FingerprintBase(packagePostBuild);
-                Log("[WARNING] Different ROM base: the phone runs '" + phoneBase + "' but this package is built on '" +
-                    packageBase + "'. Stage 1 writes only vendor_boot and recovery, so the recovery runs the kernel " +
-                    "already on the phone; if this package's vendor modules do not match that kernel, the recovery " +
-                    "will not start and only fastboot will answer. If that happens, flash boot and init_boot from " +
-                    "this package over fastboot and boot the recovery again.");
+                var phoneBase = DeviceStateRules.FingerprintBase(_preFlashFingerprint) ?? "unknown base";
+                var packageBase = DeviceStateRules.FingerprintBase(packagePostBuild) ?? "unknown base";
+                var phoneRom = string.IsNullOrWhiteSpace(phoneBuildId) ? "unknown build" : phoneBuildId.Trim();
+                var packageRom = Path.GetFileNameWithoutExtension(SelectedFilePath);
+
+                Log("[WARNING] Different ROM from the one on the phone: the phone runs '" + phoneRom + "' (" + phoneBase +
+                    "), this package is '" + packageRom + "' (" + packageBase + "). Stage 1 writes only vendor_boot " +
+                    "and recovery, so the recovery runs the KERNEL ALREADY ON THE PHONE; if this package's vendor " +
+                    "modules do not match that kernel, the recovery will not start and only fastboot will answer. " +
+                    "If that happens, flash boot and init_boot from this package over fastboot and boot the recovery " +
+                    "again — no data is touched either way.");
 
                 if (ChkWipeDataBeforeFlash)
                 {
                     var proceed = Dialogs.ConfirmDialog.Show(
                         System.Windows.Application.Current?.MainWindow,
-                        "DIFFERENT ROM BASE — CLEAN FLASH",
-                        "The phone runs:\n  " + phoneBase + "\n\n" +
-                        "This package is built on:\n  " + packageBase + "\n\n" +
-                        "A clean flash writes only vendor_boot and recovery, so the recovery uses the kernel that is " +
-                        "already on the phone. If this package's vendor modules do not match that kernel, the recovery " +
-                        "will not start and the phone will answer only fastboot. No data is touched at that point, " +
-                        "but the install stops until boot and init_boot are flashed too.\n\n" +
+                        (familyVerdict == true ? "DIFFERENT ROM" : "DIFFERENT ROM BASE") + " — CLEAN FLASH",
+                        "The phone runs:\n  " + phoneRom + "\n  " + phoneBase + "\n\n" +
+                        "This package is:\n  " + packageRom + "\n  " + packageBase + "\n\n" +
+                        "A clean flash now writes only vendor_boot and recovery, so the recovery uses the kernel that " +
+                        "is already on the phone. If this package's vendor modules do not match that kernel, the " +
+                        "recovery will not start and the phone will answer only fastboot. No data is touched at that " +
+                        "point, but the install stops until boot and init_boot are flashed too.\n\n" +
                         "Continue with the clean flash?",
                         "CONTINUE", "CANCEL", danger: true);
                     if (!proceed)
                     {
-                        Log("[ROM] Cancelled before the clean flash — the package is built on a different ROM base " +
-                            "than the phone runs. Nothing was wiped and nothing was written.");
+                        Log("[ROM] Cancelled before the clean flash — the package is not the ROM the phone runs. " +
+                            "Nothing was wiped and nothing was written.");
                         return;
                     }
-                    Log("[ROM] Continuing the clean flash across ROM bases — accepted after the warning.");
+                    Log("[ROM] Continuing the clean flash across ROMs — accepted after the warning.");
                 }
             }
-            else if (baseVerdict == null)
+            else if (baseVerdict == null && familyVerdict == null)
             {
-                Log("[Plan] ROM base check skipped — the phone's build fingerprint or the package's post-build " +
-                    "could not be read, so no base comparison is possible.");
+                Log("[Plan] ROM base check skipped — neither the phone's build id nor the package's post-build " +
+                    "could be read, so no comparison is possible.");
             }
 
             BeginFlashJournal($"Two-stage install of {Path.GetFileName(SelectedFilePath)}");

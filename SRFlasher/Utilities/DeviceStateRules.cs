@@ -166,6 +166,43 @@ namespace SRFlasher.Utilities
             return !string.Equals(phoneBase, packageBase, StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// The ROM's own name, taken from the leading letters of a build id or a
+        /// package file name: "ResurrectedRemix-20261207-OFFICIAL-onyx" ->
+        /// "ResurrectedRemix", "CloverProject-4.2-...zip" -> "CloverProject".
+        /// null when the string starts with a digit or has no letters.
+        /// </summary>
+        public static string RomFamilyToken(string name)
+        {
+            var value = (name ?? string.Empty).Trim();
+            if (value.Length == 0) return null;
+            // A path is not a name: keep the last component.
+            var slash = value.LastIndexOfAny(new[] { '/', '\\' });
+            if (slash >= 0 && slash < value.Length - 1) value = value.Substring(slash + 1);
+
+            var letters = new System.Text.StringBuilder();
+            foreach (var ch in value)
+            {
+                if (char.IsLetter(ch)) letters.Append(ch);
+                else break;
+            }
+            return letters.Length == 0 ? null : letters.ToString();
+        }
+
+        /// <summary>
+        /// Is the ROM running on the phone a different one from this package?
+        /// Custom ROMs often keep the stock build fingerprint, so the base
+        /// comparison alone cannot see RR -> Clover; the names can. null when
+        /// either side is unreadable.
+        /// </summary>
+        public static bool? RomFamiliesDiffer(string phoneBuildId, string packageFileName)
+        {
+            var phone = RomFamilyToken(phoneBuildId);
+            var package = RomFamilyToken(packageFileName);
+            if (phone == null || package == null) return null;
+            return !string.Equals(phone, package, StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>"slot-unbootable:b: yes" -> true; unreadable -> null.</summary>
         public static bool? ParseSlotUnbootable(string fastbootOutput, string slot)
         {
