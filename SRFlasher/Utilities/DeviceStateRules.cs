@@ -167,10 +167,11 @@ namespace SRFlasher.Utilities
         }
 
         /// <summary>
-        /// The ROM's own name, taken from the leading letters of a build id or a
-        /// package file name: "ResurrectedRemix-20261207-OFFICIAL-onyx" ->
-        /// "ResurrectedRemix", "CloverProject-4.2-...zip" -> "CloverProject".
-        /// null when the string starts with a digit or has no letters.
+        /// The ROM's own name, taken from the leading letters of a ROM version
+        /// string or a package file name: "ResurrectedRemix-20261207-OFFICIAL-onyx"
+        /// -> "ResurrectedRemix", "CloverProject-4.2-...zip" -> "CloverProject".
+        /// null when the name has fewer than five leading letters (a stock build
+        /// id like 'CP2A.260605.016 release-keys' names no ROM).
         /// </summary>
         public static string RomFamilyToken(string name)
         {
@@ -186,7 +187,10 @@ namespace SRFlasher.Utilities
                 if (char.IsLetter(ch)) letters.Append(ch);
                 else break;
             }
-            return letters.Length == 0 ? null : letters.ToString();
+            // A stock build id ('CP2A.260605.016 release-keys' on this POCO F7)
+            // leaves two letters that name no ROM. Short runs are not a name, and
+            // an unknown must never raise a warning.
+            return letters.Length < 5 ? null : letters.ToString();
         }
 
         /// <summary>

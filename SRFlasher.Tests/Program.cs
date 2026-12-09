@@ -155,6 +155,18 @@ namespace SRFlasher.Tests
                     "CloverProject-4.2-20261207-OFFICIAL-onyx-GMS.zip") == true);
             Check("rom name: a numeric build id never warns",
                 DeviceStateRules.RomFamiliesDiffer("20261207", "CloverProject-4.2.zip") == null);
+
+            // The real value on this POCO F7 running RR: ro.build.display.id is
+            // the stock build id, not the ROM name — it must never warn.
+            CheckEqual("rom name: a stock build id names no ROM", null,
+                DeviceStateRules.RomFamilyToken("CP2A.260605.016 release-keys"));
+            Check("rom name: a stock build id never triggers a warning",
+                DeviceStateRules.RomFamiliesDiffer("CP2A.260605.016 release-keys",
+                    "CloverProject-4.2-20261207-OFFICIAL-onyx-GMS.zip") == null);
+            // The real value on the same phone: ro.lineage.display.version.
+            Check("rom name: RR on the phone, Clover in the package, real strings",
+                DeviceStateRules.RomFamiliesDiffer("ResurrectedRemix-20261207-OFFICIAL-onyx",
+                    "CloverProject-4.2-20261207-OFFICIAL-onyx-GMS.zip") == true);
         }
 
         public static int Main(string[] args)

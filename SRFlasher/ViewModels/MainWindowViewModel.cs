@@ -2841,19 +2841,28 @@ namespace SRFlasher.ViewModels
             }
         }
 
-        // Reads the build id the phone reports ('ro.build.display.id'). A custom
-        // ROM usually puts its own name and build date here even when it keeps
-        // the stock build fingerprint, so this is what tells RR from Clover.
-        private async Task<string> GetDeviceDisplayIdAsync(string serial)
+        // The ROM's own name as the phone reports it. A Lineage-family build puts
+        // it in ro.lineage.display.version ('ResurrectedRemix-20261207-OFFICIAL-onyx')
+        // even while it keeps the stock fingerprint; on this POCO F7
+        // ro.build.display.id is the stock 'CP2A.260605.016 release-keys', which
+        // names no ROM. One adb call, first non-empty line wins.
+        private async Task<string> GetDeviceRomIdentityAsync(string serial)
         {
             if (string.IsNullOrWhiteSpace(serial)) return null;
             try
             {
                 var output = await _processManager.GetOutputAsync(
                     ToolPathResolver.GetToolPath("adb"),
-                    "-s " + serial + " shell getprop ro.build.display.id",
+                    "-s " + serial + " shell \"getprop ro.lineage.display.version; getprop ro.modversion; " +
+                    "getprop ro.build.display.id\"",
                     timeout: TimeSpan.FromSeconds(10));
-                return string.IsNullOrWhiteSpace(output) ? null : output.Trim();
+                if (string.IsNullOrWhiteSpace(output)) return null;
+                foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var trimmed = line.Trim();
+                    if (trimmed.Length > 0) return trimmed;
+                }
+                return null;
             }
             catch
             {
@@ -7266,7 +7275,7 @@ namespace SRFlasher.ViewModels
             // Two comparisons, because a custom ROM usually keeps the stock build
             // fingerprint: the base catches a new Android release or OS build,
             // the ROM name catches RR -> Clover on the SAME base.
-            var phoneBuildId = await GetDeviceDisplayIdAsync(CurrentDeviceSerial);
+            var phoneBuildId = await GetDeviceRomIdentityAsync(CurrentDeviceSerial);
             var baseVerdict = DeviceStateRules.RomBaseDiffers(_preFlashFingerprint, packagePostBuild);
             var familyVerdict = DeviceStateRules.RomFamiliesDiffer(phoneBuildId, SelectedFilePath);
             if (baseVerdict == true || familyVerdict == true)
