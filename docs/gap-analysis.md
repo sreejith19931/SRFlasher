@@ -67,6 +67,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* High.
 *Fix:* extract and validate every image first, then wipe, then write. Refuse the run before the wipe when extraction cannot produce a full image set.
 
+*Fixed in:* commit `46edb64`.
+
 **4. A `.tgz` fastboot package flashes every image by file name.** — `FlashService.cs:1040-1115`, `:1583-1606`.
 *Gap:* `ExtractTarGzImages` accepts any top-level `*.img` whose name matches `^[a-z0-9_]+$` and maps it to a partition of the same name. There is no `android-info.txt`/codename check, no partition whitelist, no slot handling, and the user's partition selection is ignored. `bootloader.img`, `modem.img` and `super.img` all pass.
 *Why it matters:* a HyperOS package for another codename can overwrite the bootloader or the modem and hard-brick the phone. This is the most dangerous path in the app.
@@ -369,11 +371,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* High.
 *Fix:* add RESTORE CRITICAL with a partition picker, a serial/slot check and a second confirmation.
 
+*Fixed in:* commit `46edb64`.
+
 **49. A stock recovery restore always reports success.** — `MainWindowViewModel.Backup.cs:389-399`.
 *Gap:* each failed write only logs `[ERROR]`, the loop continues, and the final toast is always "Stock recovery restored".
 *Why it matters:* the user is told a half-restored boot chain is fine, and may reboot into a phone that cannot start.
 *Severity:* High.
 *Fix:* count successes, stop on the first failure, and report exactly which partitions were written.
+
+*Fixed in:* commit `46edb64`.
 
 **50. A backup file is accepted on size alone.** — `MainWindowViewModel.Backup.cs:242-268`, `:318-337`, `:400-425`.
 *Gap:* any file above 1 MB is treated as a valid partition image. No expected size, no hash, nothing recorded.
@@ -381,11 +387,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* High.
 *Fix:* record the partition size and SHA-256 when the backup is made, verify on scan, and refuse a mismatch at restore.
 
+*Fixed in:* commit `46edb64`.
+
 **51. A restore ignores the slot the backup came from.** — `MainWindowViewModel.Backup.cs:370-386`.
 *Gap:* every restore writes the active slot (`slot: null`). A backup taken from the other slot only produces a log line.
 *Why it matters:* the wrong ramdisk can land where the next boot reads it — the exact failure the warning describes.
 *Severity:* High.
 *Fix:* ask before writing on a slot mismatch (active only, or both), and show the slot in the confirmation.
+
+*Fixed in:* commit `46edb64`.
 
 **52. The backup folder does not match the docs.** — `MainWindowViewModel.Backup.cs:45-49`; `README.md:110`; `CHANGELOG.md` (1.0.0).
 *Gap:* backups go to `%APPDATA%\SRFlasher\Backups` (Roaming), while the README and changelog say `Documents\SRFlasher\Backups\<serial>`. Saved images really are under Documents.
@@ -393,11 +403,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* pick one root (preferably `LocalApplicationData`), fix the docs, and show the full path in the app.
 
+*Fixed in:* commit `46edb64`.
+
 **53. Backup and restore skip the battery guard and per-partition progress.** — `MainWindowViewModel.Backup.cs:347`.
 *Gap:* neither flow calls `ConfirmLowBatteryBeforeFlash`, and restore shows only log lines.
 *Why it matters:* a restore on a low battery can die mid-write, and a 6-minute fetch looks frozen.
 *Severity:* Medium.
 *Fix:* reuse the battery guard and drive the existing progress contract.
+
+*Fixed in:* commit `46edb64`.
 
 **54. Old backup cleanup ignores critical sets and shows no folder size.** — `MainWindowViewModel.Backup.cs:143-173`.
 *Gap:* `DeleteOldBackups` only matches `*-backup-*.img`; `*-critical-*.img` is never pruned, and no size is shown.
@@ -405,11 +419,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* include critical sets in the cleanup and display the total folder size.
 
+*Fixed in:* commit `46edb64`.
+
 **55. One fetched partition counts as a complete critical backup.** — `MainWindowViewModel.Backup.cs:640-651`.
 *Gap:* the toast says "Critical partitions backed up" when any single partition succeeded.
 *Why it matters:* a set with `persist` missing is treated as full insurance.
 *Severity:* Medium.
 *Fix:* require the identity-critical set (persist, modemst1/2) and list missing partitions in the toast.
+
+*Fixed in:* commit `46edb64`.
 
 **56. Backup commands pass the serial directly and break over Wi-Fi.** — `MainWindowViewModel.Backup.cs:225`, `:596`.
 *Gap:* both backup routes call fastboot with `-s "<serial>"`, while `RunFastbootAsync` deliberately drops it for `adb-…` TLS serials.
@@ -417,11 +435,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* route these commands through `RunFastbootAsync`.
 
+*Fixed in:* commit `46edb64`.
+
 **57. An unsupported `fastboot fetch` looks like a missing partition.** — `MainWindowViewModel.Backup.cs:225-260`.
 *Gap:* there is no fetch-support pre-check, and every non-primary failure is labelled "not present on this device — skipped".
 *Why it matters:* users believe a partition does not exist, and each miss costs a multi-minute timeout.
 *Severity:* Medium.
 *Fix:* use the remembered refusal and classify the fastboot output before labelling a partition absent.
+
+*Fixed in:* commit `46edb64`.
 
 **58. TWRP boot restore always takes the newest backup.** — `MainWindowViewModel.Backup.cs:2020-2050`.
 *Gap:* no picker, and any output without "failed"/"E:" is treated as success.
