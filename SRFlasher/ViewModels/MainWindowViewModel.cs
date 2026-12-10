@@ -172,6 +172,7 @@ namespace SRFlasher.ViewModels
                     OnPropertyChanged(nameof(WelcomeVisibility));
                     OnPropertyChanged(nameof(WelcomeNoDeviceVisibility));
                     OnPropertyChanged(nameof(WelcomeDeviceVisibility));
+                    OnPropertyChanged(nameof(WelcomeUnauthorizedVisibility));
                     // The DEVICE dashboard's refresh button gates on this —
                     // without these, its tooltip/reason and enabled state go
                     // stale after connect/disconnect.
@@ -2798,6 +2799,11 @@ namespace SRFlasher.ViewModels
         public Visibility WelcomeVisibility => _appEntered ? Visibility.Collapsed : Visibility.Visible;
         public Visibility WelcomeNoDeviceVisibility => DeviceConnected ? Visibility.Collapsed : Visibility.Visible;
         public Visibility WelcomeDeviceVisibility => DeviceConnected ? Visibility.Visible : Visibility.Collapsed;
+        // "adb sees the phone but the PC has no permission" and "adb sees
+        // nothing" need different steps; the welcome page used to show only
+        // the second one.
+        public Visibility WelcomeUnauthorizedVisibility =>
+            _currentPhoneMode == DeviceMode.Unauthorized ? Visibility.Visible : Visibility.Collapsed;
 
         // The main TabControl index (ROM=0, ADDITIONAL FILES=1, LOGS=2).
         public int SelectedTabIndex { get => _selectedTabIndex; set => SetField(ref _selectedTabIndex, value); }

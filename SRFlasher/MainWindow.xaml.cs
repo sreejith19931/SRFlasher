@@ -498,6 +498,7 @@ namespace SRFlasher
             catch (Exception ex)
             {
                 LoggingService.Instance.Warning("Failed to open log location: {Message}", ex.Message);
+                _viewModel.ShowToast("Error", "Could not open the log folder", ex.Message);
             }
         }
 
@@ -1248,14 +1249,22 @@ namespace SRFlasher
             var ext = Path.GetExtension(file).ToLowerInvariant();
             var name = Path.GetFileName(file).ToLowerInvariant();
 
-            // 3.1: route by kind. Additional-file candidates (recovery
-            // images, installer/root/add-on zips) go to the ADDITIONAL FILES
-            // slot; everything ROM-shaped goes through the ROM validator.
+            if (files != null && files.Length > 1)
+            {
+                _viewModel.ShowToast("Info", "One file at a time",
+                    "You dropped " + files.Length + " files. Only " + Path.GetFileName(file) +
+                    " was added — add the others one by one.");
+            }
+
+            // 3.1: route by kind with the same rules the rest of the app uses,
+            // so a supported manager or TWRP fork is not refused by a second
+            // hand-written name list.
             var additionalLike = ext == ".img" ||
                 (ext == ".zip" &&
-                 (name.Contains("twrp") || name.Contains("orangefox") || name.Contains("ofx") ||
-                  name.Contains("recovery") || name.Contains("kernelsu") || name.Contains("apatch") ||
-                  name.Contains("magisk") || name.Contains("gapps") || name.Contains("nik")));
+                 (Utilities.AdditionalFileRules.IsRecoveryInstallerZipName(name) ||
+                  Utilities.AdditionalFileRules.IsRootManagerZipName(name) ||
+                  name.Contains("gapps") || name.Contains("nik") ||
+                  name.Contains("kernel")));
             if (additionalLike)
             {
                 _viewModel.SetAdditionalFile(file);
@@ -1701,6 +1710,26 @@ namespace SRFlasher
                 _viewModel.SetTheme(tag);
         }
 
+        // Driver help for a phone the PC cannot see.
+        private void BtnOpenDriverGuide_Click(object sender, RoutedEventArgs e)
+        {
+            const string url = "https://developer.android.com/studio/run/win-usb";
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = url,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                _viewModel.ShowToast("Error", "Could not open the driver page",
+                    "Open " + url + " in a browser.");
+                Services.LoggingService.Instance.Warning("Opening the driver page failed: {Message}", ex.Message);
+            }
+        }
+
         // 4.1: refresh the DEVICE dashboard.
         private async void BtnRefreshDashboard_Click(object sender, RoutedEventArgs e)
         {
@@ -1714,17 +1743,23 @@ namespace SRFlasher
         }
 
         // 3.2: copy a pasteable support bundle to the clipboard.
-        private void BtnCopyDiagnostics_Click(object sender, RoutedEventArgs e)
+        private async void BtnCopyDiagnostics_Click(object sender, RoutedEventArgs e)
         {
+            _viewModel.ShowToast("Info", "Building diagnostics",
+                "Reading the session log — this can take a moment on a long session.");
             try
             {
-                Clipboard.SetText(_viewModel.BuildDiagnostics());
+                // Build on a worker so a long log does not freeze the window;
+                // the builder already guards each section against faults.
+                var text = await Task.Run(() => _viewModel.BuildDiagnostics());
+                Clipboard.SetText(text);
                 _viewModel.ShowToast("Success", "Diagnostics copied",
                     "App version, device state, backups and the log tail are on the clipboard — paste them where help is asked.");
             }
             catch (Exception ex)
             {
                 Services.LoggingService.Instance.Warning("Diagnostics copy failed: {Message}", ex.Message);
+                _viewModel.ShowToast("Error", "Diagnostics copy failed", ex.Message);
             }
         }
 

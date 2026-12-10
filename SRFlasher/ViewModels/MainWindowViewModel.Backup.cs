@@ -206,6 +206,7 @@ namespace SRFlasher.ViewModels
             catch (Exception ex)
             {
                 Log("[Backup] Could not open the backups folder: " + ex.Message);
+                ShowToast("Error", "Could not open the backups folder", ex.Message);
             }
         }
 

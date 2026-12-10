@@ -2247,6 +2247,26 @@
                         </StackPanel>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                             <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+                            <!-- Phone not seen: the most common first-run failure.
+                                 Give the per-mode checklist and a driver link. -->
+                            <Expander Margin="0,0,0,10" Foreground="{DynamicResource TextSecondary}">
+                                <Expander.Header>
+                                    <TextBlock Text="PHONE NOT DETECTED? STEPS PER MODE" FontSize="10" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextSecondary}"/>
+                                </Expander.Header>
+                                <Border Background="{DynamicResource ControlInputBg}" BorderBrush="{DynamicResource BorderMedium}"
+                                        BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,6,0,0">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap"
+                                                   Text="System / recovery: unlock the phone, allow USB debugging, and set the USB mode to File transfer. Fastboot: hold Volume Down while the phone starts, then run fastboot devices. Sideload: recovery → Apply update from ADB. Nothing at all: try another cable and port, then install the Google USB driver."/>
+                                        <Button x:Name="BtnOpenDriverGuide" Content="OPEN DRIVER GUIDE"
+                                                Style="{StaticResource GhostButton}" Height="28" MinWidth="160"
+                                                HorizontalAlignment="Left" Margin="0,8,0,0"
+                                                Click="BtnOpenDriverGuide_Click"
+                                                AutomationProperties.Name="Open the Google USB driver page"/>
+                                    </StackPanel>
+                                </Border>
+                            </Expander>
                             <!-- v1.2 device picker: emulator vs phone (and any
                                  multi-device situation) is an explicit choice -->
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,10"
@@ -2306,6 +2326,28 @@
                             <Border Background="{DynamicResource PanelBackground}" BorderBrush="{StaticResource SectionAccentGreen}"
                                     BorderThickness="3,0,0,0" CornerRadius="8" Padding="18,14"
                                     utils:Motion.FadeInOnShow="True">
+                                <StackPanel>
+                                <!-- Empty state: the dashboard used to render
+                                     nothing at all with no phone attached. -->
+                                <Border Background="{DynamicResource ControlInputBg}" BorderBrush="{DynamicResource BorderMedium}"
+                                        BorderThickness="1" CornerRadius="6" Padding="14,12">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DeviceDashboard.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <TextBlock Text="NO DEVICE" FontSize="12" FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock Text="Connect the phone with a data cable and allow USB debugging. The device has to be in fastboot, recovery, sideload or system mode for this page to fill."
+                                                   Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
                                 <ItemsControl ItemsSource="{Binding DeviceDashboard}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -2323,6 +2365,7 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                </StackPanel>
                             </Border>
 
                             <!-- RESCUE TOOLS: moved from the ADDITIONAL FILES tab —
@@ -3427,6 +3470,18 @@
                     CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource BorderMedium}"
                     Background="{DynamicResource PanelBackground}" Padding="26,20">
                 <StackPanel>
+                    <!-- Unauthorized: the phone is seen but the PC is not allowed -->
+                    <StackPanel Visibility="{Binding WelcomeUnauthorizedVisibility}" HorizontalAlignment="Center">
+                        <TextBlock Text="PHONE FOUND — PERMISSION NEEDED" FontSize="15" FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentRed}" TextAlignment="Center"/>
+                        <TextBlock Text="Unlock the phone and tap ALLOW on the USB debugging prompt. If no prompt appears: turn USB debugging off and on again, or revoke USB debugging authorisations in Developer options."
+                                   Foreground="{DynamicResource TextSecondary}" FontSize="12" Margin="0,10,0,0"
+                                   TextWrapping="Wrap" TextAlignment="Center"/>
+                        <TextBlock Text="No prompt and still nothing? The Windows USB driver may be missing — see docs/troubleshooting.md."
+                                   Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,8,0,0"
+                                   TextWrapping="Wrap" TextAlignment="Center"/>
+                    </StackPanel>
+
                     <!-- No device yet -->
                     <StackPanel Visibility="{Binding WelcomeNoDeviceVisibility}" HorizontalAlignment="Center">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
