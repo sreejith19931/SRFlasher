@@ -51,11 +51,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* High.
 *Fix:* return the process result (or a timeout flag) from `RunToolAsync`; treat a timeout as a hard failure; only report a partition as written when fastboot printed `OKAY`.
 
+*Fixed in:* commit `f7d5999`.
+
 **2. One fixed 300-second limit for every partition.** — `FlashService.cs:788`, `:1583`.
 *Gap:* every `fastboot flash` call uses `TimeSpan.FromSeconds(300)`. That includes `super` and `system` from a `.tgz` package and large vendor images.
 *Why it matters:* a multi-GB write is killed mid-partition on a slow cable or a busy PC, which leaves the partition half-written. With gap 1, it is also called a success.
 *Severity:* High.
 *Fix:* set the timeout from the image size (or refresh it while bytes still move), and return a distinct "write interrupted" result.
+
+*Fixed in:* commit `f7d5999`.
 
 **3. Clean flash wipes the phone before the ROM is checked or unpacked.** — `FlashService.cs:1478-1502` and `:1546`.
 *Gap:* `FactoryWipeAsync` runs at step 13, before the archive is opened, the payload extracted, or any image checked. A corrupt zip, a wrong device package or a missing `payload.bin` fails after userdata is already gone.
@@ -75,11 +79,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* High.
 *Fix:* re-read the active slot after the call; fail with the real value when it does not match.
 
+*Fixed in:* commit `f7d5999`.
+
 **6. Payload extraction failures are tolerated, and a partial image is accepted.** — `FlashService.cs:1210-1250`, `SRFlasher/Utilities/PayloadExtractor.cs`.
 *Gap:* a missing `payload.bin` only logs "skipped", a non-zero or timed-out `payload-dumper-go` only logs a warning, and any `*.img` that appears is used with no size or hash check. The in-app extractor also accepts a short xz/bzip2 stream and zero-fills the rest.
 *Why it matters:* a truncated boot or system image can be flashed and then reported as fine.
 *Severity:* High.
 *Fix:* check the extractor exit code; compare each image with the payload's declared size and hash; fail loudly and stop the run.
+
+*Fixed in:* commit `f7d5999`.
 
 **7. "Both slots" for a root image always writes the `boot` partition.** — `SRFlasher/ViewModels/MainWindowViewModel.cs:2571-2580`.
 *Gap:* `FlashBootBothSlotsAsync` is called for `boot` or `init_boot` (`:2509-2514`) but hardcodes `"boot"` inside the loop.
@@ -99,6 +107,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* return a third state ("unconfirmed") that blocks the next chain step and asks the user to watch the recovery screen.
 
+*Fixed in:* commit `f7d5999`.
+
 **10. A slot read failure turns an A/B device into an A-only device.** — `FlashService.cs:1508-1517`; `MainWindowViewModel.cs:1229`.
 *Gap:* `QueryActiveSlotAsync` returns `Unknown` on a timeout and `N/A (Non-A/B)` on any line containing `FAILED`; the view model then derives `IsAbDevice` from `_currentActiveSlot != "Unknown"`. Flashing then uses unsuffixed `boot`/`recovery`, and a forced `A`/`B` target is ignored.
 *Why it matters:* on real A/B hardware those writes fail or land in the wrong place, and the recovery/root options offered are wrong for the device.
@@ -117,17 +127,23 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* add a branch with the key-combo or recovery-menu steps, and name the mode in the message.
 
+*Fixed in:* commit `f7d5999`.
+
 **13. The battery guard only runs when adb answers.** — `FlashService.cs:1425-1432`.
 *Gap:* the low-battery check needs `dumpsys battery`. A phone already in fastboot gets no check, which is where most flashes start.
 *Why it matters:* a power loss mid-write on a low battery is a common brick cause.
 *Severity:* Medium.
 *Fix:* read `fastboot getvar battery-voltage` where supported, and warn in the plan when the level is unknown.
 
+*Fixed in:* commit `f7d5999`.
+
 **14. Cancel during a write gives no advice and leaks the extraction folder.** — `FlashService.cs:1656-1671`.
 *Gap:* cancel kills the tool mid-partition and returns "Flash operation cancelled by user". The message does not say the partition may be half-written, and the temp folder is cleaned only on the success path.
 *Why it matters:* the user does not know the phone may not boot, and repeated cancels fill the disk.
 *Severity:* Medium.
 *Fix:* word the cancel as a risk, name the partition, offer a retry or a restore step, and clean up in `finally`.
+
+*Fixed in:* commit `f7d5999`.
 
 **15. The disk-space check looks at the wrong drive and only warns.** — `SRFlasher/Services/RomValidator.cs:354`.
 *Gap:* extraction goes to `%TEMP%` (`FlashService.cs:1546`, `:1590`), but the check measures the ROM file's drive and doubles that file size.
@@ -159,17 +175,23 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* run `RomValidator` classification inside `FlashRomAsync` and refuse a mismatched kind or method.
 
+*Fixed in:* commit `f7d5999`.
+
 **20. Common fastboot errors have no translation, and two translations are wrong.** — `SRFlasher/Utilities/ErrorTranslator.cs:82-130`, `:20`, `:38`.
 *Gap:* "Flashing is not allowed in Lock State", "sparse image too large", "not enough space to flash", "Write to device failed (no link)" and "Too many links" fall back to a generic message. "Try running as Administrator" contradicts the README, and "`fastboot oem unlock`" is invalid on most devices and does not say it wipes data.
 *Why it matters:* the app promises plain-language failures, and the unlock advice can mislead a user into a data wipe or a failed command.
 *Severity:* Medium.
 *Fix:* add the missing keys with real next steps, and rewrite the two wrong entries.
 
+*Fixed in:* commit `f7d5999`.
+
 **21. The native payload extractor silent-truncates.** — `SRFlasher/Utilities/PayloadExtractor.cs:200-240`.
 *Gap:* a short xz/bzip2 read leaves zeros, `SetLength(written)` accepts the short image, and no `data_sha256_hash` is checked.
 *Why it matters:* a corrupt image is produced and then flashed.
 *Severity:* Low.
 *Fix:* compare the produced size and hash with the payload metadata before returning true.
+
+*Fixed in:* commit `f7d5999`.
 
 **22. `.tar` passes validation and is refused later.** — `RomValidator.cs:54`, `:470`.
 *Gap:* `.tar` is a supported extension, but `ApplyPackagePlan` marks it unsupported.
