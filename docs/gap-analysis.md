@@ -235,11 +235,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* gate on `IsModeAdb || (IsFastbootMode && IsRecoveryImg(...))` and state which file is missing in the tooltip.
 
+*Fixed in:* commit `a78f743`.
+
 **25. A failed sideload shows only a log line.** — `MainWindowViewModel.cs:6910`.
 *Gap:* `SideloadUpdateAsync` writes the failure to the log but sets no toast, no `RomStepText` and no summary. The banner still says "Installing …".
 *Why it matters:* the main screen says the install is running after it has failed, and the user waits for nothing.
 *Severity:* Medium.
 *Fix:* set a red step text and an error toast with the next action on every `!result.Success` exit.
+
+*Fixed in:* commit `a78f743`.
 
 **26. A device swap in the middle of a session is not handled.** — `MainWindowViewModel.cs:3687`, `:4115`.
 *Gap:* the serial setter and the monitor replace `CurrentDeviceSerial`, but `_preFlashFingerprint`, `_preFlashSlot`, `_preferredDeviceSerial`, the recovery probe and an active payload session still belong to the old phone.
@@ -277,11 +281,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* run two separate adb calls and check each result.
 
+*Fixed in:* commit `a78f743`.
+
 **32. The generic catch in the ROM flash leaves the session in "waiting for recovery".** — `MainWindowViewModel.cs:6620`.
 *Gap:* unlike the failure branch, the `catch (Exception)` does not call `SetRomInstallWaitingRecovery(false)` or reset the payload stage.
 *Why it matters:* the footer stays in a running state, the device card stays busy, and a later sideload can auto-apply a ROM the user already saw fail.
 *Severity:* Medium.
 *Fix:* run the same cleanup in `catch` as in the failure path.
+
+*Fixed in:* commit `a78f743`.
 
 **33. The 2-second monitor tick scans backup folders and raises ~80 change events.** — `MainWindowViewModel.cs:1032` (`RefreshButtonStates`).
 *Gap:* every tick calls `ScanRecoveryBackup()` and `ScanCriticalBackup()` (directory enumeration) and raises a long list of `OnPropertyChanged`.
@@ -289,11 +297,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* cache the scan results and invalidate them on mode, device or backup change.
 
+*Fixed in:* commit `a78f743`.
+
 **34. The target-slot choice does not describe the payload stage.** — `FlashService.cs:1519-1545`; THE PLAN in `MainWindow.xaml` (simple mode).
 *Gap:* `TargetSlot` selects where *stage 1* writes the boot chain. The payload installer then writes the inactive slot and switches. Simple mode shows no slot at all, and the plan does not say which slot will receive the ROM.
 *Why it matters:* the user believes they chose the install slot, when the choice only affects the recovery/boot chain used to start the installer.
 *Severity:* Medium.
 *Fix:* label the field "stage-1 boot chain slot", show the slot the installer will target, and put a slot chip in THE PLAN.
+
+*Fixed in:* commit `a78f743`.
 
 **35. Device detection has no deadline and no "checking" state.** — `MainWindowViewModel.cs:4424-4555`.
 *Gap:* detection passes `CancellationToken.None` and runs up to four sequential 5-second tool calls plus an untimed shell check. The 2-second timer skips ticks meanwhile.
