@@ -212,6 +212,31 @@ namespace SRFlasher.Tests
                     "CloverProject-4.2-20261207-OFFICIAL-onyx-GMS.zip") == null);
         }
 
+        // A write is only done when fastboot said OKAY. These lock down the
+        // rule that stopped a timeout, an empty reply and a closed link from
+        // being reported as a successful flash.
+        private static void FastbootVerdictTests()
+        {
+            Console.WriteLine("--- fastboot write verdicts ---");
+            Check("write: an OKAY line confirms the write",
+                SRFlasher.Services.FlashService.FastbootWriteConfirmed(
+                    "Sending 'boot_a' (98304 KB) OKAY [  2.5s]\nWriting 'boot_a' OKAY [  0.4s]\nFinished. Total time: 3.1s"));
+            Check("write: an empty reply is not a write",
+                !SRFlasher.Services.FlashService.FastbootWriteConfirmed(string.Empty));
+            Check("write: a bare 'Finished.' is not a write",
+                !SRFlasher.Services.FlashService.FastbootWriteConfirmed("Finished. Total time: 0.8s"));
+            Check("write: FAILED is not a write even with OKAY above it",
+                !SRFlasher.Services.FlashService.FastbootWriteConfirmed(
+                    "Sending 'boot_a' OKAY [ 2.5s]\nFAILED (remote: 'Error flashing partition')"));
+            Check("write: a lock-state refusal is not a write",
+                !SRFlasher.Services.FlashService.FastbootWriteConfirmed(
+                    "FAILED (remote: 'Flashing is not allowed in Lock State')"));
+
+            var floor = TimeSpan.FromMinutes(5);
+            Check("timeout: an unreadable image keeps the five-minute floor",
+                SRFlasher.Services.FlashService.TimeoutForImage("Z:\\no\\such\\image.img", floor) == floor);
+        }
+
         public static int Main(string[] args)
         {
             // --live runs the end-to-end checks against a connected phone and
@@ -240,6 +265,7 @@ namespace SRFlasher.Tests
             DeviceStateRulesTests();
             SideloadOutcomeTests();
             RomBaseTests();
+            FastbootVerdictTests();
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");

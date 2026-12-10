@@ -152,19 +152,26 @@ namespace SRFlasher.Utilities
                                     log("The ROM zip's payload.bin uses zstd compression that could not be decoded: " + ex.Message);
                                     return false;
                                 }
-                                if (got < (long)dstBytes) Array.Clear(data, got, (int)((long)dstBytes - got));
+                                // A short zstd stream used to be zero-filled and
+                                // flashed as a valid image. Refuse it instead.
+                                if (got < (long)dstBytes)
+                                {
+                                    log("The ROM zip's payload.bin produced a short image for " + partitionName +
+                                        " — refusing to write a corrupt image.");
+                                    return false;
+                                }
                             }
                             else if (op.Type == OpReplaceBz)
                             {
+                                long got = 0;
                                 try
                                 {
                                     using (var bz = new SharpCompress.Compressors.BZip2.BZip2Stream(
                                         new MemoryStream(raw), SharpCompress.Compressors.CompressionMode.Decompress, false))
                                     {
-                                        var got = 0;
                                         int n;
                                         while (got < (long)dstBytes &&
-                                               (n = bz.Read(data, got, (int)dstBytes - got)) > 0)
+                                               (n = bz.Read(data, (int)got, (int)((long)dstBytes - got))) > 0)
                                             got += n;
                                     }
                                 }
@@ -173,17 +180,23 @@ namespace SRFlasher.Utilities
                                     log("The ROM zip's payload.bin uses bzip2 compression that could not be decoded: " + ex.Message);
                                     return false;
                                 }
+                                if (got < (long)dstBytes)
+                                {
+                                    log("The ROM zip's payload.bin produced a short image for " + partitionName +
+                                        " — refusing to write a corrupt image.");
+                                    return false;
+                                }
                             }
                             else if (op.Type == OpReplaceXz)
                             {
+                                long got = 0;
                                 try
                                 {
                                     using (var xz = new SharpCompress.Compressors.Xz.XZStream(new MemoryStream(raw)))
                                     {
-                                        var got = 0;
                                         int n;
                                         while (got < (long)dstBytes &&
-                                               (n = xz.Read(data, got, (int)dstBytes - got)) > 0)
+                                               (n = xz.Read(data, (int)got, (int)((long)dstBytes - got))) > 0)
                                             got += n;
                                     }
                                 }
@@ -192,13 +205,19 @@ namespace SRFlasher.Utilities
                                     log("The ROM zip's payload.bin uses xz compression that could not be decoded: " + ex.Message);
                                     return false;
                                 }
+                                if (got < (long)dstBytes)
+                                {
+                                    log("The ROM zip's payload.bin produced a short image for " + partitionName +
+                                        " — refusing to write a corrupt image.");
+                                    return false;
+                                }
                             }
                             else
                             {
-                                if ((ulong)raw.Length > dstBytes)
+                                if ((ulong)raw.Length != dstBytes)
                                 {
-                                    log("The ROM zip's payload.bin produced more data than expected for " + partitionName +
-                                        " — refusing to write a corrupt image.");
+                                    log("The ROM zip's payload.bin produced " + raw.Length + " bytes for " + partitionName +
+                                        " but " + dstBytes + " were expected — refusing to write a corrupt image.");
                                     return false;
                                 }
                                 Array.Copy(raw, data, raw.Length);

@@ -92,6 +92,7 @@ namespace SRFlasher.Services
         private readonly ProcessManager _processManager;
         private readonly ErrorTranslator _errorTranslator;
         private readonly LoggingService _logger;
+        private readonly RomValidator _romValidator = new RomValidator();
         private CancellationTokenSource _cts;
         private readonly object _ctsLock = new object();
 
@@ -266,6 +267,53 @@ namespace SRFlasher.Services
             return result;
         }
 
+        /// <summary>
+        /// Size-based timeout for a partition write. A fixed five minutes is
+        /// enough for a boot image and far too short for a multi-GB super or
+        /// system image, where a kill leaves a half-written partition. The
+        /// floor stays at five minutes; the cap is 45.
+        /// </summary>
+        internal static TimeSpan TimeoutForImage(string imagePath, TimeSpan minimum)
+        {
+            try
+            {
+                var sizeMb = new FileInfo(imagePath).Length / (1024.0 * 1024.0);
+                var seconds = 60 + sizeMb * 0.5;   // ~120 MB/min plus start-up
+                var capped = Math.Min(seconds, TimeSpan.FromMinutes(45).TotalSeconds);
+                return TimeSpan.FromSeconds(Math.Max(minimum.TotalSeconds, capped));
+            }
+            catch
+            {
+                return minimum;
+            }
+        }
+
+        /// <summary>
+        /// Merge stdout and stderr. fastboot prints OKAY/FAILED to stderr.
+        /// </summary>
+        private static string CombineOutput(ProcessManager.ProcessResult run)
+        {
+            var text = run?.Output ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(run?.Error))
+                text = text + Environment.NewLine + run.Error;
+            return text.Trim();
+        }
+
+        /// <summary>
+        /// A write counts as done only when fastboot itself printed OKAY and no
+        /// failure word appears. An empty output, a bare "Finished.", a timeout
+        /// or a closed link is NOT a confirmed write.
+        /// </summary>
+        internal static bool FastbootWriteConfirmed(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return false;
+            var lower = output.ToLowerInvariant();
+            if (lower.Contains("failed") || lower.Contains("error") ||
+                lower.Contains("cannot flash") || lower.Contains("not allowed"))
+                return false;
+            return lower.Contains("okay");
+        }
+
         // fastboot writes its normal progress ("Sending 'boot_b' … OKAY") to
         // stderr, so tagging every stderr line [ERR] made a clean flash read as
         // a wall of failures in the log and in COPY REPORT. Only stderr lines
@@ -400,8 +448,13 @@ namespace SRFlasher.Services
                     return (slot == "0" || slot == "A") ? "A" : "B";
                 }
 
+                // Only an explicit "this variable does not exist" proves an
+                // A-only device. Any other failed read stays Unknown, so the
+                // caller never downgrades real A/B hardware to unsuffixed
+                // partition writes.
                 var lower = output.ToLowerInvariant();
-                if (lower.Contains("unknown variable") || lower.Contains("FAILED"))
+                if (lower.Contains("unknown variable") || lower.Contains("variable not found") ||
+                    lower.Contains("not found"))
                     return "N/A (Non-A/B)";
             }
             catch (Exception ex)
@@ -410,6 +463,32 @@ namespace SRFlasher.Services
             }
 
             return "Unknown";
+        }
+
+        /// <summary>
+        /// Battery voltage from the bootloader ('getvar battery-voltage').
+        /// null when the bootloader does not answer; flashing then continues
+        /// with an explicit "charge level unknown" log line.
+        /// </summary>
+        public async Task<int?> QueryFastbootBatteryVoltageAsync(string serial, CancellationToken ct)
+        {
+            try
+            {
+                var args = string.IsNullOrWhiteSpace(serial)
+                    ? "getvar battery-voltage"
+                    : $"{Fb(serial)}getvar battery-voltage";
+                var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(10), verbose: false);
+                if (string.IsNullOrWhiteSpace(output)) return null;
+                var match = System.Text.RegularExpressions.Regex.Match(output, @"battery-voltage:\s*(\d+)");
+                if (!match.Success) return null;
+                if (!int.TryParse(match.Groups[1].Value, out var mv)) return null;
+                return mv;
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("Battery-voltage getvar failed: {Message}", ex.Message);
+                return null;
+            }
         }
 
         /// <summary>
@@ -439,7 +518,15 @@ namespace SRFlasher.Services
             if (lower.Contains("failed") || lower.Contains("error"))
                 return TranslateFastbootFailure(output, "set-active " + wanted);
 
-            return FlashResult.Ok("Active slot set to " + wanted.ToUpperInvariant() + ".");
+            // Asking the bootloader is not the same as it obeying: some refuse
+            // quietly. Re-read the slot and fail when the value did not move.
+            var actual = await QueryActiveSlotAsync(serial, ct);
+            if (string.Equals(actual, wanted, StringComparison.OrdinalIgnoreCase))
+                return FlashResult.Ok("Active slot set to " + actual.ToUpperInvariant() + " (read back).");
+
+            return FlashResult.Fail(
+                "The bootloader did not switch to slot " + wanted.ToUpperInvariant() + ".",
+                "The slot read back as '" + (actual ?? "unknown") + "'. Write both slots, or reinstall the package, before you reboot.");
         }
 
         /// <summary>
@@ -570,9 +657,12 @@ namespace SRFlasher.Services
 
             Log("[Sideload] adb ended with exit code " + run.ExitCode + " and no 'Total xfer' line — the transfer is " +
                 "unconfirmed. The installer on the phone decides.");
-            return FlashResult.Ok(
-                "The transfer ended without confirmation from adb (no 'Total xfer' line). The installer on the " +
-                "phone decides; the app watches what the phone does next.");
+            // Never report an unconfirmed transfer as success: the next chain
+            // step would trust an install that may never have run.
+            return FlashResult.Fail(
+                "The transfer ended without confirmation from adb (no 'Total xfer' line).",
+                "Do not unplug the phone. Watch its screen; if the installer is not running, return to recovery " +
+                "and apply the package again.");
         }
 
         /// <summary>
@@ -785,18 +875,32 @@ namespace SRFlasher.Services
                 ? $"flash \"{targetPartition}\" \"{imagePath}\""
                 : $"{Fb(serial)}flash \"{targetPartition}\" \"{imagePath}\"";
 
-            var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(300));
-            if (output == null)
-                return FlashResult.Fail($"Flash of {partition} was cancelled.");
-
-            var lower = output.ToLowerInvariant();
-            if (lower.Contains("failed") || lower.Contains("error") || lower.Contains("cannot flash"))
+            var timeout = TimeoutForImage(imagePath, TimeSpan.FromMinutes(5));
+            Log($"[Flash] Timeout for '{targetPartition}': {timeout.TotalMinutes:0} minute(s) (image size based).");
+            var run = await RunToolDetailedAsync(FastbootPath, args, ct, timeout: timeout);
+            var output = CombineOutput(run);
+            if (run.Cancelled)
+            {
+                return FlashResult.Fail($"The write to '{targetPartition}' was cancelled.",
+                    "The partition may be partly written. Do not reboot yet — reflash this image, or restore a backup.");
+            }
+            if (run.TimedOut)
+            {
+                return FlashResult.Fail($"The write to '{targetPartition}' did not finish in {timeout.TotalMinutes:0} minutes.",
+                    "The tool was stopped mid-write, so the partition may be partly written. Reconnect the cable and reflash this image.");
+            }
+            if (run.ExitCode != 0)
             {
                 return TranslateFastbootFailure(output, $"flash {partition}");
             }
+            if (!FastbootWriteConfirmed(output))
+            {
+                return FlashResult.Fail($"fastboot did not confirm the write to '{targetPartition}'.",
+                    "No OKAY line came back from the bootloader, so the write is unverified. Reflash this image before you reboot.");
+            }
 
-            Log($"[✓] Partition '{partition}' flashed successfully.");
-            return FlashResult.Ok($"Partition '{partition}' flashed.");
+            Log($"[✓] Partition '{targetPartition}' write confirmed by fastboot (OKAY).");
+            return FlashResult.Ok($"Partition '{targetPartition}' flashed.");
         }
 
         /// <summary>
@@ -823,19 +927,23 @@ namespace SRFlasher.Services
                 ? $"--disable-verity --disable-verification flash \"{targetPartition}\" \"{imagePath}\""
                 : $"{Fb(serial)}--disable-verity --disable-verification flash \"{targetPartition}\" \"{imagePath}\"";
 
-            var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(300));
-            if (output == null)
-                return FlashResult.Fail($"Flash of {partition} was cancelled.");
-
+            var timeout = TimeoutForImage(imagePath, TimeSpan.FromMinutes(5));
+            var run = await RunToolDetailedAsync(FastbootPath, args, ct, timeout: timeout);
+            var output = CombineOutput(run);
+            if (run.Cancelled || run.TimedOut)
+            {
+                return FlashResult.Fail($"The vbmeta write to '{targetPartition}' was cancelled or timed out.",
+                    "The partition may be partly written. Reflash vbmeta before you reboot.");
+            }
             var lower = output.ToLowerInvariant();
             if (lower.Contains("partition not found: cache"))
                 Log("[WIPE] This A/B device has no cache partition — the 'not found: cache' line below is expected, not a failure.");
-            if (lower.Contains("failed") || lower.Contains("error"))
+            if (run.ExitCode != 0 || !FastbootWriteConfirmed(output))
             {
                 return TranslateFastbootFailure(output, $"flash {partition} (verity disabled)");
             }
 
-            Log($"'{targetPartition}' flashed with verity/verification disabled.");
+            Log($"'{targetPartition}' flashed with verity/verification disabled (OKAY confirmed).");
             return FlashResult.Ok($"'{targetPartition}' flashed (verity disabled).");
         }
 
@@ -1227,13 +1335,25 @@ namespace SRFlasher.Services
             // are silently ignored (-o included, which breaks the output path).
             var arguments = $"-o \"{outputDirectory}\" -partitions \"{string.Join(",", partitions)}\" \"{payloadPath}\"";
             Log($"Running payload-dumper-go: {arguments}");
-            var output = await RunToolAsync(PayloadDumperPath, arguments, ct,
-                timeout: TimeSpan.FromMinutes(10));
-            if (output == null)
+            var run = await RunToolDetailedAsync(PayloadDumperPath, arguments, ct,
+                timeout: TimeSpan.FromMinutes(20));
+            if (run.Cancelled)
             {
-                Log("payload-dumper-go extraction was cancelled.");
-                return results;
+                Log("[ERROR] payload-dumper-go extraction was cancelled — nothing will be flashed.");
+                return new List<KeyValuePair<string, string>>();
             }
+            if (run.TimedOut)
+            {
+                Log("[ERROR] payload-dumper-go did not finish in 20 minutes — refusing a partial image set.");
+                return new List<KeyValuePair<string, string>>();
+            }
+            if (run.ExitCode != 0)
+            {
+                Log("[ERROR] payload-dumper-go failed with exit code " + run.ExitCode +
+                    " — refusing a partial image set.");
+                return new List<KeyValuePair<string, string>>();
+            }
+
             foreach (var partition in partitions)
             {
                 // Some payload-dumper-go builds write into an
@@ -1243,14 +1363,17 @@ namespace SRFlasher.Services
                         outputDirectory, $"{partition}.img", SearchOption.AllDirectories)
                     .OrderBy(f => f.Length)
                     .FirstOrDefault();
-                if (!string.IsNullOrEmpty(candidate))
+                if (!string.IsNullOrEmpty(candidate) && new FileInfo(candidate).Length > 0)
                 {
                     results.Add(new KeyValuePair<string, string>(partition, candidate));
                     Log($"Extracted {partition} -> {candidate}");
                 }
                 else
                 {
-                    Log($"Warning: {partition} not found in extracted payload output.");
+                    // One missing image means the package cannot be installed
+                    // as a set. Returning the rest would flash a mixed system.
+                    Log($"[ERROR] {partition} was not produced by the extractor — refusing the whole image set.");
+                    return new List<KeyValuePair<string, string>>();
                 }
             }
             return results;
@@ -1356,6 +1479,26 @@ namespace SRFlasher.Services
                     return FlashResult.Fail("No valid ROM file selected.");
                 }
 
+                // Re-check the package here, not only in the UI: batch runs and
+                // any other caller reach this method directly, and a mismatched
+                // kind must be refused before the first write.
+                var packageExt = Path.GetExtension(context.RomFilePath).ToLowerInvariant();
+                var packageName = Path.GetFileName(context.RomFilePath).ToLowerInvariant();
+                var isArchive = packageExt == ".zip" || packageExt == ".tgz" || packageExt == ".tar" ||
+                    (packageExt == ".gz" && packageName.EndsWith(".tar.gz"));
+                if (isArchive)
+                {
+                    var precheck = await _romValidator.ValidateAsync(context.RomFilePath);
+                    if (!precheck.IsValid)
+                    {
+                        var why = string.Join(" ", precheck.Errors ?? new string[0]);
+                        Log("[ERROR] Package refused before any write: " + why);
+                        return FlashResult.Fail(
+                            "The package did not pass validation — nothing was written.",
+                            string.IsNullOrWhiteSpace(why) ? "See the LOGS tab for the reason." : why);
+                    }
+                }
+
                 var isTarGzEarly = Path.GetExtension(context.RomFilePath).ToLowerInvariant() == ".tgz" ||
                     (Path.GetExtension(context.RomFilePath).ToLowerInvariant() == ".gz" &&
                      Path.GetFileName(context.RomFilePath).ToLowerInvariant().EndsWith(".tar.gz"));
@@ -1412,12 +1555,38 @@ namespace SRFlasher.Services
                     mode = "Fastboot";
                 }
 
+                if (mode == "AdbRecoveryNoShell")
+                {
+                    // adb says 'recovery', but the shell is closed, so adb
+                    // reboot cannot work. Tell the user the way out instead of
+                    // asking for the command that will fail.
+                    return FlashResult.Fail(
+                        "The recovery is running, but its adb shell is closed.",
+                        "Reboot with the recovery's own menu (or the phone's key combo), choose 'Reboot to bootloader', " +
+                        "and run the flash again. 'adb reboot bootloader' cannot work in this state.");
+                }
+
                 if (mode != "Fastboot" && mode != "FastbootD")
                 {
                     return FlashResult.Fail(
                         "Device is not in fastboot/bootloader mode.",
                         "Reboot the device to the bootloader (adb reboot bootloader) and try again.",
                         _errorTranslator.TranslateFastbootError("device not found"));
+                }
+
+                // Battery in fastboot: adb dumpsys is not available, so read
+                // the bootloader's own voltage where it answers.
+                ReportProgress(12, "Check battery", null, "Checking battery voltage in the bootloader...");
+                var millivolts = await QueryFastbootBatteryVoltageAsync(serial, token);
+                if (millivolts.HasValue)
+                {
+                    Log($"[Battery] Bootloader reports {millivolts.Value} mV.");
+                    if (millivolts.Value < 3500)
+                        Log("[WARNING] Battery voltage is low for a flash. Charge the phone before you write a large image.");
+                }
+                else
+                {
+                    Log("[Battery] The bootloader did not report a battery voltage — charge level unknown. Keep the cable connected.");
                 }
 
                 ReportProgress(12, "Check bootloader", null, "Checking bootloader lock state...");
@@ -1631,7 +1800,8 @@ namespace SRFlasher.Services
                 foreach (var kvp in imagesToFlash)
                 {
                     if (token.IsCancellationRequested)
-                        return FlashResult.Fail("Flash operation cancelled by user.");
+                        return FlashResult.Fail("Flash operation cancelled by user.",
+                            "No partition was being written at that moment. Check the LOGS tab before you flash again.");
 
                     var partition = kvp.Key;
                     var imagePath = kvp.Value;
@@ -1639,7 +1809,8 @@ namespace SRFlasher.Services
                     foreach (var targetSlot in slotsToFlash)
                     {
                         if (token.IsCancellationRequested)
-                            return FlashResult.Fail("Flash operation cancelled by user.");
+                            return FlashResult.Fail($"Flash cancelled while writing '{partition}'.",
+                                "This partition may be partly written. Reflash it, or restore a backup, before you reboot.");
 
                         index++;
                         int pct = 20 + (int)((double)(index - 1) / total * 60);
@@ -1699,7 +1870,8 @@ namespace SRFlasher.Services
             }
             catch (OperationCanceledException)
             {
-                return FlashResult.Fail("Flash operation cancelled by user.");
+                return FlashResult.Fail("Flash operation cancelled by user.",
+                    "Check the last partition named in the log: it may be partly written. Reflash it before you reboot.");
             }
             catch (Exception ex)
             {
@@ -1709,6 +1881,9 @@ namespace SRFlasher.Services
             }
             finally
             {
+                // Runs on every exit, including cancel and error, so a failed
+                // run cannot leave gigabytes in %TEMP%.
+                CleanLastExtraction();
                 stopwatch.Stop();
                 lock (_ctsLock)
                 {

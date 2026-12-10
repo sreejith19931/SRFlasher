@@ -24,7 +24,7 @@ namespace SRFlasher.Utilities
 
             { "permission denied", new ErrorInfo(
                 "Permission denied when accessing device",
-                "This may require elevated privileges. Try running as Administrator")},
+                "Check the USB cable and the phone's USB-debugging prompt. On Windows, the phone's USB driver may need a reinstall — do not run the flasher as Administrator for this.")},
 
             { "insufficient space", new ErrorInfo(
                 "Not enough storage space on device",
@@ -75,7 +75,31 @@ namespace SRFlasher.Utilities
 
             { "bootloader locked", new ErrorInfo(
                 "Device bootloader is locked (OEM Lock is ON)",
-                "Unlock the bootloader: fastboot oem unlock")},
+                "Unlock the bootloader with your device maker's own method (OEM unlocking in Developer options, then fastboot flashing unlock). Unlocking WIPES the phone.")},
+
+            { "not allowed in lock state", new ErrorInfo(
+                "The bootloader is locked, so it refused the write",
+                "Unlock the bootloader with your device maker's own method. Unlocking WIPES the phone.")},
+
+            { "flashing is not allowed in lock state", new ErrorInfo(
+                "The bootloader is locked, so it refused the write",
+                "Unlock the bootloader with your device maker's own method. Unlocking WIPES the phone.")},
+
+            { "sparse image too large", new ErrorInfo(
+                "The image is too large for this partition",
+                "Use the image built for this device. Do not force a smaller partition: the write would fail or truncate.")},
+
+            { "not enough space to flash", new ErrorInfo(
+                "The partition is smaller than the image",
+                "Use the image built for this device, or flash the full package instead of a single image.")},
+
+            { "write to device failed", new ErrorInfo(
+                "The USB link dropped during the write",
+                "Reconnect the cable, use a rear USB port and a data cable, then reflash the same partition. It may be partly written.")},
+
+            { "too many links", new ErrorInfo(
+                "The USB link is unstable",
+                "Reconnect the cable or use another port. A USB hub can cause this.")},
 
             { "unlock failed", new ErrorInfo(
                 "Failed to unlock bootloader",
@@ -107,7 +131,7 @@ namespace SRFlasher.Utilities
 
             { "cannot flash while locked", new ErrorInfo(
                 "Cannot flash system partition while bootloader is locked",
-                "Unlock the bootloader first: fastboot oem unlock")},
+                "Unlock the bootloader with your device maker's own method. Unlocking WIPES the phone.")},
         };
 
         public class ErrorInfo
