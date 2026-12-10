@@ -661,6 +661,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* add a slot chip to THE PLAN.
 
+
+*Fixed in:* commit `a78f743`.
 **84. The diagnostics bundle is built on the UI thread.** — `MainWindow.xaml.cs:1703`, `:1719`.
 *Gap:* `BuildDiagnostics` and `BuildMarkdownReport` walk the full log and set the clipboard on the dispatcher.
 *Why it matters:* a long session stalls the window with no busy state.
