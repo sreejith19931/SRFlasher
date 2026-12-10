@@ -611,6 +611,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* focus the overlay, trap Tab, close on Esc, and restore focus on close.
 
+*Fixed in:* commit `42051e7`.
+
 **71. Accessibility coverage is very thin.** — `MainWindow.xaml` (about 20 `AutomationProperties.Name` in 3491 lines), progress area `:2847-2900`, step trail `:1103`.
 *Gap:* the progress bar, status text, step trail and log list have no accessible name and no live setting; no button has an access key.
 *Why it matters:* a screen reader never announces progress or a failure, which this app depends on.
@@ -664,6 +666,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* dead code hides which path is live and slows future changes.
 *Severity:* Low.
 *Fix:* delete them.
+
+*Fixed in:* commit `42051e7`.
 
 **78. One page has three names.** — `MainWindow.xaml:1523`, `:1581`, `:1600`; `README.md`; `CHANGELOG.md`.
 *Gap:* the tab and page title say ADDITIONAL FILES, the button says OPEN POST-FLASH, and the docs say POST-FLASH.
