@@ -937,3 +937,24 @@ It shows only while adb reports a phone as `unauthorized`, and only before
 the welcome page is left. No phone was in that state. To see it: connect a
 phone with USB debugging on, do not tap ALLOW, and start the app.
 
+### The nine fixes, re-shot
+
+The review found nine problems; all nine are fixed and re-shot into
+`docs/screenshots/fixed/` with the same method and the same states:
+
+| # | Problem | What changed |
+|---|---|---|
+| 1 | DEVICE page drew "(unknown)" rows with no device | The dashboard is emptied when nothing is connected, so the NO DEVICE card is the only content (`DeviceStateRules.ShowDashboardRows`). |
+| 2 | The tour named a FLASH tab that does not exist and left out SETTINGS | Step 1 now reads `ROM → ADDITIONAL FILES → DEVICE → LOGS → SETTINGS`, with an offline check. |
+| 3 | THE PLAN said "NO A/B SLOTS" while the device check said CANNOT TELL | One rule (`DeviceStateRules.PlanSlotChip`) drives the chip: no device means `SLOT: CANNOT TELL`. |
+| 4 | INSTALL ROM hung off the bottom of the screen | The window is fitted to the real work area after it is shown: on this 125% display the saved 760 DIP height became 950 px on an 864 px screen. Checked at the default size and at the 940x620 minimum (`rom-tab-install-default.png`, `rom-tab-min-size.png`). |
+| 5 | CLEAR FINISHED and ABORT QUEUE did not read as disabled, and ABORT looked armed | Each binds its own rule (`CanClearCompletedJobs`, `CanAbortBatch`); all four queue buttons share one disabled look. |
+| 6 | The focused dialog button had a red ring | The focus ring is `TextPrimary`; red stays on the danger button only. |
+| 7 | A disabled ERASE EVERYTHING kept its red fill | Disabled danger buttons drop to the grey input fill and secondary text. |
+| 8 | The "Added to queue" toast covered the first card header | The toast host sits at the bottom-left, over the sidebar (`additional-toast.png`). |
+| 9 | "VERIFIED POCO F7 · onyx" showed with no device; the job line was 10 px | The known-model chips need a connected device; the job status line uses the 11 px caption size. |
+
+Extra pictures in that folder: `additional-toast.png` (toast up, header clear)
+and `rom-tab-install-default.png` / `rom-tab-min-size.png` (INSTALL ROM whole at
+the default and the smallest allowed size).
+
