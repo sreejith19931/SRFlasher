@@ -567,11 +567,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* require typing `WIPE` in the second dialog, and name what is lost.
 
+*Fixed in:* commit `abcc3c5`.
+
 **69. Every confirmation uses the danger style.** — `MainWindow.xaml.cs:1990`; `Dialogs/ConfirmDialog.xaml.cs`.
 *Gap:* `Confirm()` defaults `danger` to true, so a harmless reboot or a folder delete gets the red button and the word "Yes".
 *Why it matters:* alarm fatigue makes users click through the truly destructive dialogs.
 *Severity:* Medium.
 *Fix:* pass `danger:false` for benign actions and label the buttons with the verb (`REBOOT`, `DELETE`).
+
+*Fixed in:* commit `abcc3c5`.
 
 **70. Overlays are not modal, and the tour ignores Esc.** — `MainWindow.xaml:2701-2740`, `:2739`; `MainWindow.xaml.cs` (key handling).
 *Gap:* the tour, the flash cover and the shortcuts overlay do not trap focus; Tab reaches controls underneath; only the shortcuts overlay handles Esc.
@@ -603,11 +607,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* put the text in a `ScrollViewer` with a `MaxHeight`, and keep the button row outside it.
 
+*Fixed in:* commit `abcc3c5`.
+
 **75. Rescue dialogs do not name the required device mode.** — `MainWindow.xaml.cs:1809-1845`.
 *Gap:* the dialogs describe the effect but not "the phone must be in fastboot with an unlocked bootloader". ERASE FRP has only one Yes/No.
 *Why it matters:* users try the action over adb, get a generic failure, and do not know what to change.
 *Severity:* Medium.
 *Fix:* name the mode in each dialog, and disable the button with a reason when the mode is wrong.
+
+*Fixed in:* commit `abcc3c5`.
 
 **76. The DEVICE tab has no empty state.** — `MainWindow.xaml:2222`.
 *Gap:* the dashboard `ItemsControl` renders nothing when no phone is connected, so the page shows only rescue tools.
@@ -634,6 +642,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* the visual weight does not match the risk.
 *Severity:* Low.
 *Fix:* use the danger style for every write or erase.
+
+*Fixed in:* commit `abcc3c5`.
 
 **80. CLEAR LOGS and CLEAR RECENT have no confirmation.** — `MainWindow.xaml.cs:418`, `:1982`.
 *Gap:* both clear at once.
