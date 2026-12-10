@@ -252,6 +252,53 @@ namespace SRFlasher.Tests
                 !allowed.Contains("tz") && !allowed.Contains("hyp"));
         }
 
+        // Every command the flash, wipe, restore and mode paths send, asserted
+        // as an exact string. These are the lines that write a partition.
+        private static void CommandBuilderTests()
+        {
+            Console.WriteLine("--- command building ---");
+            var B = typeof(SRFlasher.Utilities.FastbootCommandBuilder);
+
+            CheckEqual("flash: slot is lowercase and the serial is quoted",
+                "-s \"SER123\" flash \"boot_a\" \"C:\\roms\\boot.img\"",
+                SRFlasher.Utilities.FastbootCommandBuilder.Flash("SER123", "boot", @"C:\roms\boot.img", "A"));
+            CheckEqual("flash: no slot means no suffix",
+                "flash \"recovery\" \"r.img\"",
+                SRFlasher.Utilities.FastbootCommandBuilder.Flash(null, "recovery", "r.img", null));
+            CheckEqual("flash: a wireless serial is not sent to fastboot",
+                "flash \"boot_b\" \"b.img\"",
+                SRFlasher.Utilities.FastbootCommandBuilder.Flash(
+                    "adb-192.168.1.5-5555-abc", "boot", "b.img", "B"));
+            CheckEqual("restore: uses the same verified flash command",
+                SRFlasher.Utilities.FastbootCommandBuilder.Flash("S", "init_boot", "i.img", "b"),
+                SRFlasher.Utilities.FastbootCommandBuilder.Flash("S", "init_boot", "i.img", "B"));
+            CheckEqual("vbmeta: verity and verification are disabled in the same call",
+                "-s \"S\" --disable-verity --disable-verification flash \"vbmeta\" \"v.img\"",
+                SRFlasher.Utilities.FastbootCommandBuilder.FlashVbmetaDisabled("S", "vbmeta", "v.img", null));
+            CheckEqual("wipe: fastboot -w with the serial",
+                "-s \"S\" -w", SRFlasher.Utilities.FastbootCommandBuilder.FactoryWipe("S"));
+            CheckEqual("slot: set-active uses the normalised slot",
+                "-s \"S\" --set-active=b", SRFlasher.Utilities.FastbootCommandBuilder.SetActive("S", "_B"));
+            CheckEqual("mode: reboot system is a bare reboot",
+                "-s \"S\" reboot", SRFlasher.Utilities.FastbootCommandBuilder.Reboot("S", "system"));
+            CheckEqual("mode: reboot bootloader names the target",
+                "-s \"S\" reboot bootloader", SRFlasher.Utilities.FastbootCommandBuilder.Reboot("S", "bootloader"));
+            CheckEqual("erase: names one partition only",
+                "-s \"S\" erase frp", SRFlasher.Utilities.FastbootCommandBuilder.Erase("S", "frp"));
+            CheckEqual("fetch: quoted destination",
+                "-s \"S\" fetch persist \"C:\\b\\persist.img\"",
+                SRFlasher.Utilities.FastbootCommandBuilder.Fetch("S", "persist", @"C:\b\persist.img"));
+            CheckEqual("getvar: one variable",
+                "-s \"S\" getvar current-slot",
+                SRFlasher.Utilities.FastbootCommandBuilder.GetVar("S", "current-slot"));
+            CheckEqual("adb: sideload is sent as a shell-free command",
+                "-s \"S\" reboot sideload",
+                SRFlasher.Utilities.FastbootCommandBuilder.AdbReboot("S", "sideload"));
+            CheckEqual("adb: shell command quoting",
+                "-s \"S\" shell dumpsys battery",
+                SRFlasher.Utilities.FastbootCommandBuilder.AdbShell("S", "dumpsys battery"));
+        }
+
         // A lone boot image must be a valid single-image package, and small
         // images must not be judged by the 50 MB ROM floor.
         private static void SingleImageValidationTests()
@@ -320,6 +367,7 @@ namespace SRFlasher.Tests
             group(SideloadOutcomeTests);
             group(RomBaseTests);
             group(FastbootVerdictTests);
+            group(CommandBuilderTests);
             group(SingleImageValidationTests);
 
             Console.WriteLine();

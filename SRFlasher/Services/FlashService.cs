@@ -540,9 +540,7 @@ namespace SRFlasher.Services
                 return FlashResult.Fail("Invalid device serial.",
                     "The device serial contains characters that are not allowed.");
 
-            var args = string.IsNullOrWhiteSpace(serial)
-                ? $"--set-active={wanted}"
-                : $"{Fb(serial)}--set-active={wanted}";
+            var args = FastbootCommandBuilder.SetActive(serial, wanted);
             var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(30));
             if (output == null)
                 return FlashResult.Fail("Set-active was cancelled.");
@@ -899,10 +897,7 @@ namespace SRFlasher.Services
             // uppercase (boot_A) reports "partition size: 0" and fails with
             // remote 'Error flashing partition'.
             var targetPartition = TargetPartition(partition, slot);
-
-            var args = string.IsNullOrWhiteSpace(serial)
-                ? $"flash \"{targetPartition}\" \"{imagePath}\""
-                : $"{Fb(serial)}flash \"{targetPartition}\" \"{imagePath}\"";
+            var args = FastbootCommandBuilder.Flash(serial, partition, imagePath, slot);
 
             var timeout = TimeoutForImage(imagePath, TimeSpan.FromMinutes(5));
             Log($"[Flash] Timeout for '{targetPartition}': {timeout.TotalMinutes:0} minute(s) (image size based).");
@@ -952,9 +947,7 @@ namespace SRFlasher.Services
             var targetPartition = string.IsNullOrWhiteSpace(slot) ? partition : $"{partition}_{slot.ToLowerInvariant()}";
             Log($"Flashing '{targetPartition}' with verity/verification DISABLED (anti-bootloop for cross-ROM migrations).");
 
-            var args = string.IsNullOrWhiteSpace(serial)
-                ? $"--disable-verity --disable-verification flash \"{targetPartition}\" \"{imagePath}\""
-                : $"{Fb(serial)}--disable-verity --disable-verification flash \"{targetPartition}\" \"{imagePath}\"";
+            var args = FastbootCommandBuilder.FlashVbmetaDisabled(serial, partition, imagePath, slot);
 
             var timeout = TimeoutForImage(imagePath, TimeSpan.FromMinutes(5));
             var run = await RunToolDetailedAsync(FastbootPath, args, ct, timeout: timeout);
@@ -1077,7 +1070,7 @@ namespace SRFlasher.Services
             Log("[WIPE] Performing factory wipe (fastboot -w): userdata + cache will be ERASED.");
             ReportProgress(10, "Factory wipe", null, "Erasing userdata and cache...");
 
-            var args = string.IsNullOrWhiteSpace(serial) ? "-w" : $"{Fb(serial)}-w";
+            var args = FastbootCommandBuilder.FactoryWipe(serial);
             var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromMinutes(10));
             if (output == null)
                 return FlashResult.Fail("Factory wipe was cancelled.");
