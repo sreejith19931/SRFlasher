@@ -675,6 +675,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* High.
 *Fix:* extract a pure `FastbootCommandBuilder` and assert the exact argv per flow and slot, offline.
 
+*Fixed in:* commit `f55a600`.
+
 **91. The live tests cannot run anywhere but one PC.** — `SRFlasher.Tests/LiveTests.cs:26-34`.
 *Gap:* the serial is hardcoded (`304018ed`) and the ROM folder is `C:\Users\Sreejith\Downloads\SRFTEST`; the run returns 1 at once when the files are missing. It only reads, so no end-to-end flash is proven by any test.
 *Why it matters:* the release process proves nothing about the main flow, and the fixtures that would make offline tests real are locked to one machine.
