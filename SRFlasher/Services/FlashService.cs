@@ -470,6 +470,29 @@ namespace SRFlasher.Services
         /// null when the bootloader does not answer; flashing then continues
         /// with an explicit "charge level unknown" log line.
         /// </summary>
+        /// <summary>
+        /// One string getvar (product, board, ...). null when it does not answer.
+        /// </summary>
+        public async Task<string> QueryFastbootStringAsync(string serial, string variable, CancellationToken ct)
+        {
+            try
+            {
+                var args = string.IsNullOrWhiteSpace(serial)
+                    ? "getvar " + variable
+                    : $"{Fb(serial)}getvar {variable}";
+                var output = await RunToolAsync(FastbootPath, args, ct,
+                    timeout: TimeSpan.FromSeconds(10), verbose: false);
+                if (string.IsNullOrWhiteSpace(output)) return null;
+                var match = Regex.Match(output, variable + @":\s*(\S+)", RegexOptions.IgnoreCase);
+                return match.Success ? match.Groups[1].Value.Trim() : null;
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("getvar " + variable + " failed: {Message}", ex.Message);
+                return null;
+            }
+        }
+
         public async Task<int?> QueryFastbootBatteryVoltageAsync(string serial, CancellationToken ct)
         {
             try
@@ -1145,10 +1168,27 @@ namespace SRFlasher.Services
         /// package (.tgz / .tar.gz). Partition names are derived from the file
         /// names (boot.img -> boot). Returns partition -> extracted path pairs.
         /// </summary>
-        private List<KeyValuePair<string, string>> ExtractTarGzImages(string tgzPath, string outputDirectory)
+        // Partitions a .tgz package may write. Bootloader and radio firmware
+        // partitions (xbl, abl, tz, hyp, keymaster, ...) are NOT here: writing a
+        // foreign bootloader is a hard brick, and no automatic path may do it.
+        internal static readonly HashSet<string> TarGzAllowedPartitions = new HashSet<string>(
+            new[]
+            {
+                "boot", "init_boot", "vendor_boot", "dtbo", "recovery",
+                "vbmeta", "vbmeta_system", "vbmeta_vendor",
+                "super", "system", "system_ext", "product", "vendor", "odm", "cust", "mi_ext",
+                "modem", "dsp", "bluetooth", "persist", "persistbak", "metadata"
+            }, StringComparer.OrdinalIgnoreCase);
+
+        private string _lastTarGzError;
+
+        private List<KeyValuePair<string, string>> ExtractTarGzImages(string tgzPath, string outputDirectory,
+            string deviceProduct)
         {
             var results = new List<KeyValuePair<string, string>>();
             var validName = new Regex("^[a-z0-9_]+$");
+            string androidInfo = null;
+            _lastTarGzError = null;
             Directory.CreateDirectory(outputDirectory);
 
             using (var source = new FileStream(tgzPath, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -1196,10 +1236,31 @@ namespace SRFlasher.Services
                     var baseName = Path.GetFileName(name.Replace('\\', '/')) ?? string.Empty;
                     var partition = Path.GetFileNameWithoutExtension(baseName).ToLowerInvariant();
 
+                    // The package's own device list is the only safe authority
+                    // for "is this package for this phone".
+                    if ((typeflag == '0' || typeflag == '\0') &&
+                        baseName.Equals("android-info.txt", StringComparison.OrdinalIgnoreCase) &&
+                        size > 0 && size <= 256 * 1024)
+                    {
+                        var info = new byte[size];
+                        if (!ReadExactly(gzip, info, (int)size)) break;
+                        androidInfo = System.Text.Encoding.UTF8.GetString(info);
+                        Skip(gzip, dataBlocks - size);
+                        continue;
+                    }
+
                     if ((typeflag == '0' || typeflag == '\0') &&
                         baseName.EndsWith(".img", StringComparison.OrdinalIgnoreCase) &&
                         validName.IsMatch(partition) && size > 0)
                     {
+                        if (!TarGzAllowedPartitions.Contains(partition))
+                        {
+                            Log("[WARNING] " + baseName + " maps to '" + partition + "', which this tool does not " +
+                                "write automatically — skipped. Flash bootloader or firmware images by hand only.");
+                            Skip(gzip, dataBlocks);
+                            continue;
+                        }
+
                         var outPath = Path.Combine(outputDirectory, baseName);
                         using (var outStream = new FileStream(outPath, FileMode.Create, FileAccess.Write))
                         {
@@ -1223,6 +1284,36 @@ namespace SRFlasher.Services
                     }
                 }
             }
+
+            if (!string.IsNullOrWhiteSpace(androidInfo))
+            {
+                var match = Regex.Match(androidInfo, @"(?:board|pre-device)\s*=\s*([^\s\r\n]+)", RegexOptions.IgnoreCase);
+                if (match.Success)
+                {
+                    var declared = match.Groups[1].Value.Split(',');
+                    Log("[Package] android-info.txt declares board: " + string.Join(", ", declared) + ".");
+                    if (!string.IsNullOrWhiteSpace(deviceProduct) &&
+                        !declared.Any(d => d.Trim().Equals(deviceProduct.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    {
+                        _lastTarGzError = "This package is built for '" + string.Join(", ", declared) +
+                            "', but the connected phone reports '" + deviceProduct + "'. Nothing was written.";
+                        Log("[ERROR] " + _lastTarGzError);
+                        return new List<KeyValuePair<string, string>>();
+                    }
+                }
+                else
+                {
+                    Log("[WARNING] android-info.txt declares no board or pre-device, so the package's own device " +
+                        "cannot be checked. Flash only a package you trust for this phone.");
+                }
+            }
+            else
+            {
+                Log("[WARNING] The package has no android-info.txt, so its device target cannot be checked.");
+            }
+
+            if (results.Count == 0 && string.IsNullOrEmpty(_lastTarGzError))
+                _lastTarGzError = "No image in this package is a partition this tool flashes.";
 
             return results;
         }
@@ -1758,14 +1849,19 @@ namespace SRFlasher.Services
                     Directory.CreateDirectory(extractDir);
                     _lastExtractDir = extractDir;
 
-                    Log("HyperOS/MIUI fastboot package detected — extracting all flashable images...");
-                    imagesToFlash = await Task.Run(() => ExtractTarGzImages(context.RomFilePath, extractDir), token);
+                    // The phone's own product name is what the package's
+                    // android-info.txt is compared with. Unknown is allowed, but
+                    // then the log says the check could not run.
+                    var product = await QueryFastbootStringAsync(serial, "product", token);
+                    Log("HyperOS/MIUI fastboot package detected — extracting the partitions this tool may write...");
+                    imagesToFlash = await Task.Run(
+                        () => ExtractTarGzImages(context.RomFilePath, extractDir, product), token);
 
                     if (imagesToFlash.Count == 0)
                     {
                         return FlashResult.Fail(
                             "No flashable images were found in the package.",
-                            "Ensure the file is an unmodified HyperOS/MIUI fastboot ROM (.tgz).");
+                            _lastTarGzError ?? "Ensure the file is an unmodified HyperOS/MIUI fastboot ROM (.tgz).");
                     }
                     Log($"Extracted {imagesToFlash.Count} image(s): " +
                         string.Join(", ", imagesToFlash.Select(k => k.Key)));

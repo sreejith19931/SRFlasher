@@ -50,11 +50,15 @@ namespace SRFlasher.Services
     {
         private readonly LoggingService _logger;
 
-        // Supported ROM file formats
-        private static readonly string[] SupportedExtensions = { ".zip", ".tar", ".tar.gz", ".tgz" };
+        // Supported ROM file formats. A lone .img is handled separately: it is a
+        // single partition image, not a ROM, so the 50 MB floor does not apply.
+        private static readonly string[] SupportedExtensions = { ".zip", ".tar.gz", ".tgz" };
 
         // Minimum ROM size (50 MB)
         private const long MinimumRomSize = 50 * 1024 * 1024;
+
+        // A single boot/init_boot image is legitimately small (8-64 MB).
+        private const long MinimumSingleImageSize = 512 * 1024;
 
         // Maximum ROM size (5 GB)
         private const long MaximumRomSize = 5L * 1024 * 1024 * 1024;
@@ -216,6 +220,12 @@ namespace SRFlasher.Services
                              "META-INF/com/google/android/updater-script and no android-info.txt.";
                     return false;
                 }
+                if (hasAndroidInfo && !hasPayload && !hasUpdaterScript)
+                {
+                    reason = "This is a factory fastboot image, not a recovery/sideload package. " +
+                             "Extract its images and flash them from the ROM tab, or use the full .tar.gz package.";
+                    return false;
+                }
 
                 var length = new FileInfo(zipPath).Length;
                 if (hasPayload && length < MinimumRomSize)
@@ -272,17 +282,25 @@ namespace SRFlasher.Services
                     ModifiedDate = fileInfo.LastWriteTime
                 };
 
+                // A single image is a first-class input (the root flow and the
+                // "flash one image" path). It is not a ROM, so it gets its own
+                // extension and size rules.
+                var isSingleImage = fileInfo.Extension.Equals(".img", StringComparison.OrdinalIgnoreCase);
+
                 // Validate extension
-                if (!IsValidExtension(fileInfo.Extension))
+                if (!IsValidExtension(fileInfo.Extension) && !isSingleImage)
                 {
-                    errors.Add($"Unsupported file format: {fileInfo.Extension}. Supported formats: {string.Join(", ", SupportedExtensions)}");
+                    errors.Add($"Unsupported file format: {fileInfo.Extension}. Supported formats: {string.Join(", ", SupportedExtensions)} and .img");
                     _logger.Warning("Unsupported ROM file format: {Extension}", fileInfo.Extension);
                 }
 
                 // Validate file size
-                if (fileInfo.Length < MinimumRomSize)
+                var minimumSize = isSingleImage ? MinimumSingleImageSize : MinimumRomSize;
+                if (fileInfo.Length < minimumSize)
                 {
-                    errors.Add($"ROM file is too small ({FormatFileSize(fileInfo.Length)}). Minimum required: {FormatFileSize(MinimumRomSize)}");
+                    errors.Add(isSingleImage
+                        ? $"The image is too small ({FormatFileSize(fileInfo.Length)}) to be a partition image. Minimum: {FormatFileSize(minimumSize)}"
+                        : $"ROM file is too small ({FormatFileSize(fileInfo.Length)}). Minimum required: {FormatFileSize(MinimumRomSize)}");
                     _logger.Warning("ROM file too small: {FileSize} bytes", fileInfo.Length);
                 }
 
@@ -345,16 +363,22 @@ namespace SRFlasher.Services
                 // Decide what the package is and how it must be installed. This is
                 // the difference between "flash the boot chain" and "install a ROM",
                 // and it is what every plan sentence in the UI is built from.
-                ApplyPackagePlan(result, result.FileInfo, facts);
+                ApplyPackagePlan(result, result.FileInfo, facts, isSingleImage);
 
-                // Check available disk space for extraction
+                // Extraction goes to %TEMP%, not next to the ROM file. Check the
+                // drive that will actually receive the images, and refuse rather
+                // than start a wipe with too little room.
                 try
                 {
-                    var drive = new DriveInfo(Path.GetPathRoot(romFilePath));
-                    if (drive.AvailableFreeSpace < fileInfo.Length * 2)
+                    var tempRoot = Path.GetPathRoot(Path.GetTempPath());
+                    var drive = new DriveInfo(tempRoot);
+                    var needed = isSingleImage ? 0 : fileInfo.Length * 2;
+                    if (needed > 0 && drive.AvailableFreeSpace < needed)
                     {
-                        warnings.Add($"Limited disk space available. Ensure at least {FormatFileSize(fileInfo.Length * 2)} for extraction");
-                        _logger.Warning("Low disk space for ROM extraction");
+                        errors.Add($"Not enough free space on {tempRoot} for extraction: " +
+                            $"{FormatFileSize(drive.AvailableFreeSpace)} free, {FormatFileSize(needed)} needed. " +
+                            "Free some space before you flash.");
+                        _logger.Warning("Not enough temp space for ROM extraction");
                     }
                 }
                 catch (Exception ex)
@@ -478,12 +502,24 @@ namespace SRFlasher.Services
         /// own contents. Attached to the validation result so the UI and the flash
         /// pipeline work from one classification instead of guessing per surface.
         /// </summary>
-        private static void ApplyPackagePlan(ValidationResult result, RomFileInfo file, ZipFacts facts)
+        private static void ApplyPackagePlan(ValidationResult result, RomFileInfo file, ZipFacts facts,
+            bool isSingleImage = false)
         {
             var ext = (file.FileExtension ?? string.Empty).ToLowerInvariant();
             var isTarGz = ext == ".tgz" ||
                 (ext == ".gz" && file.FileName != null &&
                  file.FileName.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase));
+
+            if (isSingleImage)
+            {
+                result.Kind = RomPackageKind.BootImage;
+                result.InstallMethod = RomInstallMethod.FastbootFlash;
+                result.KindDisplay = "Single partition image";
+                result.PlanPartitions = new string[0];
+                result.PlanNote = "One image file. The app reads its header and asks you to confirm the " +
+                    "partition before it writes — it never picks the partition from the file name alone.";
+                return;
+            }
 
             if (isTarGz)
             {

@@ -235,6 +235,40 @@ namespace SRFlasher.Tests
             var floor = TimeSpan.FromMinutes(5);
             Check("timeout: an unreadable image keeps the five-minute floor",
                 SRFlasher.Services.FlashService.TimeoutForImage("Z:\\no\\such\\image.img", floor) == floor);
+
+            var allowed = SRFlasher.Services.FlashService.TarGzAllowedPartitions;
+            Check("tgz: normal partitions are allowed",
+                allowed.Contains("boot") && allowed.Contains("init_boot") && allowed.Contains("super"));
+            Check("tgz: a bootloader image is never written automatically", !allowed.Contains("bootloader"));
+            Check("tgz: firmware partitions (xbl, abl, tz, hyp) are never written automatically",
+                !allowed.Contains("xbl") && !allowed.Contains("abl") &&
+                !allowed.Contains("tz") && !allowed.Contains("hyp"));
+        }
+
+        // A lone boot image must be a valid single-image package, and small
+        // images must not be judged by the 50 MB ROM floor.
+        private static void SingleImageValidationTests()
+        {
+            Console.WriteLine("--- single-image validation ---");
+            var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+                "srf-img-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                var path = System.IO.Path.Combine(dir, "init_boot.img");
+                System.IO.File.WriteAllBytes(path, new byte[1024 * 1024]);
+                var v = new SRFlasher.Services.RomValidator();
+                var result = v.ValidateAsync(path).GetAwaiter().GetResult();
+                Check("a 1 MB init_boot.img is accepted as a single image", result.IsValid);
+                Check("a single image is classified as a boot image, not a ROM",
+                    result.Kind == SRFlasher.Services.RomPackageKind.BootImage);
+                Check("a single image never claims a partition from its file name",
+                    result.PlanPartitions == null || result.PlanPartitions.Length == 0);
+            }
+            finally
+            {
+                try { System.IO.Directory.Delete(dir, true); } catch { }
+            }
         }
 
         public static int Main(string[] args)
@@ -266,6 +300,7 @@ namespace SRFlasher.Tests
             SideloadOutcomeTests();
             RomBaseTests();
             FastbootVerdictTests();
+            SingleImageValidationTests();
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
@@ -347,6 +382,12 @@ namespace SRFlasher.Tests
                 var okShell = v.TryCheckUpdatePackage(System.IO.Path.Combine(dir, "shell.zip"), out reason);
                 Check("payload shell rejected", !okShell &&
                       (reason ?? "").IndexOf("payload", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                write("factory.zip", "android-info.txt",
+                    System.Text.Encoding.ASCII.GetBytes("board=onyx\n"));
+                var okFactory = v.TryCheckUpdatePackage(System.IO.Path.Combine(dir, "factory.zip"), out reason);
+                Check("factory fastboot image rejected by the sideload gate", !okFactory &&
+                      (reason ?? "").IndexOf("factory", StringComparison.OrdinalIgnoreCase) >= 0);
 
                 write("tiny-ota.zip", "payload.bin", new byte[1024]);
                 var okTiny = v.TryCheckUpdatePackage(System.IO.Path.Combine(dir, "tiny-ota.zip"), out reason);
