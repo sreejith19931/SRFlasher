@@ -370,6 +370,7 @@ namespace SRFlasher.Tests
             group(FastbootVerdictTests);
             group(CommandBuilderTests);
             group(SingleImageValidationTests);
+            group(DashboardAndPlanChipTests);
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
@@ -853,6 +854,28 @@ namespace SRFlasher.Tests
 
             manager.RemoveJob(second.Id);
             manager.ClearCompleted();
+        }
+
+        // The DEVICE tab used to draw a table of "(unknown)" rows with no
+        // device, and THE PLAN claimed "NO A/B SLOTS" while the device check
+        // said CANNOT TELL. Both were seen in the screenshot review.
+        private static void DashboardAndPlanChipTests()
+        {
+            Console.WriteLine("--- dashboard rows and the plan slot chip ---");
+            Check("dashboard: no device draws no rows", !DeviceStateRules.ShowDashboardRows(false));
+            Check("dashboard: a connected device draws rows", DeviceStateRules.ShowDashboardRows(true));
+
+            CheckEqual("plan slot chip: no device claims nothing", "SLOT: CANNOT TELL",
+                DeviceStateRules.PlanSlotChip(false, false, true, "Unknown"));
+            CheckEqual("plan slot chip: A-only device", "NO A/B SLOTS",
+                DeviceStateRules.PlanSlotChip(true, false, false, "A"));
+            CheckEqual("plan slot chip: payload writes the inactive slot",
+                "STAGE 2: INACTIVE SLOT, THEN SWITCH",
+                DeviceStateRules.PlanSlotChip(true, true, true, "A"));
+            CheckEqual("plan slot chip: active slot B", "SLOT: B",
+                DeviceStateRules.PlanSlotChip(true, true, false, "B"));
+            CheckEqual("plan slot chip: unreadable slot", "SLOT: UNKNOWN",
+                DeviceStateRules.PlanSlotChip(true, true, false, "Unknown"));
         }
 
         private static void UpdateVersionTests()

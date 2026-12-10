@@ -286,6 +286,25 @@ namespace SRFlasher.Utilities
             return !SameRomFamily(phone, package);
         }
 
+        /// <summary>
+        /// The DEVICE tab draws its table of values only while a device is
+        /// connected. Disconnected it must show its NO DEVICE card instead of a
+        /// table of "(unknown)" placeholders, which reads as broken data.
+        /// </summary>
+        public static bool ShowDashboardRows(bool deviceConnected) => deviceConnected;
+
+        /// <summary>
+        /// The slot chip in THE PLAN. With no device the app knows nothing about
+        /// A/B, so the chip says so instead of claiming a single-slot phone.
+        /// </summary>
+        public static string PlanSlotChip(bool deviceConnected, bool isAbDevice, bool payloadOta, string activeSlot)
+        {
+            if (!deviceConnected) return "SLOT: CANNOT TELL";
+            if (!isAbDevice) return "NO A/B SLOTS";
+            if (payloadOta) return "STAGE 2: INACTIVE SLOT, THEN SWITCH";
+            return "SLOT: " + (activeSlot == "A" ? "A" : activeSlot == "B" ? "B" : "UNKNOWN");
+        }
+
         /// <summary>"slot-unbootable:b: yes" -> true; unreadable -> null.</summary>
         public static bool? ParseSlotUnbootable(string fastbootOutput, string slot)
         {

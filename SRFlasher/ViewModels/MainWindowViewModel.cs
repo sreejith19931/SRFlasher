@@ -730,11 +730,10 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(RomWipeCaution));
             OnPropertyChanged(nameof(RomWipeCautionVisibility));
 
-            RomPlanSlotChip = !IsAbDevice
-                ? "NO A/B SLOTS"
-                : RomIsPayloadOta
-                    ? "STAGE 2: INACTIVE SLOT, THEN SWITCH"
-                    : "SLOT: " + (_currentActiveSlot == "A" ? "A" : _currentActiveSlot == "B" ? "B" : "UNKNOWN");
+            // No device means no slot verdict: the chip says so instead of
+            // claiming "NO A/B SLOTS" from an unreadable answer.
+            RomPlanSlotChip = Utilities.DeviceStateRules.PlanSlotChip(
+                DeviceConnected, IsAbDevice, RomIsPayloadOta, _currentActiveSlot);
 
             RomPlanAfterChip = RomIsPayloadOta
                 ? "AFTER ROM: REBOOTS ITSELF"
@@ -5935,10 +5934,22 @@ namespace SRFlasher.ViewModels
             if (IsFlashing || _dashboardRefreshing) return;
             var serial = CurrentDeviceSerial;
 
-            // No ADB session (disconnected, bootloader/fastboot, or no serial):
-            // show an honest minimal snapshot from cached state instead of an
-            // empty page — the tab must never render as a blank card.
-            if (!DeviceConnected || !IsModeAdb || string.IsNullOrWhiteSpace(serial))
+            // No device at all: the page must show its NO DEVICE card. A table
+            // of "(unknown)" rows read as a loaded page with broken data.
+            if (!Utilities.DeviceStateRules.ShowDashboardRows(DeviceConnected))
+            {
+                if (DeviceDashboard == null || DeviceDashboard.Count > 0)
+                {
+                    DeviceDashboard = new ObservableCollection<DeviceInfoRow>();
+                    OnPropertyChanged(nameof(DeviceDashboard));
+                }
+                return;
+            }
+
+            // Connected without an ADB session (bootloader/fastboot, sideload, or
+            // a missing serial): keep the cached snapshot — those rows carry
+            // real values (lock state, slot, anti-rollback) the user needs.
+            if (!IsModeAdb || string.IsNullOrWhiteSpace(serial))
             {
                 var mini = new List<DeviceInfoRow>();
                 AddDashboardRow(mini, "Mode", DeviceModeDisplay);
