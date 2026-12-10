@@ -73,6 +73,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* High.
 *Fix:* read and compare `android-info.txt` (`pre-device`/`board`), flash only a whitelist of partitions, and require a confirmation that names the bootloader/modem writes.
 
+*Fixed in:* commit `0c5d0c8`.
+
 **5. A slot switch is never verified.** — `FlashService.cs:422-444`.
 *Gap:* `SetActiveSlotAsync` sends `--set-active`, then looks for "failed"/"error" in the text and returns `Active slot set to B`. It never re-reads `getvar current-slot`, so a silent refusal or a timeout is reported as done.
 *Why it matters:* the phone then boots the old slot with the new boot chain, the exact logo-loop the method's own comment describes.
@@ -151,17 +153,23 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* check `Path.GetTempPath()` against the real extracted size and make a shortfall an error.
 
+*Fixed in:* commit `0c5d0c8`.
+
 **16. The ROM validator rejects single images.** — `RomValidator.cs:54`, `:283`.
 *Gap:* `.img` is not in the supported extensions and any file under 50 MB is an error. A lone `init_boot.img` (~8 MB) cannot pass. The root flow bypasses the validator, so the two paths disagree about the same file.
 *Why it matters:* users are told a valid image is not a ROM, and validation coverage becomes inconsistent.
 *Severity:* Medium.
 *Fix:* classify single images by header and size against the partition, not by the ROM size floor.
 
+*Fixed in:* commit `0c5d0c8`.
+
 **17. A factory fastboot image is accepted as a sideload package.** — `RomValidator.cs:213`.
 *Gap:* `TryCheckUpdatePackage` accepts a zip that contains only `android-info.txt`.
 *Why it matters:* the app then waits through the full sideload timeout for an install that cannot happen.
 *Severity:* Medium.
 *Fix:* reject `android-info.txt` without `updater-script` or `payload.bin`, and say which package type is needed.
+
+*Fixed in:* commit `0c5d0c8`.
 
 **18. The device-compatibility check fails open.** — `RomValidator.cs:571-580`; `MainWindowViewModel.cs:464`.
 *Gap:* `MatchesDevice` returns `false` when the package names no codename, and the caller treats that as "no mismatch".
@@ -198,6 +206,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* the same file gets two different verdicts, which looks like a bug to the user.
 *Severity:* Low.
 *Fix:* remove `.tar` from the supported list and state the `.tar.gz` requirement once.
+
+*Fixed in:* commit `0c5d0c8`.
 
 ### B. Flows, state and the view model
 
