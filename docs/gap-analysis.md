@@ -257,11 +257,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* either restore the queue UI or delete the manager, commands and setting.
 
+*Fixed in:* commit `ff24b44`.
+
 **28. Batch jobs use the live selection and continue after a failure.** — `BatchOperationManager.cs:130`, `:200-215`, `:505-520`; `MainWindowViewModel.cs:7849`.
 *Gap:* a job queued without partitions flashes "current selection" at run time; after a failed job the queue logs and starts the next one without re-checking mode, lock state or battery; a queued wipe is replayed with no fresh confirmation.
 *Why it matters:* a later job can write a different partition set than the one the user queued, on a phone that is in a bad state.
 *Severity:* Medium.
 *Fix:* snapshot the selection per job, pause the queue on the first failure, re-check mode and battery before each job, and confirm the wipe set once at queue start.
+
+*Fixed in:* commit `ff24b44`.
 
 **29. The session report is written only after success.** — `MainWindowViewModel.cs:5380` (called at `:4300`, `:5300`, `:7237`).
 *Gap:* failures, cancels and exceptions leave no report file.
