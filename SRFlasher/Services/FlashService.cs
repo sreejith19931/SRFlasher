@@ -1745,25 +1745,6 @@ namespace SRFlasher.Services
                     }
                 }
 
-                // Optional pre-flash wipe (clean install): erase userdata + cache
-                // BEFORE any image is written. Deselected = dirty flash.
-                if (context.WipeData)
-                {
-                    Log("[Wipe] CLEAN FLASH requested — performing factory wipe (userdata + cache) before flashing...");
-                    ReportProgress(13, "Factory wipe", null, "Erasing userdata and cache (clean flash)...");
-                    var wipeRes = await FactoryWipeAsync(serial, token);
-                    if (!wipeRes.Success)
-                    {
-                        Log($"[ERROR] Pre-flash wipe failed: {wipeRes.Message}");
-                        return wipeRes;
-                    }
-                }
-                else
-                {
-                    Log("[Wipe] DIRTY FLASH — existing data is preserved (no pre-flash wipe).\n" +
-                        "        If the ROM is from a different family (e.g. HyperOS <-> AOSP), consider WIPE DATA.");
-                }
-
                 ReportProgress(14, "Detect slot", null, "Detecting active slot...");
                 var activeSlot = await QueryActiveSlotAsync(serial, token);
                 Log($"Active slot: {activeSlot}");
@@ -1888,6 +1869,26 @@ namespace SRFlasher.Services
                     return FlashResult.Fail(
                         "No flashable images were extracted from the ROM zip.",
                         "Ensure the ROM contains a payload.bin with the selected partitions.");
+                }
+
+                // The wipe runs only after the package produced a complete image
+                // set. A corrupt or foreign ROM must never cost userdata before
+                // it is found out.
+                if (context.WipeData)
+                {
+                    Log("[Wipe] CLEAN FLASH requested — the package is unpacked and complete; erasing userdata and cache now...");
+                    ReportProgress(19, "Factory wipe", null, "Erasing userdata and cache (clean flash)...");
+                    var wipeRes = await FactoryWipeAsync(serial, token);
+                    if (!wipeRes.Success)
+                    {
+                        Log($"[ERROR] Pre-flash wipe failed: {wipeRes.Message}");
+                        return wipeRes;
+                    }
+                }
+                else
+                {
+                    Log("[Wipe] DIRTY FLASH — existing data is preserved (no pre-flash wipe). " +
+                        "If the ROM is from a different family (e.g. HyperOS <-> AOSP), consider WIPE DATA.");
                 }
 
                 int total = imagesToFlash.Count * slotsToFlash.Count;

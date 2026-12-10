@@ -2273,6 +2273,10 @@
                                                 FontSize="11" Margin="0,0,8,8" Content="BACKUP CRITICAL"
                                                 Click="BtnBackupCritical_Click"
                                                 IsEnabled="{Binding CriticalBackupEnabled}" ToolTip="{Binding CriticalBackupReason}"/>
+                                        <Button x:Name="BtnRestoreCritical" Style="{StaticResource GhostButton}" Height="30" MinWidth="120"
+                                                FontSize="11" Margin="0,0,8,8" Content="RESTORE CRITICAL"
+                                                Click="BtnRestoreCritical_Click"
+                                                IsEnabled="{Binding CriticalRestoreEnabled}" ToolTip="{Binding CriticalRestoreReason}"/>
                                     </WrapPanel>
                                     <!-- Plain-language gloss of each tool, so the user never
                                          has to hover to know what a button touches. -->
@@ -2283,7 +2287,8 @@
                                         <Run Text="ERASE MISC" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — fixes a stuck recovery boot loop (bootloader booting recovery over and over)."/><LineBreak/>
                                         <Run Text="SWITCH SLOT" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — flips the active A/B slot; use when one slot keeps failing to boot."/><LineBreak/>
                                         <Run Text="FASTBOOTD" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — reboots into userspace fastboot, needed to touch dynamic partitions (system, vendor, product)."/><LineBreak/>
-                                        <Run Text="BACKUP CRITICAL" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — copies persist/modem/modemst1+2/fsc/fsg/dsp/bluetooth to the PC. READ-ONLY: the phone is not modified. These files have no download source — save them today."/>
+                                        <Run Text="BACKUP CRITICAL" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — copies persist/modem/modemst1+2/fsc/fsg/dsp/bluetooth to the PC. READ-ONLY: the phone is not modified. These files have no download source — save them today."/><LineBreak/>
+                                        <Run Text="RESTORE CRITICAL" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/><Run Text=" — writes the newest critical backup back to the phone, after a confirmed prompt. Use only when you know that backup is correct."/>
                                     </TextBlock>
                                     <!-- Hard-brick disclaimer: destructive fastboot writes -->
                                     <Border Style="{StaticResource BannerWarn}" Margin="0,10,0,0">

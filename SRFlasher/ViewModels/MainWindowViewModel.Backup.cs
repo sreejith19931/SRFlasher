@@ -40,10 +40,89 @@ namespace SRFlasher.ViewModels
                 || o.Contains("cancel");
         }
 
+        // A fetch that the bootloader does not implement must not be reported
+        // as "partition not present": those are different problems.
+        private static bool FetchUnsupported(string output)
+        {
+            var o = (output ?? "").ToLowerInvariant();
+            return o.Contains("does not support fetch") || o.Contains("not support") ||
+                   o.Contains("unknown command") || o.Contains("command not allowed");
+        }
+
+        private static string BackupHashPath(string imagePath) => imagePath + ".sha256";
+
+        private static string ComputeSha256(string filePath)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            using (var fs = File.OpenRead(filePath))
+            {
+                var hash = sha.ComputeHash(fs);
+                var sb = new System.Text.StringBuilder(hash.Length * 2);
+                foreach (var b in hash) sb.Append(b.ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        /// <summary>Record the image hash next to the backup, so a truncated or
+        /// swapped file is caught before a restore writes it.</summary>
+        private void RecordBackupHash(string imagePath)
+        {
+            try
+            {
+                File.WriteAllText(BackupHashPath(imagePath),
+                    ComputeSha256(imagePath) + "  " + Path.GetFileName(imagePath));
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("Backup hash write failed: {Message}", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// True when the backup matches its recorded hash. A backup made by an
+        /// older build has no hash file: it is allowed, with a warning, so the
+        /// user is never locked out of their only copy.
+        /// </summary>
+        private bool VerifyBackupHash(string partition, string imagePath, out string problem)
+        {
+            problem = null;
+            try
+            {
+                if (!File.Exists(imagePath))
+                {
+                    problem = "the backup file is missing";
+                    return false;
+                }
+                var hashFile = BackupHashPath(imagePath);
+                if (!File.Exists(hashFile))
+                {
+                    Log("[WARNING] " + partition + " backup has no recorded checksum (made by an older build) — its integrity cannot be checked.");
+                    return true;
+                }
+                var expected = (File.ReadAllText(hashFile) ?? string.Empty).Trim()
+                    .Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                var actual = ComputeSha256(imagePath);
+                if (!string.IsNullOrEmpty(expected) &&
+                    !string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                {
+                    problem = "the backup's checksum does not match its file — the file is damaged or was replaced";
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                problem = "the backup could not be read: " + ex.Message;
+                return false;
+            }
+        }
+
         // Dedicated-recovery devices: the 'recovery' partition. A/B devices:
         // the recovery ramdisk lives in boot/vendor_boot (+ init_boot).
+        // Documents\SRFlasher\Backups — the path README and the UI promise, and
+        // a local folder that is not synced by a roaming profile.
         private static string BackupsRoot => System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             "SRFlasher", "Backups");
         private string BackupDirForSerial(string serial) =>
             System.IO.Path.Combine(BackupsRoot, string.IsNullOrWhiteSpace(serial) ? "unknown" : serial);
@@ -145,12 +224,24 @@ namespace SRFlasher.ViewModels
                     .Select(f => Utilities.AdditionalFileRules.ParseBackupStamp(System.IO.Path.GetFileNameWithoutExtension(f), out _))
                     .OrderByDescending(s => s)
                     .FirstOrDefault();
-                foreach (var f in Directory.GetFiles(dir, "*-backup-*.img"))
+                // Recovery sets and critical sets are taken at different times,
+                // so each kind keeps its own newest stamp. Sidecar hashes go
+                // with their image.
+                foreach (var pattern in new[] { "*-backup-*.img", "*-critical-*.img" })
                 {
-                    var stamp = Utilities.AdditionalFileRules.ParseBackupStamp(System.IO.Path.GetFileNameWithoutExtension(f), out _);
-                    if (stamp != latestStamp)
+                    var patternLatest = Directory.GetFiles(dir, pattern)
+                        .Select(f => Utilities.AdditionalFileRules.ParseBackupStamp(
+                            System.IO.Path.GetFileNameWithoutExtension(f), out _))
+                        .OrderByDescending(s => s)
+                        .FirstOrDefault();
+                    foreach (var f in Directory.GetFiles(dir, pattern))
                     {
-                        try { File.Delete(f); removed++; } catch { }
+                        var stamp = Utilities.AdditionalFileRules.ParseBackupStamp(System.IO.Path.GetFileNameWithoutExtension(f), out _);
+                        if (stamp != patternLatest)
+                        {
+                            try { File.Delete(f); removed++; } catch { }
+                            try { if (File.Exists(BackupHashPath(f))) File.Delete(BackupHashPath(f)); } catch { }
+                        }
                     }
                 }
                 if (removed > 0)
@@ -232,23 +323,31 @@ namespace SRFlasher.ViewModels
                 var slotTag = Utilities.AdditionalFileRules.SlotTagForBackup(IsAbDevice, _currentActiveSlot);
                 var file = System.IO.Path.Combine(dir, part + "-backup-" + stamp + slotTag + ".img");
                 Log("[Backup] Fetching " + part + " -> " + System.IO.Path.GetFileName(file) + " ...");
-                var output = await GetCombinedToolOutputAsync(fastboot,
-                    "-s \"" + serial + "\" fetch " + part + " \"" + file + "\"",
-                    TimeSpan.FromMinutes(6), AbortToken);
+                var output = await RunFastbootAsync(
+                    "fetch " + part + " \"" + file + "\"",
+                    TimeSpan.FromMinutes(6));
                 var exists = File.Exists(file) && new FileInfo(file).Length > 1024 * 1024;
                 if (exists)
                 {
                     okAny = true;
+                    RecordBackupHash(file);
                     Log("[✓] " + part + " backed up (" + (new FileInfo(file).Length / 1024 / 1024) + " MB).");
                 }
                 else
                 {
                     try { if (File.Exists(file)) File.Delete(file); } catch (Exception ex) { _logger.Debug("Backup temp file cleanup failed: " + ex.Message); }
                     var primary = part == (IsAbDevice ? "boot" : "recovery");
-                    if (primary)
+                    if (FetchUnsupported(output))
+                    {
+                        RememberFetchRefusal(serial);
+                        Log("[Backup] This bootloader does not support 'fastboot fetch' — " + part +
+                            " cannot be read over fastboot. The recovery-side backup can still be used.");
+                    }
+                    else if (primary)
                         Log("[ERROR] " + part + " backup failed: " + (output ?? "no output").Trim());
                     else
-                        Log("[Backup] " + part + " not present on this device — skipped.");
+                        Log("[Backup] " + part + " was not readable and may not exist on this device — skipped (" +
+                            (output ?? "no output").Trim() + ").");
                 }
             }
             return okAny;
@@ -295,6 +394,7 @@ namespace SRFlasher.ViewModels
                 if (File.Exists(local) && new FileInfo(local).Length > 1024 * 1024)
                 {
                     okAny = true;
+                    RecordBackupHash(local);
                     Log("[✓] " + part + " backed up (" + (new FileInfo(local).Length / 1024 / 1024) + " MB).");
                 }
                 else
@@ -351,6 +451,7 @@ namespace SRFlasher.ViewModels
         public async System.Threading.Tasks.Task RestoreStockRecoveryAsync()
         {
             if (IsFlashing || !RecoveryStockRestoreEnabled) return;
+            if (!ConfirmLowBatteryBeforeFlash()) return;
             IsFlashing = true;
             StartFlashStopwatch();
             try
@@ -361,31 +462,201 @@ namespace SRFlasher.ViewModels
                     return;
                 }
 
-                // 2.3: if the backup came from the other slot, say so BEFORE
-                // writing — a restore to the wrong slot can put the wrong
-                // ramdisk where the next boot reads it.
+                // A restore to the other slot can put the wrong ramdisk where
+                // the next boot reads it, so it needs an explicit answer — not
+                // a log line the user never opens.
                 var curSlot = (_currentActiveSlot ?? "").Trim().TrimStart('_').ToLowerInvariant();
+                var mismatched = new List<string>();
                 if (IsAbDevice && (curSlot == "a" || curSlot == "b"))
                 {
                     foreach (var pair in _recoveryBackupFiles)
                     {
                         if (_recoveryBackupSlots.TryGetValue(pair.Key, out var backedSlot) &&
                             backedSlot != curSlot)
-                            Log("[WARNING] " + pair.Key + " was backed up from slot " + backedSlot.ToUpperInvariant() +
-                                " but the active slot is now " + curSlot.ToUpperInvariant() +
-                                " — this restore writes the other slot's ramdisk.");
+                            mismatched.Add(pair.Key + " (backup " + backedSlot.ToUpperInvariant() +
+                                ", active " + curSlot.ToUpperInvariant() + ")");
                     }
                 }
+                if (mismatched.Count > 0)
+                {
+                    var proceed = await System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+                        Dialogs.ConfirmDialog.Show(
+                            System.Windows.Application.Current?.MainWindow,
+                            "RESTORE FROM THE OTHER SLOT",
+                            "These backups came from a different slot than the active one:\n\n  " +
+                            string.Join("\n  ", mismatched) +
+                            "\n\nWriting them here can put the wrong ramdisk where the next boot reads it.\n\nContinue?",
+                            "RESTORE ANYWAY", "CANCEL", danger: true));
+                    if (!proceed)
+                    {
+                        Log("[Backup] Restore cancelled at the slot-mismatch warning. Nothing was written.");
+                        return;
+                    }
+                }
+
+                var restored = new List<string>();
+                string failure = null;
+                var index = 0;
                 foreach (var pair in _recoveryBackupFiles)
                 {
+                    index++;
+                    UpdateProgress(10 + index * 60 / Math.Max(1, _recoveryBackupFiles.Count),
+                        "Restore " + pair.Key);
+                    if (!VerifyBackupHash(pair.Key, pair.Value, out var problem))
+                    {
+                        failure = pair.Key + ": " + problem + ". Nothing else was written.";
+                        Log("[ERROR] " + failure);
+                        break;
+                    }
                     Log("[Backup] Restoring " + pair.Key + " from " + System.IO.Path.GetFileName(pair.Value) + " ...");
                     var result = await _flashService.FlashPartitionAsync(
-                        CurrentDeviceSerial, pair.Key, pair.Value, null, _cts?.Token ?? CancellationToken.None);
-                    Log(result.Success ? "[✓] " + pair.Key + " restored." : "[ERROR] " + pair.Key + ": " + result.Message);
+                        CurrentDeviceSerial, pair.Key, pair.Value, null, AbortToken);
+                    if (!result.Success)
+                    {
+                        failure = pair.Key + ": " + result.Message;
+                        Log("[ERROR] " + failure);
+                        break;
+                    }
+                    restored.Add(pair.Key);
+                    Log("[✓] " + pair.Key + " restored (fastboot OKAY).");
                 }
-                Log("[Backup] Stock recovery restore finished. REBOOT TO RECOVERY to verify.");
-                ShowToast("Success", "Stock recovery restored",
-                    "The backed-up images are written back — REBOOT TO RECOVERY to verify.");
+
+                if (failure == null && restored.Count > 0)
+                {
+                    Log("[Backup] Stock recovery restore finished: " + string.Join(", ", restored) +
+                        " — write confirmed for each partition. REBOOT TO RECOVERY to verify.");
+                    ShowToast("Success", "Stock recovery restored",
+                        "Written and confirmed: " + string.Join(", ", restored) + ". REBOOT TO RECOVERY to verify.");
+                }
+                else
+                {
+                    ShowToast("Error", "Restore did not finish",
+                        (restored.Count == 0 ? "No partition was written. " :
+                         "Written before the failure: " + string.Join(", ", restored) + ". ") +
+                        (failure ?? "No backup file was available."));
+                }
+            }
+            finally
+            {
+                IsFlashing = false;
+                StopFlashStopwatch();
+                RefreshButtonStates();
+            }
+        }
+
+        // --- CRITICAL PARTITION RESTORE ---
+        // The backup route had no way back: persist/modem/modemst/files were
+        // saved "because nothing else can restore them", then could not be
+        // written. This is that way back.
+        private Dictionary<string, string> LatestCriticalSet()
+        {
+            var set = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var dir = BackupDirForSerial(CurrentDeviceSerial);
+                if (!Directory.Exists(dir)) return set;
+                var files = Directory.GetFiles(dir, "*-critical-*.img");
+                var latest = files
+                    .Select(f => Utilities.AdditionalFileRules.ParseBackupStamp(
+                        System.IO.Path.GetFileNameWithoutExtension(f), out _))
+                    .OrderByDescending(s => s)
+                    .FirstOrDefault();
+                if (latest == null) return set;
+                foreach (var f in files)
+                {
+                    var stamp = Utilities.AdditionalFileRules.ParseBackupStamp(
+                        System.IO.Path.GetFileNameWithoutExtension(f), out _);
+                    if (stamp != latest) continue;
+                    var name = System.IO.Path.GetFileNameWithoutExtension(f) ?? string.Empty;
+                    var idx = name.IndexOf("-critical-", StringComparison.Ordinal);
+                    if (idx > 0) set[name.Substring(0, idx)] = f;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("Critical set scan failed: {Message}", ex.Message);
+            }
+            return set;
+        }
+
+        public bool CriticalRestoreEnabled => !IsFlashing && DeviceConnected &&
+            _currentLockStatus == "Unlocked" && LatestCriticalSet().Count > 0;
+        public string CriticalRestoreReason
+        {
+            get
+            {
+                if (IsFlashing) return "An operation is in progress";
+                if (!DeviceConnected) return "No device connected";
+                if (_currentLockStatus != "Unlocked") return "Bootloader must be unlocked";
+                var set = LatestCriticalSet();
+                if (set.Count == 0) return "No critical-partition backup found for this device";
+                return "Writes the newest critical backup back to the phone (" + string.Join(", ", set.Keys) + ")";
+            }
+        }
+
+        public async System.Threading.Tasks.Task RestoreCriticalPartitionsAsync()
+        {
+            if (IsFlashing || !CriticalRestoreEnabled) return;
+            if (!ConfirmLowBatteryBeforeFlash()) return;
+            var set = LatestCriticalSet();
+            var proceed = await System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+                Dialogs.ConfirmDialog.Show(
+                    System.Windows.Application.Current?.MainWindow,
+                    "RESTORE CRITICAL PARTITIONS",
+                    "This writes these backed-up partitions back to the phone:\n\n  " +
+                    string.Join("\n  ", set.Keys) +
+                    "\n\nA wrong image here can break the radio or the device identity.\n" +
+                    "Only continue when you know this backup is correct.\n\nContinue?",
+                    "RESTORE", "CANCEL", danger: true));
+            if (!proceed)
+            {
+                Log("[Backup] Critical restore cancelled. Nothing was written.");
+                return;
+            }
+
+            IsFlashing = true;
+            StartFlashStopwatch();
+            try
+            {
+                if (!IsFastbootMode && !await EnsureFastbootAsync())
+                {
+                    ShowToast("Error", "No fastboot device", "Could not reach the bootloader — check the LOGS tab.");
+                    return;
+                }
+                var restored = new List<string>();
+                string failure = null;
+                var index = 0;
+                foreach (var pair in set)
+                {
+                    index++;
+                    UpdateProgress(10 + index * 60 / Math.Max(1, set.Count), "Restore " + pair.Key);
+                    if (!VerifyBackupHash(pair.Key, pair.Value, out var problem))
+                    {
+                        failure = pair.Key + ": " + problem + ". Nothing else was written.";
+                        Log("[ERROR] " + failure);
+                        break;
+                    }
+                    Log("[Backup] Restoring critical partition " + pair.Key + " ...");
+                    var result = await _flashService.FlashPartitionAsync(
+                        CurrentDeviceSerial, pair.Key, pair.Value, null, AbortToken);
+                    if (!result.Success)
+                    {
+                        failure = pair.Key + ": " + result.Message;
+                        Log("[ERROR] " + failure);
+                        break;
+                    }
+                    restored.Add(pair.Key);
+                    Log("[✓] " + pair.Key + " restored (fastboot OKAY).");
+                }
+
+                if (failure == null && restored.Count > 0)
+                    ShowToast("Success", "Critical partitions restored",
+                        "Written and confirmed: " + string.Join(", ", restored) + ". Reboot and test the radio.");
+                else
+                    ShowToast("Error", "Critical restore did not finish",
+                        (restored.Count == 0 ? "No partition was written. " :
+                         "Written before the failure: " + string.Join(", ", restored) + ". ") +
+                        (failure ?? "No backup file was available."));
             }
             finally
             {
@@ -658,16 +929,16 @@ namespace SRFlasher.ViewModels
                 {
                     var file = System.IO.Path.Combine(dir, part + "-critical-" + stamp + ".img");
                     Log("[Backup] Fetching " + part + " -> " + System.IO.Path.GetFileName(file) + " ...");
-                    var output = await GetCombinedToolOutputAsync(
-                        ToolPathResolver.GetToolPath("fastboot"),
-                        "-s \"" + CurrentDeviceSerial + "\" fetch " + part + " \"" + file + "\"",
-                        TimeSpan.FromMinutes(8), AbortToken);
+                    var output = await RunFastbootAsync(
+                        "fetch " + part + " \"" + file + "\"",
+                        TimeSpan.FromMinutes(8));
                     if (output != null && output.IndexOf("does not support fetch", StringComparison.OrdinalIgnoreCase) >= 0)
                         RememberFetchRefusal(CurrentDeviceSerial);
                     var exists = File.Exists(file) && new FileInfo(file).Length > 512;
                     if (exists)
                     {
                         ok.Add(part);
+                        RecordBackupHash(file);
                         Log("[✓] " + part + " backed up (" + (new FileInfo(file).Length / 1024) + " KB).");
                     }
                     else
@@ -692,11 +963,21 @@ namespace SRFlasher.ViewModels
                 RefreshBackupInventory();
                 if (ok.Count > 0)
                 {
-                    Log("[✓] Critical backup complete: " + string.Join(", ", ok) +
-                        " — under " + dir + ". Keep this folder safe: these files have no download source.");
+                    // A set without persist/modemst is not the insurance the
+                    // card claims. Say what is missing instead of "complete".
+                    var required = new[] { "persist", "modemst1", "modemst2" };
+                    var missing = required
+                        .Where(r => !ok.Contains(r, StringComparer.OrdinalIgnoreCase))
+                        .ToList();
+                    Log("[✓] Critical backup finished: " + string.Join(", ", ok) +
+                        " — under " + dir + ". Keep this folder safe: these files have no download source." +
+                        (missing.Count > 0 ? " MISSING: " + string.Join(", ", missing) + "." : ""));
                     NoteSessionBackup("PC critical backup: " + string.Join(", ", ok));
-                    ShowToast("Success", "Critical partitions backed up",
-                            ok.Count + " partition(s) saved to the PC — keep the backups folder safe.");
+                    ShowToast(missing.Count == 0 ? "Success" : "Warning",
+                        missing.Count == 0 ? "Critical partitions backed up" : "Critical backup is incomplete",
+                        ok.Count + " partition(s) saved. " +
+                        (missing.Count == 0 ? "All identity-critical partitions are saved."
+                            : "Missing: " + string.Join(", ", missing) + " — the phone did not provide them."));
                 }
                 else
                 {

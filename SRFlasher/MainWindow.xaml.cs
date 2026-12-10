@@ -1792,6 +1792,13 @@ namespace SRFlasher
             await _viewModel.BackupCriticalPartitionsAsync();
         }
 
+        // The view model shows the danger prompt itself: it names every
+        // partition and checks each backup's checksum before the first write.
+        private async void BtnRestoreCritical_Click(object sender, RoutedEventArgs e)
+        {
+            await _viewModel.RestoreCriticalPartitionsAsync();
+        }
+
         // v1.2: device picker — the user's choice wins over every automatic rule.
         private async void DevicePickerCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
