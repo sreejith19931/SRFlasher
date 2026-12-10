@@ -269,6 +269,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* write the report in every terminal branch of `FlashRomAsync` and `SideloadUpdateAsync`.
 
+*Fixed in:* commit `d283296`.
+
 **30. Tool status checks only that the file exists.** — `MainWindowViewModel.cs:6229-6243`; `MainWindow.xaml:2448-2530`.
 *Gap:* there is no `adb version` or `fastboot --version` call anywhere, and the SETTINGS → TOOLS card shows only FOUND / NOT FOUND with no versions and no repair action.
 *Why it matters:* an old or mismatched adb/fastboot is a top cause of "device not found" and flash failures, and the app cannot see it.
@@ -331,11 +333,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* return early with a log or toast when no operation is active.
 
+*Fixed in:* commit `d283296`.
+
 **39. The diagnostics bundle prints the full device serial.** — `MainWindowViewModel.cs:5270`.
 *Gap:* `BuildMarkdownReport` redacts the serial to its last four characters, but `BuildDiagnostics` prints it in full.
 *Why it matters:* users paste the bundle into public forums.
 *Severity:* Low.
 *Fix:* redact in both.
+
+*Fixed in:* commit `d283296`.
 
 **40. Device refresh is a silent no-op during a flash.** — `MainWindowViewModel.cs:4078`.
 *Gap:* `RefreshDeviceStateAsync` returns without a message while `IsFlashing`.
@@ -348,6 +354,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* the next step can start before the phone is ready, and the app claims a mode the phone is not in.
 *Severity:* Low.
 *Fix:* reuse `WaitForSideloadChainModeAsync(DeviceMode.Sideload)`.
+
+*Fixed in:* commit `d283296`.
 
 **42. A successful image flash with a failed reboot shows a success toast.** — `MainWindowViewModel.cs:2540`.
 *Gap:* only the log mentions the reboot failure.
@@ -382,6 +390,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* a fault is lost, and the backup can run at the same time as the monitor.
 *Severity:* Low.
 *Fix:* await it, or catch and log inside the task.
+
+*Fixed in:* commit `d283296`.
 
 **47. Cancellation can throw out of the wait loops.** — `MainWindowViewModel.cs:7282`, `:7045`.
 *Gap:* `Task.Delay` without a token plus `DetectModeAsync(token)` with no `try/catch` means ABORT can raise `OperationCanceledException` from an async command.
@@ -485,11 +495,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* copy `AntiVersion` and add a clone round-trip test that compares every field.
 
+*Fixed in:* commit `d283296`.
+
 **60. A local `tools` folder wins over the verified bundled copy.** — `SRFlasher/Services/ToolPathResolver.cs:33-35`.
 *Gap:* `tools\adb.exe` next to the exe is preferred over the bundles extracted to `%LOCALAPPDATA%`.
 *Why it matters:* a stale or replaced binary is used to flash phones, and the all-in-one build's own verified tools are ignored.
 *Severity:* Medium.
 *Fix:* prefer the bundled folder, then PATH, then a local folder chosen by the user.
+
+*Fixed in:* commit `d283296`.
 
 **61. Tool extraction hides every failure.** — `SRFlasher/Utilities/BundledTools.cs:31-73`.
 *Gap:* exceptions go to the debug log only; there is no retry and no content check beyond file size. A Defender lock or a killed first run leaves a half-written `adb.exe` that is never replaced (same size), and the app falls back to PATH.
@@ -526,6 +540,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* after the app rename these reset without a message.
 *Severity:* Low.
 *Fix:* migrate the remaining keys, or copy them by reflection.
+
+*Fixed in:* commit `d283296`.
 
 ### E. UX, warnings and accessibility
 
