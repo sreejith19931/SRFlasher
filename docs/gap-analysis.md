@@ -277,6 +277,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* run both version commands once at startup, show the output, warn below a minimum, and add a "re-extract bundled tools" action.
 
+*Fixed in:* commit `b60668c`.
+
 **31. The TWRP cache wipe joins two commands with `&&`.** — `MainWindowViewModel.cs:8040`.
 *Gap:* `adb -s X shell twrp wipe cache && -s X shell twrp wipe dalvik` is passed as one argument. `&&` is not a shell here, so adb forwards it as remote text and the dalvik wipe never runs; the failure check does not notice.
 *Why it matters:* the app reports both caches wiped when only one was.
@@ -315,6 +317,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* pass the abort token, use one overall deadline, and show a "checking device…" footer state.
 
+*Fixed in:* commit `b60668c`.
+
 **36. Recovery capability probing runs inside the monitor tick.** — `MainWindowViewModel.cs:1950`.
 *Gap:* six sequential 10-second adb shell calls run in the monitor path.
 *Why it matters:* a flaky cable freezes device-state updates for up to a minute.
@@ -326,6 +330,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* the dialog is meant to be the only source, but the entry point is public and any string can reach `fastboot flash`.
 *Severity:* Low.
 *Fix:* validate the override against the known partition list before building the command.
+
+*Fixed in:* commit `b60668c`.
 
 **38. ABORT does nothing visible when nothing is running.** — `MainWindowViewModel.cs:6664`.
 *Gap:* no feedback, and it ends a payload session even when only a stray stage-1 wait is active.
@@ -534,6 +540,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* it stops a server started by Android Studio or scrcpy and breaks those sessions.
 *Severity:* Low.
 *Fix:* track whether this app started the server, or do not kill it.
+
+*Fixed in:* commit `b60668c`.
 
 **66. Settings migration misses several keys.** — `SRFlasher/Services/SettingsMigration.cs:78-90`.
 *Gap:* `RecentAdditional`, `ManagerPackages`, `AutoBackupAfterFlash`, `FetchRefusingSerials` and `LogRetentionDays` are not carried over.
