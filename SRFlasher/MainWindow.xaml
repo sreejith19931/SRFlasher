@@ -2134,6 +2134,82 @@
                                 <TextBlock Text="WIPE buttons erase data on the phone — each one asks for confirmation first. FINISH &amp; REBOOT erases nothing."
                                            Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,8,0,0"
                                            HorizontalAlignment="Center"/>
+
+                                <!-- BATCH QUEUE: the manager and commands existed with no
+                                     control bound to them (gap 27). The queue stops on the
+                                     first failure and re-checks the mode before each job. -->
+                                <Border Background="{DynamicResource ControlInputBg}" BorderBrush="{DynamicResource BorderMedium}"
+                                        BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,14,0,0">
+                                    <StackPanel>
+                                        <Grid>
+                                            <TextBlock Text="BATCH QUEUE" FontSize="10" FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Runs each job in order and stops at the first failure."
+                                                       Style="{StaticResource TextCaption}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <ItemsControl ItemsSource="{Binding JobQueue}" Margin="0,8,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,3">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding RomFileName}" FontSize="11" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding PartitionsDisplay}" FontSize="10"
+                                                                       Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding StatusMessage}" FontSize="10"
+                                                                       Foreground="{DynamicResource TextSecondary}"/>
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1" Content="▲" Style="{StaticResource MiniGhostButton}"
+                                                                Click="BtnJobUp_Click" ToolTip="Move up"
+                                                                AutomationProperties.Name="Move job up"/>
+                                                        <Button Grid.Column="2" Content="▼" Style="{StaticResource MiniGhostButton}"
+                                                                Margin="4,0" Click="BtnJobDown_Click" ToolTip="Move down"
+                                                                AutomationProperties.Name="Move job down"/>
+                                                        <Button Grid.Column="3" Content="✕" Style="{StaticResource MiniGhostButton}"
+                                                                Click="BtnJobRemove_Click" ToolTip="Remove from queue"
+                                                                AutomationProperties.Name="Remove job from queue"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="The queue is empty. Select a ROM on the ROM tab, then ADD CURRENT ROM."
+                                                   Margin="0,6,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource TextCaption}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasBatchJobs}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                            <Button x:Name="BtnAddCurrentRomToBatch" Content="ADD CURRENT ROM"
+                                                    Style="{StaticResource GhostButton}" Height="30" MinWidth="140"
+                                                    Click="BtnAddCurrentRomToBatch_Click"
+                                                    AutomationProperties.Name="Add the selected ROM to the batch queue"/>
+                                            <Button x:Name="BtnStartBatch" Content="START QUEUE"
+                                                    Style="{StaticResource GhostButton}" Height="30" MinWidth="110" Margin="8,0,0,0"
+                                                    Click="BtnProcessBatch_Click" IsEnabled="{Binding HasBatchJobs}"
+                                                    AutomationProperties.Name="Start the batch queue"/>
+                                            <Button x:Name="BtnClearBatch" Content="CLEAR FINISHED"
+                                                    Style="{StaticResource MiniGhostButton}" Height="30" MinWidth="120" Width="Auto"
+                                                    Margin="8,0,0,0" Click="BtnClearCompletedBatch_Click"
+                                                    AutomationProperties.Name="Clear finished jobs"/>
+                                            <Button x:Name="BtnAbortBatch" Content="ABORT QUEUE"
+                                                    Style="{StaticResource DangerGhostButton}" Height="30" MinWidth="110"
+                                                    Margin="8,0,0,0" Click="BtnAbortBatch_Click"
+                                                    AutomationProperties.Name="Abort the batch queue"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
                         </Grid>

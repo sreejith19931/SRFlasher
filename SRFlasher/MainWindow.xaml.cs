@@ -1129,6 +1129,12 @@ namespace SRFlasher
             return null;
         }
 
+        // Batch Queue - add the ROM selected on the ROM tab
+        private void BtnAddCurrentRomToBatch_Click(object sender, RoutedEventArgs e)
+        {
+            _viewModel.AddSelectedRomToBatch();
+        }
+
         // Batch Queue - Process
         private async void BtnProcessBatch_Click(object sender, RoutedEventArgs e)
         {

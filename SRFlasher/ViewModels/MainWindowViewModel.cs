@@ -8003,6 +8003,26 @@ namespace SRFlasher.ViewModels
                 }
             }
 
+            // A clean install in the queue erases userdata. One confirmation for
+            // the whole queue means a queued wipe cannot run unconfirmed later.
+            var wipeJobs = BatchOperationManager.Instance.JobQueue
+                .Where(j => j.Status == RomFlashJob.JobStatus.Queued && j.WipeData).ToList();
+            if (wipeJobs.Count > 0)
+            {
+                var proceed = Dialogs.ConfirmDialog.Show(
+                    System.Windows.Application.Current?.MainWindow,
+                    "CLEAN INSTALL IN THE QUEUE",
+                    wipeJobs.Count + " queued job(s) erase userdata before they flash:\n" +
+                    string.Join("\n", wipeJobs.Select(j => "• " + j.RomFileName)) +
+                    "\n\nThis one confirmation covers the whole queue. There is no undo.",
+                    "START AND ERASE", "CANCEL", danger: true);
+                if (!proceed)
+                {
+                    Log("[Batch] Queue start cancelled at the clean-install confirmation.");
+                    return;
+                }
+            }
+
             IsFlashing = true;
             _batchCts = new CancellationTokenSource();
             StartFlashStopwatch();
@@ -8011,6 +8031,20 @@ namespace SRFlasher.ViewModels
                 await BatchOperationManager.Instance.ProcessQueueAsync(
                     async (job, ct) =>
                     {
+                        // Re-check the mode before every job: a reboot or a cable
+                        // pull between jobs must not let the next write start in
+                        // the wrong mode.
+                        if (_currentPhoneMode != DeviceMode.Fastboot &&
+                            _currentPhoneMode != DeviceMode.FastbootD)
+                        {
+                            Log($"[Batch] Pausing before job {job.Id}: the phone is in " +
+                                $"{DeviceModeDisplay}, not fastboot. Put it in fastboot and start the queue again.");
+                            ShowToast("Warning", "Queue paused",
+                                "The phone left fastboot. Connect it in fastboot, then start the queue again.");
+                            _batchCts?.Cancel();
+                            return false;
+                        }
+
                         // A job flashes exactly the partitions recorded when it was
                         // queued. Entries that recorded none are refused rather than
                         // filled in from the current UI, so the queue can never flash
@@ -8431,6 +8465,25 @@ namespace SRFlasher.ViewModels
                 default:
                     return "";
             }
+        }
+
+        /// <summary>
+        /// Queue the ROM that is selected on the ROM tab. The partitions, slot,
+        /// verity and clean-install choice are snapshotted at this moment.
+        /// </summary>
+        public void AddSelectedRomToBatch()
+        {
+            if (string.IsNullOrWhiteSpace(SelectedFilePath) || !System.IO.File.Exists(SelectedFilePath))
+            {
+                Log("[Batch] Select a ROM package on the ROM tab first.");
+                ShowToast("Warning", "No ROM selected",
+                    "Choose a ROM package on the ROM tab, then add it to the queue.");
+                return;
+            }
+
+            AddJobToBatch(SelectedFilePath);
+            ShowToast("Success", "Added to queue",
+                System.IO.Path.GetFileName(SelectedFilePath) + " is queued with the settings shown now.");
         }
 
         /// <summary>

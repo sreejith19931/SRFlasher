@@ -545,7 +545,10 @@ namespace SRFlasher.Services
                     _logger.Error("Batch job {JobId} ({FileName}) failed: {Message}",
                         job.Id, job.RomFileName, ex.Message);
                     UpdateJobStatus(job.Id, RomFlashJob.JobStatus.Failed, ex.Message);
-                    continue;
+                    // Pause the queue on the first failure: the next job must not
+                    // run on a phone left in an unknown state.
+                    _logger.Warning("Batch queue paused after job {JobId} failed", job.Id);
+                    break;
                 }
 
                 UpdateJobStatus(
@@ -553,6 +556,14 @@ namespace SRFlasher.Services
                     success ? RomFlashJob.JobStatus.Completed : RomFlashJob.JobStatus.Failed,
                     success ? "Completed" : "Failed",
                     success ? 100.0 : 0.0);
+
+                if (!success)
+                {
+                    // Stop, do not continue: the remaining jobs would run on a
+                    // phone whose state we no longer know.
+                    _logger.Warning("Batch queue paused after job {JobId} failed", job.Id);
+                    break;
+                }
             }
         }
     }
