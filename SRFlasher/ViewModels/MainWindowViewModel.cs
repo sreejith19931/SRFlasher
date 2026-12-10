@@ -377,7 +377,14 @@ namespace SRFlasher.ViewModels
         // ==================== Button state machine ====================
         // One source of truth for every button's IsEnabled + reason tooltip.
 
-        private string BusyReason() => IsFlashing ? "An operation is in progress" : null;
+        private string BusyReason()
+        {
+            if (IsFlashing) return "An operation is in progress";
+            if (KnownDeviceSerials != null && KnownDeviceSerials.Count > 1 &&
+                string.IsNullOrWhiteSpace(_preferredDeviceSerial))
+                return "More than one device is attached — pick the one to work with in the device picker";
+            return null;
+        }
 
         public bool RebootBootloaderEnabled => !IsFlashing && IsModeAdb;
         public string RebootBootloaderReason =>
@@ -954,7 +961,8 @@ namespace SRFlasher.ViewModels
                 _currentPhoneMode != DeviceMode.Disconnected;
             bool usableMode = connected && _currentPhoneMode != DeviceMode.Unauthorized && _currentPhoneMode != DeviceMode.Edl;
             bool fileStaged = !string.IsNullOrWhiteSpace(_recoveryFilePath) || !string.IsNullOrWhiteSpace(SelectedFilePath);
-            bool flashDone = _payloadStage >= 2 || _lastFlashSummary?.Contains("successfully") == true;
+            bool flashDone = _payloadStage >= 2 ||
+                (!_lastFlashFailed && !string.IsNullOrWhiteSpace(_lastFlashSummary));
             bool sessionDone = !_payloadSessionActive && !_romInstallWaitingRecovery && flashDone &&
                 _currentPhoneMode == DeviceMode.AdbSystem;
 
@@ -2315,8 +2323,8 @@ namespace SRFlasher.ViewModels
             }
         }
         public bool AdditionalImageBothSlotsVisible =>
-            (AdditionalImagePartition.Equals("boot", StringComparison.OrdinalIgnoreCase) ||
-             AdditionalImagePartition.Equals("init_boot", StringComparison.OrdinalIgnoreCase)) &&
+            (EffectiveAdditionalImagePartition.Equals("boot", StringComparison.OrdinalIgnoreCase) ||
+             EffectiveAdditionalImagePartition.Equals("init_boot", StringComparison.OrdinalIgnoreCase)) &&
             IsAbDevice && IsFastbootMode && _currentLockStatus == "Unlocked";
 
         // Accepts a dropped/browsed file for the unified slot — enforces the
@@ -2509,8 +2517,10 @@ namespace SRFlasher.ViewModels
                           partition.Equals("init_boot", StringComparison.OrdinalIgnoreCase)))
                 {
                     // Write the image to both A/B slots so root survives the
-                    // next OTA slot flip (boot AND init_boot are slotted).
-                    flashTask = FlashBootBothSlotsAsync(path);
+                    // next OTA slot flip. The partition must be the one the
+                    // image really is: an init_boot image written to boot
+                    // leaves no bootable slot.
+                    flashTask = FlashBootBothSlotsAsync(path, partition);
                 }
                 else
                 {
@@ -2568,15 +2578,19 @@ namespace SRFlasher.ViewModels
             }
         }
 
-        private async System.Threading.Tasks.Task<FlashResult> FlashBootBothSlotsAsync(string path)
+        private async System.Threading.Tasks.Task<FlashResult> FlashBootBothSlotsAsync(string path, string partition)
         {
             foreach (var slot in new[] { "a", "b" })
             {
                 var result = await _flashService.FlashPartitionAsync(
-                    CurrentDeviceSerial, "boot", path, slot, _cts?.Token ?? CancellationToken.None);
-                if (!result.Success) return result;
+                    CurrentDeviceSerial, partition, path, slot, AbortToken);
+                if (!result.Success)
+                    return FlashResult.Fail(
+                        partition + " was not written to both slots.",
+                        result.Message + " The slots may now hold different images — reflash " +
+                        partition + " to both slots, or restore a backup.");
             }
-            return FlashResult.Ok("Boot image written to both slots.");
+            return FlashResult.Ok(partition + " written to both slots (A and B).");
         }
 
         /// <summary>Reboot to system — from any reachable mode: fastboot via fastboot,
@@ -4479,6 +4493,7 @@ namespace SRFlasher.ViewModels
                     timeout: TimeSpan.FromSeconds(5));
 
                 // fastboot devices prints "serial\tfastboot" rows (no header).
+                var fastbootCandidates = new List<(DeviceMode Mode, string Serial)>();
                 if (!string.IsNullOrWhiteSpace(fastbootOutput))
                 {
                     foreach (var line in fastbootOutput.Split(new[] { "\r\n", "\r", "\n" },
@@ -4494,11 +4509,22 @@ namespace SRFlasher.ViewModels
                             ToolPathResolver.GetToolPath("fastboot"),
                             $"-s \"{serial}\" getvar is-userspace",
                             TimeSpan.FromSeconds(5));
-                        if (userspace != null &&
-                            userspace.ToLowerInvariant().Contains("yes"))
-                            return (DeviceMode.FastbootD, serial);
+                        var fbMode = userspace != null &&
+                            userspace.ToLowerInvariant().Contains("yes")
+                            ? DeviceMode.FastbootD : DeviceMode.Fastboot;
+                        fastbootCandidates.Add((fbMode, serial));
+                    }
 
-                        return (DeviceMode.Fastboot, serial);
+                    // Two phones in the bootloader used to be silent: the first
+                    // row won. They now share the picker, and BusyReason() blocks
+                    // every write until the user chooses.
+                    if (fastbootCandidates.Count > 0)
+                    {
+                        UpdateKnownDevices(fastbootCandidates);
+                        if (fastbootCandidates.Count > 1)
+                            Log("[Device] " + fastbootCandidates.Count + " devices are in fastboot. " +
+                                "Pick the right one in the device picker before any write.");
+                        return PickDeviceCandidate(fastbootCandidates);
                     }
                 }
             }

@@ -1725,6 +1725,12 @@ namespace SRFlasher.Services
                     }
                 }
 
+                if (!anti.HasValue)
+                {
+                    Log("[WARNING] Anti-rollback version unknown — the downgrade guard cannot compare versions. " +
+                        "Flash only firmware built for this device, or newer.");
+                }
+
                 // Slot health: the bootloader's verdict on both slots. A slot it
                 // has already given up on cannot boot even when every write
                 // reports OKAY, and the A/B fallback then boots the other slot
@@ -1748,6 +1754,18 @@ namespace SRFlasher.Services
                 ReportProgress(14, "Detect slot", null, "Detecting active slot...");
                 var activeSlot = await QueryActiveSlotAsync(serial, token);
                 Log($"Active slot: {activeSlot}");
+
+                // An unreadable slot is NOT proof of an A-only device. Writing
+                // unsuffixed boot/recovery on real A/B hardware fails or lands
+                // in the wrong place, so stop and ask for a fresh read.
+                if (activeSlot == "Unknown")
+                {
+                    return FlashResult.Fail(
+                        "Could not read the device's active slot — nothing was written.",
+                        "Reconnect the cable, or run 'fastboot getvar current-slot' and check the answer. " +
+                        "The app will not guess the slot.");
+                }
+
                 bool isAB = activeSlot == "A" || activeSlot == "B";
 
                 // Resolve the requested target slot: null/"Auto" flashes the active slot;
