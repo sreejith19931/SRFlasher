@@ -3,6 +3,8 @@
     "name": "POCO F7",
     "codename": "onyx",
     "status": "VERIFIED",
+    "support": "verified",
+    "layouts": [ "A/B" ],
     "note": "Full dirty flash, recovery handoff, sideload and root verified on hardware",
     "by": "sreejith"
   }

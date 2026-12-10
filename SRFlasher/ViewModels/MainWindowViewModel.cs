@@ -6593,6 +6593,9 @@ namespace SRFlasher.ViewModels
                         // Stage 1 of 2 only: the ROM itself is still not
                         // installed — do NOT announce completion here. The bar
                         // parks at 15% until the sideload stage streams the ROM.
+                        // Without a payload session the monitor's stage-2
+                        // auto-apply never fires and the bar parks at 15%.
+                        BeginPayloadSession();
                         SetPayloadStage(1);  // overlay headline follows
                         Journal("Stage 1 complete — boot chain written.");
                         Journal("Stage 2 — waiting for recovery, then sideloading the same package.");

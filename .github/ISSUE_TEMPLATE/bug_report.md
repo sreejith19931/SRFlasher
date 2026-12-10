@@ -9,7 +9,7 @@ assignees: ''
 **Device** (model / codename, e.g. POCO F7 / onyx):
 **ROM / firmware** (name and version):
 **Bootloader**: unlocked / locked
-**SR Flasher version** (Help → About, or the zip name):
+**SR Flasher version** (the About card in the app — the zip name alone does not identify the build):
 
 **What happened?**
 
@@ -26,6 +26,9 @@ Paste from the LOGS tab (or `%APPDATA%\SRFlasher\Logs`). Include the lines aroun
 ```
 (paste here)
 ```
+
+**Diagnostics bundle**
+LOGS tab → COPY REPORT (the serial is redacted), or attach the diagnostics bundle. Do not paste a full serial.
 
 **Screenshots**
 Optional — screenshots of the DEVICE tab and the popup make reports much easier to act on.

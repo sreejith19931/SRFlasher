@@ -19,10 +19,6 @@ under licenses that permit redistribution; this file credits them.
 
 ## NuGet dependencies (restored at build time)
 
-### Serilog (Serilog, Serilog.Sinks.Console, Serilog.Sinks.File)
-- Source: https://serilog.net / https://github.com/serilog/serilog
-- License: **Apache License 2.0**
-
 ### Microsoft.Bcl.AsyncInterfaces, System.Threading.Channels, System.Threading.Tasks.Extensions, System.Runtime.CompilerServices.Unsafe
 
 ### Payload decompressors: ZstdSharp.Port (zstd), SharpCompress (xz, bzip2), System.Memory, System.Buffers

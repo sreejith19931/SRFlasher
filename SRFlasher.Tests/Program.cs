@@ -289,25 +289,38 @@ namespace SRFlasher.Tests
                 return LiveTests.Run();
             }
 
-            GuessPartitionImageTests();
-            LooksLikePatchedImageTests();
-            BootImageHeaderTests();
-            UpdateAssetExtractionTests();
-            ManagerAppTests();
-            VerifiedDevicesTests();
-            ManagerPickTests();
-            RecoveryInstallerZipTests();
-            RootManagerZipTests();
-            ParseBackupStampTests();
-            SlotTagTests();
-            BundledToolsTests();
-            UpdatePackageValidationTests();
-            UpdateVersionTests();
-            DeviceStateRulesTests();
-            SideloadOutcomeTests();
-            RomBaseTests();
-            FastbootVerdictTests();
-            SingleImageValidationTests();
+            // One crashed group must not hide the result of the rest.
+            Action<Action> group = fn =>
+            {
+                try { fn(); }
+                catch (Exception ex)
+                {
+                    _failed++;
+                    var name = "group crashed: " + ex.GetType().Name + ": " + ex.Message;
+                    Failures.Add(name);
+                    Console.WriteLine("FAIL  " + name);
+                }
+            };
+
+            group(GuessPartitionImageTests);
+            group(LooksLikePatchedImageTests);
+            group(BootImageHeaderTests);
+            group(UpdateAssetExtractionTests);
+            group(ManagerAppTests);
+            group(VerifiedDevicesTests);
+            group(ManagerPickTests);
+            group(RecoveryInstallerZipTests);
+            group(RootManagerZipTests);
+            group(ParseBackupStampTests);
+            group(SlotTagTests);
+            group(BundledToolsTests);
+            group(UpdatePackageValidationTests);
+            group(UpdateVersionTests);
+            group(DeviceStateRulesTests);
+            group(SideloadOutcomeTests);
+            group(RomBaseTests);
+            group(FastbootVerdictTests);
+            group(SingleImageValidationTests);
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");

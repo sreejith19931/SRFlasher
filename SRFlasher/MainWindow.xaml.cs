@@ -1400,7 +1400,13 @@ namespace SRFlasher
             var path = _viewModel.RecoveryFilePath;
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) ||
                 !Path.GetExtension(path).Equals(".img", StringComparison.OrdinalIgnoreCase))
+            {
+                // A button that looks enabled and does nothing reads as broken.
+                _viewModel.ShowToast("Error", "No image to flash",
+                    string.IsNullOrWhiteSpace(path) ? "Add a .img file on this page first."
+                        : "Only a .img file can be flashed here — select an image, not a .zip.");
                 return;
+            }
 
             // v1.2 root flow: a root-manager patched image is confirmed in
             // the dedicated dialog — the boot-image header decides the

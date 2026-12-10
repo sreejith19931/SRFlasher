@@ -91,7 +91,11 @@ msbuild SRFlasher.slnx -p:Configuration=Debug
 SRFlasher.Tests\bin\Debug\SRFlasher.Tests.exe
 ```
 
+The solution is `.slnx`, so the build needs **Visual Studio 2022 17.13 or newer**, or Build Tools of the same version.
+
 A **Release** build also produces the all-in-one exe and portable zip automatically at `SRFlasher\bin\Release\Dist\`.
+
+User guide: [docs/getting-started.md](docs/getting-started.md). When something goes wrong: [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Verified devices
 

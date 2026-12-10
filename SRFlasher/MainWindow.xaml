@@ -1520,7 +1520,7 @@
                                                         Click="BtnCopyReport_Click"
                                                         ToolTip="Copy the flash journal (what was written, when) to the clipboard"
                                                         AutomationProperties.Name="Copy the flash report to the clipboard"/>
-                                                <Button x:Name="BtnAfterCarePostFlash" Content="OPEN POST-FLASH" Style="{StaticResource GhostButton}"
+                                                <Button x:Name="BtnAfterCarePostFlash" Content="OPEN ADDITIONAL FILES" Style="{StaticResource GhostButton}"
                                                         HorizontalAlignment="Left" Height="32" FontSize="11" Padding="14,0" Margin="8,0,0,0"
                                                         Click="BtnAfterCarePostFlash_Click"
                                                         ToolTip="Switch to the POST-FLASH tab for zips, recovery and extra images"
@@ -2457,7 +2457,7 @@
                             <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource BorderMedium}"
                                     BorderThickness="1" CornerRadius="8" Padding="16,12">
                                 <StackPanel>
-                                    <TextBlock Text="Bundled binaries — found on PATH or in the platform-tools folder:"
+                                    <TextBlock Text="Bundled binaries — extracted from this exe on first run (PATH is only a fallback):"
                                                Style="{StaticResource TextCaption}" Margin="0,0,0,8"/>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -2643,7 +2643,7 @@
                                             <TextBlock Text="SR Flasher" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                                             <TextBlock Text="{Binding AppVersionDisplay, StringFormat=Version {0}}" FontSize="11"
                                                        Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBlock Text="ADB/fastboot must be on PATH or in the platform-tools folder. Logs live in %APPDATA%\SRFlasher\Logs."
+                                            <TextBlock Text="ADB and fastboot are bundled in this exe and extracted to %LOCALAPPDATA%\SRFlasher\Bundled. PATH is only a fallback. Logs live in %APPDATA%\SRFlasher\Logs."
                                                        FontSize="10" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" MaxWidth="560" Margin="0,4,0,0"/>
                                         </StackPanel>
                                     </StackPanel>

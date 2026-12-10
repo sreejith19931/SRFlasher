@@ -471,11 +471,13 @@ namespace SRFlasher.Tests
             Console.WriteLine("      latest tag      : " + info.LatestTag);
             Console.WriteLine("      portable zip   : " + (info.PortableZipUrl ?? "(none)"));
             Console.WriteLine("      all-in-one exe : " + (info.AllInOneExeUrl ?? "(none)"));
-            Console.WriteLine("      1.3.0 is behind : " + UpdateChecker.IsNewerVersion(info.LatestTag, "1.3.0"));
+            var running = typeof(SRFlasher.App).Assembly.GetName().Version;
+            var current = running.Major + "." + running.Minor + "." + running.Build;
+            Console.WriteLine("      running version : " + current);
+            Console.WriteLine("      is behind       : " + UpdateChecker.IsNewerVersion(info.LatestTag, current));
             Check("version comparison agrees with SemVer",
-                  UpdateChecker.IsNewerVersion("v1.4", "1.3.0") &&
-                  !UpdateChecker.IsNewerVersion("v1.3", "1.3.0") &&
-                  UpdateChecker.IsNewerVersion("v1.3.1", "1.3.0"), "");
+                  UpdateChecker.IsNewerVersion("v999.0", current) &&
+                  !UpdateChecker.IsNewerVersion("v0.1", current), "");
 
             var tag = "";
             try { tag = ManagerApps.FetchLatestTagAsync(ManagerApps.KernelSU, CancellationToken.None).GetAwaiter().GetResult(); }
