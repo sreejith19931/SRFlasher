@@ -227,6 +227,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* start `BeginPayloadSession()` on this path too, or refuse a payload package here and route it to `InstallPayloadRomAsync`.
 
+*Fixed in:* commit `79526cc`.
+
 **24. ROM sideload is offered with no recovery image and no recovery mode.** — `MainWindowViewModel.cs:575`.
 *Gap:* `RomSideloadEnabled` is true whenever a serial exists, including fastboot-only mode with no recovery file staged. `EnsureSideloadModeAsync` then dead-ends with "Device must be in sideload/recovery".
 *Why it matters:* an enabled button leads to a refusal, which reads as a broken app.
@@ -521,6 +523,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* use the existing `CheckUpdatePackageOrExplain` pattern and show the reason.
 
+*Fixed in:* commit `79526cc`.
+
 **68. A factory wipe has no typed confirmation.** — `MainWindow.xaml.cs:1944`; `MainWindow.xaml:2116`.
 *Gap:* two Yes/No dialogs, both defaulting to No, but no typed word and no hold-to-confirm.
 *Why it matters:* an irreversible erase is two clicks away, and the dialog looks like the harmless ones.
@@ -587,6 +591,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* choose one name and use it everywhere.
 
+*Fixed in:* commit `79526cc`.
+
 **79. Destructive buttons do not look destructive.** — `MainWindow.xaml:2100`, `:2250-2300`.
 *Gap:* WIPE CACHE and the rescue tools use the same ghost style as safe actions; only WIPE DATA is red.
 *Why it matters:* the visual weight does not match the risk.
@@ -628,6 +634,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* users go looking for a folder that the app does not need, and doubt the install.
 *Severity:* Low.
 *Fix:* describe the bundled copy and name PATH only as the fallback.
+
+*Fixed in:* commit `79526cc`.
 
 **86. The FASTBOOTD reboot has no confirmation and no explanation of the result.** — `MainWindow.xaml.cs:1845`; gloss `MainWindow.xaml:2290`.
 *Gap:* it reboots immediately, and the text does not say the phone leaves fastboot and needs a manual reboot back.
@@ -723,11 +731,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* add `docs/getting-started.md` and `docs/troubleshooting.md`, and link them from the README and the app.
 
+*Fixed in:* commit `79526cc`.
+
 **99. The verified-device data covers one phone and no A-only device.** — `SRFlasher/devices.json`; `README.md:96-104`.
 *Gap:* one entry (POCO F7 `onyx`). The site's "other A/B devices — should work" chip is hand-written HTML, not data, and nothing records A-only support although the README claims it.
 *Why it matters:* the support matrix is a promise with one data point, and the site and app can drift apart.
 *Severity:* Medium.
 *Fix:* add a `support` field per device (verified/tested/untested) plus A-only status, and render the site chips from the same file.
+
+*Fixed in:* commit `79526cc`.
 
 **100. No `SECURITY.md`.** — repository root.
 *Gap:* no private contact for vulnerabilities, in an app that can brick hardware.
@@ -735,17 +747,23 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* add `SECURITY.md` with a contact and a scope note.
 
+*Fixed in:* commit `79526cc`.
+
 **101. The build instructions do not state a minimum toolchain.** — `README.md:85-90`.
 *Gap:* the steps depend on `SRFlasher.slnx`, which needs a recent MSBuild/VS, but no minimum version is named and no `.sln` fallback exists.
 *Why it matters:* users on an older Visual Studio cannot follow the only build path.
 *Severity:* Low.
 *Fix:* state the minimum version, or keep a `.sln` fallback.
 
+*Fixed in:* commit `79526cc`.
+
 **102. The bug template cannot identify the build.** — `.github/ISSUE_TEMPLATE/bug_report.md`.
 *Gap:* it asks for the version "or the zip name", but the zip name is frozen at `v1.3`, and it does not ask for the diagnostics bundle.
 *Why it matters:* reports arrive without the data needed to reproduce them.
 *Severity:* Low.
 *Fix:* ask for the About-card version and the diagnostics bundle, and warn against pasting serials.
+
+*Fixed in:* commit `79526cc`.
 
 **103. The website duplicates the changelog and version by hand.** — `website/index.html`.
 *Gap:* the changelog section and the version chip are hand-maintained and already disagree with `1.3.0`/`[Unreleased]`.
@@ -759,15 +777,21 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* wrap each test group in `try/catch` and report the exception as a failure.
 
+*Fixed in:* commit `79526cc`.
+
 **105. The live update check hardcodes `1.3.0`.** — `SRFlasher.Tests/LiveTests.cs:439`.
 *Gap:* it compares against a literal string and prints "1.3.0 is behind".
 *Why it matters:* after the next version bump the test lies, and no one notices.
 *Severity:* Low.
 *Fix:* read the version from the assembly.
 
+*Fixed in:* commit `79526cc`.
+
 **106. `packages.config` and the notices list Serilog, but the app does not use it.** — `SRFlasher/packages.config`; `THIRD-PARTY-NOTICES.md`.
 *Gap:* Serilog and its sinks are declared as dependencies and credited, but no project reference or code uses them.
 *Why it matters:* the dependency list overstates what ships, and the restore pulls unused packages.
 *Severity:* Low.
 *Fix:* remove them from `packages.config` and the notices, or use them in `LoggingService`.
+
+*Fixed in:* commit `79526cc`.
 
