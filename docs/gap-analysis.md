@@ -99,11 +99,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* High.
 *Fix:* pass the real partition into the helper and flash `init_boot_a`/`init_boot_b` or `boot_a`/`boot_b` as appropriate; add a test for both cases.
 
+*Fixed in:* commit `eeef17f`.
+
 **8. Multiple fastboot devices: the first one wins silently.** — `MainWindowViewModel.cs:4482-4500`.
 *Gap:* the adb branch collects candidates and shows a picker, but the fastboot branch returns the first `fastboot devices` row it parses. There is no picker and no "more than one device" refusal.
 *Why it matters:* with a phone and a tablet both in the bootloader, the flash goes to whichever serial the tool lists first. That can flash the wrong device.
 *Severity:* High.
 *Fix:* collect all fastboot serials, show them with their mode in the same picker, and refuse every write when more than one matches without an explicit choice.
+
+*Fixed in:* commit `eeef17f`.
 
 **9. An unconfirmed sideload returns success.** — `FlashService.cs:565-575`.
 *Gap:* when adb exits with no `Total xfer` line, `SideloadUpdateAsync` returns `FlashResult.Ok` with careful wording. Callers act on `Success`, not on the wording.
@@ -119,11 +123,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* keep an explicit A/B verdict from `getvar current-slot`/`slot-count`; default to A/B when the answer is unknown; never downgrade on a failed read.
 
+*Fixed in:* commit `eeef17f`.
+
 **11. The anti-rollback guard can disappear, and it warns on every flash.** — `FlashService.cs:1475-1488`.
 *Gap:* when `QueryAntiRollbackAsync` returns null (timeout, unsupported getvar), the consent dialog is silently skipped. When the value is above zero, every flash asks, whether or not it is a downgrade.
 *Why it matters:* the only guard against a permanent downgrade brick can switch itself off, and constant warnings train the user to accept them.
 *Severity:* Medium.
 *Fix:* show "anti-rollback version unknown" in the plan, compare versions when the package declares one, and keep the hard stop for a real downgrade.
+
+*Fixed in:* commit `eeef17f`.
 
 **12. A recovery with a closed shell is a dead end.** — `FlashService.cs:1430-1440`.
 *Gap:* `AdbRecoveryNoShell` is not in the reboot set (`:1394`), so the run fails with "not in fastboot" and tells the user to run `adb reboot bootloader` — the one command that does not work in that state.
@@ -339,11 +347,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* gate on the header verdict.
 
+*Fixed in:* commit `eeef17f`.
+
 **44. The step trail is driven by a substring match on a sentence.** — `MainWindowViewModel.cs:953`.
 *Gap:* `flashDone` is true when `_lastFlashSummary` contains "successfully".
 *Why it matters:* rewording a message silently changes the trail state.
 *Severity:* Low.
 *Fix:* use the session flags (`_lastFlashFailed` and friends).
+
+*Fixed in:* commit `eeef17f`.
 
 **45. The "package delivered" dialog is shown directly on the UI thread while `IsFlashing` is true.** — `MainWindowViewModel.cs:6840`.
 *Gap:* every other dialog goes through `Dispatcher.InvokeAsync`; this one does not, and it blocks while the flash flag is still set.
