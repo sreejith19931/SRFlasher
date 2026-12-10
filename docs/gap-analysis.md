@@ -899,3 +899,41 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 
 *Fixed in:* commit `79526cc`.
 
+---
+
+## Screenshot review — v1.3.1 UI states
+
+Taken on 10 December 2026 from the Debug build on this PC. No phone was
+written to and no ROM was flashed.
+
+How each picture was made:
+
+- **Live window.** The app ran normally. Tabs, the queue and the ROM picker
+  were driven with Windows UI Automation. The three 60 MB test packages in
+  the ROM and queue shots are dummy `.zip` files with a bare `payload.bin`.
+- **No device.** The empty states were taken with a private adb server on
+  port 5099 (`ADB_MDNS_AUTO_CONNECT=0`), so the app saw zero devices while
+  any real phone stayed on the normal server.
+- **Dialogs.** The three dialog shots come from the app's own
+  `ConfirmDialog` class, loaded from `SRFlasher.exe` and shown with the Oled theme. The WIPE dialogs only open for an unlocked fastboot device, so they were not opened from the live window.
+- Every picture is 1300x950, the saved window size on this PC.
+
+| File | What it shows |
+|---|---|
+| `additional-files-queue-empty.png` | ADDITIONAL FILES, scrolled to the end. The FINISH & REBOOT / WIPE CACHE / WIPE DATA row, then the BATCH QUEUE card with no jobs: the "queue is empty" line and ADD CURRENT ROM, START QUEUE (disabled), CLEAR FINISHED, ABORT QUEUE. Sidebar reads No device / Disconnected. |
+| `additional-files-queue-jobs.png` | The same card with three queued jobs (build 1, build 2, nightly), each with its partition list, "Queued" state, move and remove buttons, and the "Added to queue" toast at the top right. |
+| `dialog-typed-wipe.png` | The second wipe dialog: FINAL CONFIRMATION, the "Type WIPE to enable the button" gate, an empty box and the disabled ERASE EVERYTHING button. |
+| `dialog-danger-wipe.png` | The first wipe dialog: CONFIRM FACTORY WIPE, the red WIPE DATA button next to CANCEL. |
+| `dialog-safe-default.png` | A harmless confirmation (Confirm Reboot) with REBOOT and CANCEL; the focus starts on CANCEL. |
+| `rom-tab-cannot-tell.png` | ROM tab with a payload zip loaded: THE PLAN, the chips, the file card with the orange "Device check: CANNOT TELL" chip, and the DATA chips. |
+| `rom-plan-chips.png` | Crop of THE PLAN and its slot/plan chips. |
+| `device-tab-empty.png` | DEVICE tab with no phone: the dashboard rows (mode, serial, slot, backups), the VERIFIED DEVICES chip and the top of RESCUE TOOLS. |
+| `device-mode-help.png` | The same tab with "PHONE NOT DETECTED? STEPS PER MODE" open and the OPEN DRIVER GUIDE button. |
+| `settings-tool-versions.png` | SETTINGS, top: the TOOLS card with the adb/fastboot version line and the FOUND status, then the theme and motion cards. |
+| `tour-first-step.png` | Step 1 of 5 of the guided tour over the settings page, with the dots, SKIP and NEXT. |
+
+Not captured: the welcome page's "PHONE FOUND — PERMISSION NEEDED" panel.
+It shows only while adb reports a phone as `unauthorized`, and only before
+the welcome page is left. No phone was in that state. To see it: connect a
+phone with USB debugging on, do not tap ALLOW, and start the app.
+
