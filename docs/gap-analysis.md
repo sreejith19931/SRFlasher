@@ -643,17 +643,23 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* High.
 *Fix:* add a `ci.yml` that builds and runs the regression gate on push and PR.
 
+*Fixed in:* commit `ea2c5a1`.
+
 **88. The release workflow builds with restore disabled, on packages that are not committed.** — `.github/workflows/release.yml:15`; `SRFlasher/SRFlasher.csproj` (HintPaths); `.gitignore:17-18`.
 *Gap:* the workflow runs `msbuild ... -restore:false`. `packages.config` lists eleven packages plus the ILRepack task, but `git ls-files packages` shows only 6 files. `System.Runtime.CompilerServices.Unsafe`, `Microsoft.Bcl.AsyncInterfaces`, `System.Threading.Channels` and `System.Threading.Tasks.Extensions` are referenced by HintPath and are not in the repo. `ILRepack` is also absent from `packages.config`.
 *Why it matters:* the Release build on a clean runner should fail on missing assemblies, so the release pipeline likely cannot produce the artifacts it promises. Locally it passes only because the folders exist.
 *Severity:* High.
 *Fix:* restore with `-t:Restore -p:RestorePackagesConfig=true`, add `ILRepack.Lib.MSBuild.Task` to `packages.config`, and stop committing binaries.
 
+*Fixed in:* commit `ea2c5a1`.
+
 **89. Nothing stamps the version from the tag.** — `SRFlasher/SRFlasher.csproj` (`ZipDirectory` asset name), `Properties/AssemblyInfo.cs:54-55`, `.github/workflows/release.yml`.
 *Gap:* the zip name is hardcoded `SRFlasher_v1.3_Portable.zip`, the assembly is fixed at `1.3.0`, and the tag is never compared with either.
 *Why it matters:* every later release overwrites the same asset name, and the About card can report a version that does not match the tag.
 *Severity:* High.
 *Fix:* pass `/p:Version=` from the tag, fail the build on a mismatch, and name the assets from `$(Version)`.
+
+*Fixed in:* commit `ea2c5a1`.
 
 **90. No test covers command building, slot choice, wipe or restore.** — `SRFlasher.Tests/Program.cs`.
 *Gap:* the 213 checks cover naming, routing, state classification, ROM identity, bundled tools, update-package validation, version parsing, backup stamps and batch-less slot tags. `FlashService` command construction, both-slot writes, `-w`, vbmeta flags, restore and mode transitions have none.
@@ -673,11 +679,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* cut `[1.3.1]` with a date and bump the assembly and asset versions.
 
+*Fixed in:* commit `ea2c5a1`.
+
 **93. The documented test counts are wrong.** — `README.md:57`, `:88`; `CONTRIBUTING.md:29`.
 *Gap:* the README says 59 tests twice and CONTRIBUTING says 103; the suite actually ran 213 checks.
 *Why it matters:* the one quality number users see is wrong, which weakens trust in the rest of the README.
 *Severity:* Medium.
 *Fix:* state the real count or drop the number and link the CI run.
+
+*Fixed in:* commit `ea2c5a1`.
 
 **94. The README download name does not exist.** — `README.md:81`.
 *Gap:* it tells users to get `SRFlasher_v1.0_Portable.zip`, while the build produces `SRFlasher_v1.3_Portable.zip`.
@@ -685,11 +695,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* use the stable `releases/latest/download/SRFlasher_AllInOne.exe` link the site already uses.
 
+*Fixed in:* commit `ea2c5a1`.
+
 **95. The bundled-tools test does not cover every embedded tool.** — `SRFlasher.Tests/Program.cs:261-279`; `SRFlasher.csproj` (embedded resources).
 *Gap:* the test asserts five tools, but the project also embeds `make_f2fs.exe`, `mke2fs.exe`, `mke2fs.conf` and the logos.
 *Why it matters:* a missing format helper breaks `fastboot -w` after the erase — the half-wiped case the csproj comment describes — and no test notices.
 *Severity:* Medium.
 *Fix:* assert every embedded tool and add a check that the `-w` helpers are present.
+
+*Fixed in:* commit `ea2c5a1`.
 
 **96. Releases are unsigned and have no checksum.** — `.github/workflows/release.yml`; website download.
 *Gap:* no `SHA256SUMS.txt` is published and the exe has no code signature.
