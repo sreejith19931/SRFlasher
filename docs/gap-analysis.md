@@ -187,6 +187,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* distinguish "matches", "does not match" and "cannot tell", and show the last one as an explicit warning in THE PLAN.
 
+*Fixed in:* commit `ee265cc`.
+
 **19. The flash pipeline does not validate the package itself.** — `FlashService.cs:1339`.
 *Gap:* `FlashRomAsync` does no kind, device or install-method check. Every caller can pass a payload ROM to the fastboot path or a package for another codename.
 *Why it matters:* safety depends on one caller in the view model, and the batch and backup paths do not repeat the check.
@@ -250,6 +252,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* the monitor can complete an install, or a slot check, on a different device and report it as the same session.
 *Severity:* Medium.
 *Fix:* end or suspend the session on a serial change during a run, reset probe/slot/fingerprint state, and log the change.
+
+*Fixed in:* commit `ee265cc`.
 
 **27. The batch queue exists in code but has no UI.** — `SRFlasher/Services/BatchOperationManager.cs`; `MainWindow.xaml.cs:1131-1145`, `:1961-1980`; `MainWindow.xaml` (no binding).
 *Gap:* the manager, the view-model commands and the persisted `BatchQueue` setting are all present, but no control binds them. Users cannot reach the feature, and the code is untested and unmaintained.
@@ -359,6 +363,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* keep the button disabled with `DeviceDashboardRefreshReason` instead.
 
+*Fixed in:* commit `ee265cc`.
+
 **41. Entering sideload mode is announced before it happens.** — `MainWindowViewModel.cs:8149`.
 *Gap:* the success message comes from the adb command alone; the code does not wait for the device to report sideload.
 *Why it matters:* the next step can start before the phone is ready, and the app claims a mode the phone is not in.
@@ -372,6 +378,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* the user sees success and does not know the phone is still in the bootloader.
 *Severity:* Low.
 *Fix:* use a warning toast and name the manual action.
+
+*Fixed in:* commit `ee265cc`.
 
 **43. The both-slots option is gated on the file name, not the header.** — `MainWindowViewModel.cs:2312`.
 *Gap:* `AdditionalImageBothSlotsVisible` uses the name guess, not `EffectiveAdditionalImagePartition`.
@@ -394,6 +402,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* no ABORT is possible at that moment, and a cross-thread exception can occur.
 *Severity:* Low.
 *Fix:* marshal it like the other dialogs and show it after the slot check starts.
+
+*Fixed in:* commit `ee265cc`.
 
 **46. The post-session backup task is fire-and-forget.** — `MainWindowViewModel.cs:2940`.
 *Gap:* `var backupTask = BackupCriticalPartitionsAsync();` is never awaited and never observed.
@@ -496,6 +506,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* the wrong boot image can be written, and a silent no-op is reported as done.
 *Severity:* Low.
 *Fix:* offer a list of backups and verify the restore output.
+
+*Fixed in:* commit `ee265cc`.
 
 ### D. Device, drivers and tools
 
