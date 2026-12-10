@@ -333,6 +333,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* shorten the timeouts and move the probe off the monitor path.
 
+*Fixed in:* commit `bfd6954`.
+
 **37. The partition override is not checked against the whitelist.** — `MainWindowViewModel.cs:2455`, `:2507`.
 *Gap:* `FlashDroppedImageAsync(partitionOverride)` uses the string without the `SafePartitionRegex` check that `FlashAdditionalFilesAsync` applies.
 *Why it matters:* the dialog is meant to be the only source, but the entry point is public and any string can reach `fastboot flash`.
@@ -418,6 +420,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* an unhandled exception on the UI thread can end the app in the middle of an install.
 *Severity:* Low.
 *Fix:* wrap the loops and return `false` with a clear log line on cancel.
+
+*Fixed in:* commit `bfd6954`.
 
 ### C. Backup and restore
 
@@ -612,6 +616,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* a screen reader never announces progress or a failure, which this app depends on.
 *Severity:* Medium.
 *Fix:* name the progress/status region, add `AutomationProperties.LiveSetting=Assertive` for errors, and add access keys to the main actions.
+
+*Fixed in:* commit `bfd6954`.
 
 **72. The welcome page has no "unauthorized" or "no driver" state.** — `MainWindow.xaml:3308-3400`.
 *Gap:* it handles only "no device" and "device".
@@ -862,6 +868,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* the public download page can advertise a different state than the release.
 *Severity:* Low.
 *Fix:* generate the changelog and version from `CHANGELOG.md` at build time.
+
+*Fixed in:* commit `bfd6954`.
 
 **104. The test harness cannot survive one crash.** — `SRFlasher.Tests/Program.cs`.
 *Gap:* a hand-rolled console runner with global counters and no per-group `try/catch`; one unhandled exception aborts every remaining check.
