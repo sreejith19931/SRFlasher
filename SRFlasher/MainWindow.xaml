@@ -2842,6 +2842,9 @@
             <Border x:Name="TourOverlay" Grid.Row="0" Grid.RowSpan="2" Panel.ZIndex="45"
                     Background="{DynamicResource PanelBackground}" Opacity="0.97"
                     Visibility="{Binding TourVisibility}" Focusable="True"
+                    KeyboardNavigation.TabNavigation="Cycle"
+                    KeyboardNavigation.ControlTabNavigation="Cycle"
+                    KeyboardNavigation.DirectionalNavigation="Cycle"
                     AutomationProperties.Name="First-run guided tour">
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
                     <TextBlock Text="{Binding TourStepIndicator}" Foreground="{DynamicResource TextSecondary}"

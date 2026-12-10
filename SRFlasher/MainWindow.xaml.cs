@@ -68,6 +68,18 @@ namespace SRFlasher
             DataContext = _viewModel;
             _viewModel.ApplySavedWindowBounds(this);
 
+            // The tour covers the window; move keyboard focus into it so Tab
+            // cannot reach controls the user cannot see, and give focus back
+            // when it closes.
+            _viewModel.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName != nameof(MainWindowViewModel.TourVisibility)) return;
+                if (_viewModel.TourVisibility == Visibility.Visible)
+                    Dispatcher.BeginInvoke(new Action(() => TourOverlay.Focus()));
+                else if (TourOverlay.IsKeyboardFocusWithin)
+                    Dispatcher.BeginInvoke(new Action(() => BtnFlash.Focus()));
+            };
+
             // Follow new log entries while the user is scrolled to the bottom.
             _viewModel.FilteredLogs.CollectionChanged += (s, e) =>
             {
@@ -393,8 +405,6 @@ namespace SRFlasher
 
 
         // Sidebar - interface mode (Simple / Expert) for the collapsed rail.
-        private void BtnModeSimple_Click(object sender, RoutedEventArgs e) => _viewModel.IsExpertMode = false;
-        private void BtnModeExpert_Click(object sender, RoutedEventArgs e) => _viewModel.IsExpertMode = true;
 
         // G5: shortcuts overlay close button.
         private void BtnCloseShortcuts_Click(object sender, RoutedEventArgs e)
@@ -796,12 +806,6 @@ namespace SRFlasher
             => _viewModel.SetAllPartitions(false);
 
         // ROM Selection Tab - Reboot Button
-        private async void BtnReboot_Click(object sender, RoutedEventArgs e)
-        {
-            if (!Confirm("Reboot the device to the bootloader?", "Confirm Reboot"))
-                return;
-            await _viewModel.RebootToBootloaderAsync();
-        }
 
         // ROM Selection Tab - install a package that has to run from recovery
         private async void BtnInstallRomRecovery_Click(object sender, RoutedEventArgs e)
@@ -918,29 +922,6 @@ namespace SRFlasher
         }
 
         // Additional Files Tab - Flash Additional Files
-        private async void BtnAddAdditional_Click(object sender, RoutedEventArgs e)
-        {
-            var openFileDialog = new OpenFileDialog
-            {
-                Title = "Select Additional Image Files",
-                Filter = "Image Files (*.img)|*.img|All Files (*.*)|*.*",
-                Multiselect = true
-            };
-
-            if (openFileDialog.ShowDialog() != true)
-                return;
-
-            // Build and confirm the file -> partition mapping.
-            var mapping = string.Join("\n", openFileDialog.FileNames.Select(f =>
-                $"  {Path.GetFileName(f)}  ->  {Path.GetFileNameWithoutExtension(f).ToLowerInvariant()}"));
-
-            if (!Confirm("This will flash the following files via fastboot. " +
-                         "Each file name must match the target partition:\n\n" + mapping +
-                         "\n\nContinue?", "Confirm Additional Flash"))
-                return;
-
-            await _viewModel.FlashAdditionalFilesAsync(openFileDialog.FileNames.ToList());
-        }
 
         // Additional Files Tab - Reboot to Recovery
         private async void BtnRebootRecovery_Click(object sender, RoutedEventArgs e)
@@ -1294,46 +1275,10 @@ namespace SRFlasher
         }
 
         // Additional Files Tab - Apply update via ADB sideload
-        private async void BtnSideload_Click(object sender, RoutedEventArgs e)
-        {
-            var openFileDialog = new OpenFileDialog
-            {
-                Title = "Select Update Package for Sideload (GAPPS, Magisk, kernel zip…)",
-                Filter = "Update Packages (*.zip)|*.zip|All Files (*.*)|*.*",
-                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
-            };
-
-            if (openFileDialog.ShowDialog() != true)
-                return;
-
-            var modeNote = _viewModel.ChkWipeDataBeforeFlash ? "" :
-                "\n\nIf the device is not in sideload mode yet, the app will reboot it " +
-                "there automatically (system → recovery → sideload).";
-
-            if (!Confirm($"Apply '{Path.GetFileName(openFileDialog.FileName)}' via ADB sideload?" + modeNote,
-                         "Confirm Sideload"))
-                return;
-
-            await _viewModel.SideloadUpdateAsync(openFileDialog.FileName, allowRebootChain: true);
-        }
 
         // ==================== Custom recovery & migration (R1/R2) ====================
 
         // Custom Recovery - browse for a recovery .img (or .zip sideload package)
-        private void BtnBrowseRecovery_Click(object sender, RoutedEventArgs e)
-        {
-            var openFileDialog = new OpenFileDialog
-            {
-                Title = "Select Recovery Image (TWRP / OrangeFox)",
-                Filter = "Recovery Images (*.img;*.zip)|*.img;*.zip|All Files (*.*)|*.*",
-                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
-            };
-
-            if (openFileDialog.ShowDialog() == true)
-            {
-                _viewModel.RecoveryFilePath = openFileDialog.FileName;
-            }
-        }
 
         // ---------- ADDITIONAL FILES: unified drop/browse file slot ----------
         private void AdditionalDropZone_DragOver(object sender, DragEventArgs e)
@@ -1959,56 +1904,12 @@ namespace SRFlasher
         }
 
         // Sideload the .zip currently selected in the recovery picker (GAPPS/Magisk/add-on).
-        private async void BtnSideloadRecoveryZip_Click(object sender, RoutedEventArgs e)
-        {
-            var path = _viewModel.RecoveryFilePath;
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) ||
-                !Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase))
-            {
-                Dialogs.ConfirmDialog.Show(this, "Select a ZIP package",
-                    "Select a .zip package first. Recovery .img files are booted or flashed, not sideloaded.",
-                    "OK", null, danger: false);
-                return;
-            }
-
-            if (!Confirm($"Sideload '{Path.GetFileName(path)}'?\\n\\n" +
-                         "The app may reboot through recovery into sideload. Follow any on-device prompts if your recovery requires them.",
-                         "Confirm ZIP Sideload"))
-                return;
-
-            await _viewModel.SideloadUpdateAsync(path, allowRebootChain: true);
-        }
 
         // Custom Recovery - temp-boot the selected recovery image (fastboot boot)
-        private async void BtnBootRecovery_Click(object sender, RoutedEventArgs e)
-        {
-            if (!Confirm($"Boot '{Path.GetFileName(_viewModel.RecoveryFilePath)}' temporarily via fastboot boot?",
-                         "Confirm Boot Recovery"))
-                return;
-
-            await _viewModel.BootRecoveryImageAsync();
-        }
 
         // Custom Recovery - flash the selected recovery image permanently
-        private async void BtnFlashRecovery_Click(object sender, RoutedEventArgs e)
-        {
-            if (!Confirm($"Install '{Path.GetFileName(_viewModel.RecoveryFilePath)}' to the recovery partition?\n\n" +
-                         "Note: on A/B devices only the active slot's recovery is replaced.",
-                         "Confirm Flash Recovery"))
-                return;
-
-            await _viewModel.FlashRecoveryImageAsync();
-        }
 
         // Sideload entry - reboot the ADB device into sideload mode
-        private async void BtnEnterSideload_Click(object sender, RoutedEventArgs e)
-        {
-            if (!Confirm("Reboot the device into sideload mode (recovery → 'Apply update from ADB')?",
-                         "Confirm Enter Sideload"))
-                return;
-
-            await _viewModel.EnterSideloadModeAsync();
-        }
 
         // Migration safety - full factory wipe (fastboot -w). Double confirmation.
         private async void BtnWipeData_Click(object sender, RoutedEventArgs e)
