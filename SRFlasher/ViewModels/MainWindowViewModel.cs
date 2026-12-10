@@ -6274,16 +6274,55 @@ namespace SRFlasher.ViewModels
         /// <summary>
         /// Restore the main window size and position from settings.
         /// </summary>
+        /// <summary>
+        /// A restored window must fit the work area. A window taller than the
+        /// screen pushed the page's last button (INSTALL ROM) below it.
+        /// </summary>
+        public static double FitWindowDimension(double desired, double minimum, double maximum)
+        {
+            if (maximum < minimum) maximum = minimum;
+            if (double.IsNaN(desired) || double.IsInfinity(desired)) desired = minimum;
+            return Math.Max(minimum, Math.Min(desired, maximum));
+        }
+
+        /// <summary>
+        /// Fit a window rectangle inside the work area, in whatever unit both
+        /// rectangles share (the app calls it with physical pixels, because a
+        /// saved 760 DIP size became 950 px at a 125% UI scale and hung off the
+        /// bottom of an 864 px display).
+        /// </summary>
+        public static FittedWindowRect FitWindowRect(int left, int top, int width, int height,
+            int workLeft, int workTop, int workWidth, int workHeight)
+        {
+            var w = Math.Min(width, workWidth);
+            var h = Math.Min(height, workHeight);
+            var x = Math.Max(workLeft, Math.Min(left, workLeft + workWidth - w));
+            var y = Math.Max(workTop, Math.Min(top, workTop + workHeight - h));
+            return new FittedWindowRect { Left = x, Top = y, Width = w, Height = h };
+        }
+
+        /// <summary>A window rectangle, in the unit its inputs used.</summary>
+        public struct FittedWindowRect
+        {
+            public double Left;
+            public double Top;
+            public double Width;
+            public double Height;
+        }
+
         public void ApplySavedWindowBounds(Window window)
         {
             try
             {
                 var s = Properties.Settings.Default;
-                if (s.WindowWidth >= window.MinWidth && s.WindowHeight >= window.MinHeight)
-                {
-                    window.Width = s.WindowWidth;
-                    window.Height = s.WindowHeight;
-                }
+                var work = SystemParameters.WorkArea;
+
+                // Never bigger than the work area: the window footer and the
+                // page's last button must stay on screen.
+                var width = s.WindowWidth >= window.MinWidth ? s.WindowWidth : window.Width;
+                var height = s.WindowHeight >= window.MinHeight ? s.WindowHeight : window.Height;
+                window.Width = FitWindowDimension(width, window.MinWidth, work.Width - 8);
+                window.Height = FitWindowDimension(height, window.MinHeight, work.Height - 8);
 
                 if (s.WindowTop != 0 || s.WindowLeft != 0)
                 {
@@ -6300,6 +6339,11 @@ namespace SRFlasher.ViewModels
                         window.Top = s.WindowTop;
                     }
                 }
+
+                // Keep the whole window inside the work area, not just its
+                // top-left corner.
+                window.Left = FitWindowDimension(window.Left, work.Left, work.Right - window.Width);
+                window.Top = FitWindowDimension(window.Top, work.Top, work.Bottom - window.Height);
             }
             catch (Exception ex)
             {

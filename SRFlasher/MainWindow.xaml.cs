@@ -643,11 +643,48 @@ namespace SRFlasher
                 effective == ThemeManager.ThemeMode.Dark || effective == ThemeManager.ThemeMode.Oled);
         }
 
+        // A saved window size can be taller than the screen once Windows scales
+        // it: 760 DIPs at 125% is 950 px, more than this 864 px display, and the
+        // ROM page's last button sat below the bottom edge. Fit the real window
+        // to the real work area after it exists.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect rect);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+        private void FitWindowToWorkArea()
+        {
+            if (WindowState != WindowState.Normal) return;
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var current)) return;
+
+            var work = SystemParameters.WorkArea;
+            var fitted = MainWindowViewModel.FitWindowRect(
+                current.Left, current.Top, current.Right - current.Left, current.Bottom - current.Top,
+                (int)work.Left, (int)work.Top, (int)work.Width, (int)work.Height);
+
+            if (fitted.Left == current.Left && fitted.Top == current.Top &&
+                fitted.Width == current.Right - current.Left && fitted.Height == current.Bottom - current.Top)
+            {
+                return;
+            }
+
+            _viewModel.Log($"[UI] Window fitted to the screen: {fitted.Width}x{fitted.Height} px.");
+            SetWindowPos(hwnd, IntPtr.Zero, (int)fitted.Left, (int)fitted.Top,
+                (int)fitted.Width, (int)fitted.Height, 0x0014); // no z-order change, no activation
+        }
+
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
             // Gentle fade-in on startup.
             BeginAnimation(Window.OpacityProperty,
                 new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(250)));
+
+            FitWindowToWorkArea();
 
             // Windows (UIPI) silently blocks drag & drop from a non-elevated
             // Explorer into an elevated process. Say so once instead of leaving

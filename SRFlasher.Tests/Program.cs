@@ -372,6 +372,7 @@ namespace SRFlasher.Tests
             group(SingleImageValidationTests);
             group(DashboardAndPlanChipTests);
             group(TourTextTests);
+            group(WindowFitTests);
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
@@ -890,6 +891,32 @@ namespace SRFlasher.Tests
                 first.Contains("ROM → ADDITIONAL FILES → DEVICE → LOGS → SETTINGS"));
             Check("tour: step 1 includes SETTINGS", first.Contains("SETTINGS"));
             Check("tour: step 1 names no FLASH tab", !first.Contains("FLASH →"));
+        }
+
+        // A restored window taller than the screen pushed INSTALL ROM below it.
+        private static void WindowFitTests()
+        {
+            Console.WriteLine("--- window fitted to the work area ---");
+            Check("window: a taller-than-screen height is clamped",
+                SRFlasher.ViewModels.MainWindowViewModel.FitWindowDimension(950, 620, 808) == 808);
+            Check("window: a height that fits is kept",
+                SRFlasher.ViewModels.MainWindowViewModel.FitWindowDimension(760, 620, 808) == 760);
+            Check("window: never smaller than the minimum",
+                SRFlasher.ViewModels.MainWindowViewModel.FitWindowDimension(300, 620, 808) == 620);
+            Check("window: a work area smaller than the minimum wins",
+                SRFlasher.ViewModels.MainWindowViewModel.FitWindowDimension(900, 620, 500) == 620);
+            Check("window: a broken saved value falls back to the minimum",
+                SRFlasher.ViewModels.MainWindowViewModel.FitWindowDimension(double.NaN, 620, 808) == 620);
+
+            // 1300x950 at 298,70 is what this PC's 125% scale made of the saved
+            // 1040x760 size on an 864 px screen.
+            var tall = SRFlasher.ViewModels.MainWindowViewModel.FitWindowRect(298, 70, 1300, 950, 0, 0, 1536, 816);
+            Check("window rect: a taller window is cut to the work area", tall.Height == 816);
+            Check("window rect: it is pulled back inside the screen", tall.Top == 0 && tall.Left == 236);
+
+            var fits = SRFlasher.ViewModels.MainWindowViewModel.FitWindowRect(100, 50, 1040, 760, 0, 0, 1536, 816);
+            Check("window rect: a window that fits is left alone",
+                fits.Left == 100 && fits.Top == 50 && fits.Width == 1040 && fits.Height == 760);
         }
 
         private static void UpdateVersionTests()
