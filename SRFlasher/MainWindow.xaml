@@ -1272,6 +1272,10 @@
                                                 </Border>
                                                 <Border CornerRadius="10" Background="{DynamicResource ControlInputBg}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1"
                                                         Padding="8,3" Margin="0,0,6,0">
+                                                    <TextBlock Text="{Binding RomPlanSlotChip}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/>
+                                                </Border>
+                                                <Border CornerRadius="10" Background="{DynamicResource ControlInputBg}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1"
+                                                        Padding="8,3" Margin="0,0,6,0">
                                                     <TextBlock Text="{Binding RomPlanWipeChip}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/>
                                                 </Border>
                                                 <Border CornerRadius="10" Background="{DynamicResource ControlInputBg}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1"

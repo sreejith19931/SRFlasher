@@ -873,10 +873,12 @@ namespace SRFlasher
             }
 
             var partitions = string.Join(", ", _viewModel.GetFlashPartitions());
+            // Name what the choice really controls: stage 1's boot chain. A
+            // payload ROM's own installer writes the inactive slot and switches.
             var slotNote = _viewModel.SlotChoice == "Both"
-                ? "\n• Target slots: BOTH (A and B)"
-                : _viewModel.SlotChoice == "Auto" ? "\n• Target slot: active slot (auto)"
-                : $"\n• Target slot: {_viewModel.SlotChoice}";
+                ? "\n• Stage-1 boot-chain slot: BOTH (A and B)"
+                : _viewModel.SlotChoice == "Auto" ? "\n• Stage-1 boot-chain slot: active slot (auto)"
+                : $"\n• Stage-1 boot-chain slot: {_viewModel.SlotChoice}";
 
             var wipeNote = _viewModel.ChkWipeDataBeforeFlash
                 ? "\nWARNING: CLEAN FLASH — ALL USER DATA (apps, photos, settings) WILL BE ERASED (fastboot -w) BEFORE flashing."

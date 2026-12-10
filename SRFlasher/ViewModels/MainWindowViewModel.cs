@@ -579,7 +579,7 @@ namespace SRFlasher.ViewModels
                 ? Visibility.Visible : Visibility.Collapsed;
 
         public bool RomSideloadEnabled => !IsFlashing && !string.IsNullOrWhiteSpace(SelectedFilePath) &&
-            !string.IsNullOrWhiteSpace(CurrentDeviceSerial);
+            (IsModeAdb || (IsFastbootMode && IsRecoveryImg(_recoveryFilePath)));
 
         public string RomSideloadReason
         {
@@ -589,6 +589,8 @@ namespace SRFlasher.ViewModels
                 if (string.IsNullOrWhiteSpace(SelectedFilePath)) return "Select a ROM package first";
                 if (string.IsNullOrWhiteSpace(CurrentDeviceSerial))
                     return "Connect the device (ADB, recovery or fastboot) to install from recovery";
+                if (!IsModeAdb && !(IsFastbootMode && IsRecoveryImg(_recoveryFilePath)))
+                    return "The phone is in fastboot and no recovery .img is selected — add one, or boot a recovery first";
                 return "Reboot through recovery into sideload and apply this package";
             }
         }
@@ -689,6 +691,11 @@ namespace SRFlasher.ViewModels
         private string _romPlanAfterChip = string.Empty;
         public string RomPlanAfterChip { get => _romPlanAfterChip; private set => SetField(ref _romPlanAfterChip, value); }
 
+        // The slot the write will target. Simple mode showed no slot at all,
+        // which is the one fact an A/B flash depends on.
+        private string _romPlanSlotChip = string.Empty;
+        public string RomPlanSlotChip { get => _romPlanSlotChip; private set => SetField(ref _romPlanSlotChip, value); }
+
         // A full ROM installed dirty only works when the package is an update of
         // the ROM already on the phone. The package's family lives inside
         // payload.bin and cannot be read without a full extraction, so this states
@@ -719,6 +726,12 @@ namespace SRFlasher.ViewModels
 
             OnPropertyChanged(nameof(RomWipeCaution));
             OnPropertyChanged(nameof(RomWipeCautionVisibility));
+
+            RomPlanSlotChip = !IsAbDevice
+                ? "NO A/B SLOTS"
+                : RomIsPayloadOta
+                    ? "STAGE 2: INACTIVE SLOT, THEN SWITCH"
+                    : "SLOT: " + (_currentActiveSlot == "A" ? "A" : _currentActiveSlot == "B" ? "B" : "UNKNOWN");
 
             RomPlanAfterChip = RomIsPayloadOta
                 ? "AFTER ROM: REBOOTS ITSELF"
@@ -1111,8 +1124,13 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(RecoveryStockRestoreReason));
             OnPropertyChanged(nameof(RecoveryBackupText));
             OnPropertyChanged(nameof(RecoveryBackupVisibility));
-            ScanRecoveryBackup();
-            ScanCriticalBackup();
+            var scanKey = _currentPhoneMode + "|" + (CurrentDeviceSerial ?? string.Empty);
+            if (scanKey != _backupScanKey)
+            {
+                _backupScanKey = scanKey;
+                ScanRecoveryBackup();
+                ScanCriticalBackup();
+            }
             OnPropertyChanged(nameof(CriticalBackupStampDisplay));
             OnPropertyChanged(nameof(EraseFrpEnabled));
             OnPropertyChanged(nameof(EraseFrpReason));
@@ -1224,7 +1242,8 @@ namespace SRFlasher.ViewModels
                     OnPropertyChanged(nameof(SlotB));
                     OnPropertyChanged(nameof(SlotBoth));
                     RaiseRomPlan();
-                    Log($"[Slot] Target slot: {(value == "Auto" ? "auto (active slot)" : value)}");
+                    Log($"[Slot] Stage-1 boot-chain slot: {(value == "Auto" ? "auto (active slot)" : value)}" +
+                        " — a payload ROM's stage 2 installs to the inactive slot and switches to it.");
                 }
             }
         }
@@ -6245,6 +6264,10 @@ namespace SRFlasher.ViewModels
         // orchestrator to decide whether stage 2 may start.
         private bool _lastFlashFailed = false;
 
+        // Cache key for the backup-folder scan (mode + serial). The 2 s monitor
+        // tick used to enumerate the folders every time.
+        private string _backupScanKey;
+
         // ==================== Tools status (sidebar) ====================
         private bool _toolAdbReady, _toolFastbootReady, _toolDumperReady;
 
@@ -6662,6 +6685,10 @@ namespace SRFlasher.ViewModels
                 Log($"[ERROR] {ex.Message}");
                 BatchOperationManager.Instance.UpdateJobStatus(job.Id, RomFlashJob.JobStatus.Failed, ex.Message);
                 UpdateProgress(0, "Flash error");
+                // Same cleanup as the failure branch: a thrown exception used
+                // to leave the footer "waiting for recovery" and a later
+                // sideload could auto-apply a ROM that already failed.
+                SetRomInstallWaitingRecovery(false);
                 RomStepText = "Flash failed — see the LOGS tab for details, then retry.";
                 _lastFlashSummary = "Last flash FAILED — see the LOGS tab.";
                 UpdateStepTrail();
@@ -6793,6 +6820,13 @@ namespace SRFlasher.ViewModels
                 Log(result.Success ? $"[✓] {result.Message}" : $"[ERROR] {result.Message}");
                 if (!result.Success && !string.IsNullOrWhiteSpace(result.TechnicalDetails))
                     Log($"    {result.TechnicalDetails}");
+                if (!result.Success)
+                {
+                    // A failed transfer used to reach the log only; the banner
+                    // kept saying "Installing …".
+                    RomStepText = "Sideload failed — the reason is on the LOGS tab. Nothing else will be applied.";
+                    ShowToast("Error", "Sideload failed", result.Message);
+                }
                 // Remember the outcome of a stage-1 attempt: the adb link can
                 // drop right as the package finishes (the device reboots),
                 // which adb reports as an error even on success.
@@ -8062,12 +8096,19 @@ namespace SRFlasher.ViewModels
                 try
                 {
                     Log("[Cache] Wiping cache and dalvik via the twrp CLI...");
-                    var output = await GetCombinedToolOutputAsync(
-                        ToolPathResolver.GetToolPath("adb"),
-                        "-s \"" + CurrentDeviceSerial + "\" shell twrp wipe cache && -s \"" + CurrentDeviceSerial + "\" shell twrp wipe dalvik",
+                    // Two separate calls: '&&' is not a shell here, so adb would
+                    // forward it as remote text and the dalvik wipe never ran.
+                    var adbTool = ToolPathResolver.GetToolPath("adb");
+                    var cacheOut = await GetCombinedToolOutputAsync(adbTool,
+                        "-s \"" + CurrentDeviceSerial + "\" shell twrp wipe cache",
                         TimeSpan.FromMinutes(5), AbortToken);
-                    var oLower = (output ?? "").ToLowerInvariant();
-                    var failed = oLower.Contains("failed") || (output ?? "").Contains("E:");
+                    var dalvikOut = await GetCombinedToolOutputAsync(adbTool,
+                        "-s \"" + CurrentDeviceSerial + "\" shell twrp wipe dalvik",
+                        TimeSpan.FromMinutes(5), AbortToken);
+                    var output = (cacheOut ?? "") + Environment.NewLine + (dalvikOut ?? "");
+                    var oLower = output.ToLowerInvariant();
+                    var failed = oLower.Contains("failed") || output.Contains("E:") ||
+                        string.IsNullOrWhiteSpace(cacheOut) || string.IsNullOrWhiteSpace(dalvikOut);
                     Log(!string.IsNullOrWhiteSpace(output) ? output.Trim() : "[Cache] (no CLI output)");
                     if (!failed)
                         Log("[✓] Cache and dalvik wiped via the twrp CLI.");
