@@ -1,4 +1,6 @@
+using System;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Input;
 
 namespace SRFlasher.Dialogs
@@ -10,9 +12,15 @@ namespace SRFlasher.Dialogs
     /// </summary>
     public partial class ConfirmDialog : Window
     {
-        private ConfirmDialog(string title, string message, string confirmText, string cancelText, bool danger)
+        private readonly string _requireText;
+
+        private ConfirmDialog(string title, string message, string confirmText, string cancelText,
+            bool danger, string requireText)
         {
             InitializeComponent();
+            _requireText = requireText;
+            // Never taller than the work area: the buttons stay on screen.
+            MaxHeight = SystemParameters.WorkArea.Height * 0.92;
 
             TitleText.Text = title;
             Title = title;
@@ -52,6 +60,14 @@ namespace SRFlasher.Dialogs
             ConfirmButton.Content = confirmText;
             CancelButton.Content = cancelText;
             ConfirmButton.Style = (Style)FindResource(danger ? "DialogDangerButton" : "DialogButton");
+            // The button's accessible name must say what it does, not "Confirm".
+            AutomationProperties.SetName(ConfirmButton, confirmText);
+            if (!string.IsNullOrEmpty(requireText))
+            {
+                TypedRow.Visibility = Visibility.Visible;
+                TypedHint.Text = "Type " + requireText + " to enable the button.";
+                ConfirmButton.IsEnabled = false;
+            }
             if (string.IsNullOrEmpty(cancelText))
             {
                 // OK-only popup: hide Cancel, Enter and Esc both confirm.
@@ -63,7 +79,19 @@ namespace SRFlasher.Dialogs
             // Safe default: focus sits on the non-destructive action, so Enter
             // confirms only after the user deliberately moves to that button.
             // OK-only popups focus the single button instead.
-            Loaded += (s, e) => (string.IsNullOrEmpty(cancelText) ? ConfirmButton : CancelButton).Focus();
+            Loaded += (s, e) =>
+            {
+                if (!string.IsNullOrEmpty(requireText))
+                    TypedBox.Focus();
+                else
+                    (string.IsNullOrEmpty(cancelText) ? ConfirmButton : CancelButton).Focus();
+            };
+        }
+
+        private void TypedBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        {
+            // Exact match, case-sensitive: the word is a deliberate act.
+            ConfirmButton.IsEnabled = string.Equals(TypedBox.Text, _requireText, StringComparison.Ordinal);
         }
 
         /// <summary>
@@ -71,9 +99,11 @@ namespace SRFlasher.Dialogs
         /// Closing the window any other way counts as cancel.
         /// </summary>
         public static bool Show(Window owner, string title, string message,
-            string confirmText = "Yes", string cancelText = "No", bool danger = true)
+            string confirmText = "Yes", string cancelText = "No", bool danger = false,
+            string requireText = null)
         {
-            var dialog = new ConfirmDialog(title, message, confirmText, cancelText, danger);
+            if (danger && confirmText == "Yes") confirmText = "CONTINUE";
+            var dialog = new ConfirmDialog(title, message, confirmText, cancelText, danger, requireText);
             if (owner != null && owner.IsLoaded)
                 dialog.Owner = owner;
             else

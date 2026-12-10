@@ -60,6 +60,9 @@
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Bg" Property="BorderThickness" Value="1.5"/>
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.4"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -71,6 +74,7 @@
         <Grid Width="460">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
@@ -85,19 +89,34 @@
                     <Button Content="✕" Style="{StaticResource DialogButton}" Width="26" Height="24"
                             MinWidth="0" Padding="0" FontSize="10"
                             HorizontalAlignment="Right" VerticalAlignment="Center"
-                            Click="Cancel_Click" ToolTip="Cancel"/>
+                            Click="Cancel_Click" ToolTip="Cancel"
+                            AutomationProperties.Name="Cancel and close"/>
                 </Grid>
             </Border>
 
-            <TextBlock x:Name="MessageText" Grid.Row="1" Margin="20,14,20,2"
-                       TextWrapping="Wrap"/>
+            <!-- Long guided-root texts must scroll, not push the buttons off a
+                 768 px screen at 150% scaling. -->
+            <ScrollViewer Grid.Row="1" MaxHeight="380" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <TextBlock x:Name="MessageText" Margin="20,14,20,2" TextWrapping="Wrap"/>
+            </ScrollViewer>
 
-            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12,20,14">
+            <StackPanel x:Name="TypedRow" Grid.Row="2" Margin="20,10,20,0" Visibility="Collapsed">
+                <TextBlock x:Name="TypedHint" Foreground="{DynamicResource TextSecondary}"
+                           FontSize="11.5" TextWrapping="Wrap"/>
+                <TextBox x:Name="TypedBox" Height="32" Margin="0,6,0,0" FontFamily="Consolas, Cascadia Code"
+                         TextChanged="TypedBox_TextChanged"
+                         AutomationProperties.Name="Type the word to confirm"/>
+            </StackPanel>
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12,20,14">
                 <!-- Enter and Esc both cancel; confirming always takes a click. -->
                 <Button x:Name="CancelButton" Content="No" Style="{StaticResource DialogButton}"
-                        IsCancel="True" IsDefault="True" Margin="0,0,10,0"/>
-                <Button x:Name="ConfirmButton" Content="Yes" Style="{StaticResource DialogDangerButton}"
-                        Click="Confirm_Click"/>
+                        IsCancel="True" IsDefault="True" Margin="0,0,10,0"
+                        AutomationProperties.Name="Cancel"/>
+                <Button x:Name="ConfirmButton" Content="Yes" Style="{StaticResource DialogButton}"
+                        Click="Confirm_Click"
+                        AutomationProperties.Name="Confirm"/>
             </StackPanel>
         </Grid>
     </Border>

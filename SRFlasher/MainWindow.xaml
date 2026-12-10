@@ -381,6 +381,13 @@
         </Style>
 
         <!-- Ghost: neutral outline (secondary actions) -->
+        <!-- Destructive secondary action: reads as dangerous without the full
+             red fill of WIPE DATA, so the hierarchy stays clear. -->
+        <Style x:Key="DangerGhostButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Foreground" Value="{DynamicResource DangerFg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerRed}"/>
+            <Setter Property="Background" Value="{DynamicResource DangerTintBg}"/>
+        </Style>
         <!-- Mini ghost button for batch row controls (chevrons + remove): 26x24 keeps the
              glyph readable and the hit target usable in the dense queue rows. -->
         <Style x:Key="MiniGhostButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
@@ -1944,7 +1951,7 @@
                                     <StackPanel>
                                         <TextBlock Text="{Binding RecoveryBackupText}" FontSize="10"
                                                    Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                                        <Button x:Name="BtnRestoreStockRecovery" Style="{StaticResource GhostButton}"
+                                        <Button x:Name="BtnRestoreStockRecovery" Style="{StaticResource DangerGhostButton}"
                                                 Height="30" FontSize="11" Padding="14,0" Margin="0,8,0,0"
                                                 HorizontalAlignment="Left"
                                                 Content="RESTORE STOCK RECOVERY"
@@ -1974,7 +1981,7 @@
                                             <Button x:Name="BtnOpenBackupsFolder" Style="{StaticResource GhostButton}"
                                                     Height="26" FontSize="10" Padding="10,0"
                                                     Content="OPEN FOLDER" Click="BtnOpenBackupsFolder_Click"/>
-                                            <Button x:Name="BtnDeleteOldBackups" Style="{StaticResource GhostButton}"
+                                            <Button x:Name="BtnDeleteOldBackups" Style="{StaticResource DangerGhostButton}"
                                                     Height="26" FontSize="10" Padding="10,0" Margin="8,0,0,0"
                                                     Content="DELETE OLD SETS" Click="BtnDeleteOldBackups_Click"
                                                     IsEnabled="{Binding RecoveryBackupExists}"/>
@@ -2113,7 +2120,7 @@
                                         Click="BtnFinish_Click" IsEnabled="{Binding FinishRebootEnabled}" ToolTip="{Binding FinishRebootReason}">
                                     <TextBlock><Run Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="13"/><Run Text="   FINISH &amp; REBOOT"/></TextBlock>
                                 </Button>
-                                <Button x:Name="BtnRescue" Style="{StaticResource GhostButton}" Height="34" MinWidth="140" Margin="12,0,0,0"
+                                <Button x:Name="BtnRescue" Style="{StaticResource DangerGhostButton}" Height="34" MinWidth="140" Margin="12,0,0,0"
                                         IsEnabled="{Binding WipeCacheEnabled}" ToolTip="{Binding WipeCacheReason}" Click="BtnRescue_Click">
                                     <TextBlock><Run Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="13"/><Run Text="   WIPE CACHE"/></TextBlock>
                                 </Button>
@@ -2253,15 +2260,15 @@
                                     <TextBlock Text="Small targeted repairs for a stuck device — hover any button for exactly what it touches."
                                                Style="{StaticResource TextCaption}" Margin="0,0,0,8"/>
                                     <WrapPanel>
-                                        <Button x:Name="BtnEraseFrp" Style="{StaticResource GhostButton}" Height="30" MinWidth="120"
+                                        <Button x:Name="BtnEraseFrp" Style="{StaticResource DangerGhostButton}" Height="30" MinWidth="120"
                                                 FontSize="11" Margin="0,0,8,8" Content="ERASE FRP"
                                                 Click="BtnEraseFrp_Click"
                                                 IsEnabled="{Binding EraseFrpEnabled}" ToolTip="{Binding EraseFrpReason}"/>
-                                        <Button x:Name="BtnEraseMetadata" Style="{StaticResource GhostButton}" Height="30" MinWidth="120"
+                                        <Button x:Name="BtnEraseMetadata" Style="{StaticResource DangerGhostButton}" Height="30" MinWidth="120"
                                                 FontSize="11" Margin="0,0,8,8" Content="WIPE METADATA"
                                                 Click="BtnEraseMetadata_Click"
                                                 IsEnabled="{Binding EraseMetadataEnabled}" ToolTip="{Binding EraseMetadataReason}"/>
-                                        <Button x:Name="BtnEraseMisc" Style="{StaticResource GhostButton}" Height="30" MinWidth="120"
+                                        <Button x:Name="BtnEraseMisc" Style="{StaticResource DangerGhostButton}" Height="30" MinWidth="120"
                                                 FontSize="11" Margin="0,0,8,8" Content="ERASE MISC"
                                                 Click="BtnEraseMisc_Click"
                                                 IsEnabled="{Binding EraseMiscEnabled}" ToolTip="{Binding EraseMiscReason}"/>

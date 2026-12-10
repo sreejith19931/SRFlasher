@@ -814,7 +814,7 @@ namespace SRFlasher
                 "Do not unplug the cable until the device reports Done." +
                 (string.IsNullOrEmpty(deviceNote) ? string.Empty : "\n\n" + deviceNote);
 
-            if (!Confirm(message, "Confirm ROM Install"))
+            if (!Confirm(message, "Confirm ROM Install", danger: true, confirmText: "INSTALL"))
                 return;
             await _viewModel.InstallSelectedRomViaSideloadAsync();
         }
@@ -866,7 +866,7 @@ namespace SRFlasher
                     "\n\n!!Do not unplug the cable at any point." + dirtyCaution +
                     (string.IsNullOrEmpty(_viewModel.RomPackageNote) ? string.Empty : "\n\n" + _viewModel.RomPackageNote);
 
-                if (!Confirm(twoStageMessage, "Confirm ROM Install"))
+                if (!Confirm(twoStageMessage, "Confirm ROM Install", danger: true, confirmText: "INSTALL"))
                     return;
                 await _viewModel.InstallPayloadRomAsync();
                 return;
@@ -904,7 +904,7 @@ namespace SRFlasher
                 "For a clean install across ROM families, keep 'wipe data before flash' ticked." +
                 packageWarning + routeNote;
 
-            if (!Confirm(message, "Confirm Flash"))
+            if (!Confirm(message, "Confirm Flash", danger: true, confirmText: "FLASH"))
                 return;
             await _viewModel.FlashRomAsync();
         }
@@ -945,7 +945,7 @@ namespace SRFlasher
         // Additional Files Tab - Wipe Cache
         private async void BtnRescue_Click(object sender, RoutedEventArgs e)
         {
-            if (!Confirm("Wipe the cache partition? This may resolve boot issues but will clear cached data.", "Confirm Wipe Cache"))
+            if (!Confirm("Wipe the cache partition? This may resolve boot issues but will clear cached data.", "Confirm Wipe Cache", danger: true, confirmText: "WIPE CACHE"))
                 return;
             await _viewModel.WipeCacheAsync();
         }
@@ -1132,7 +1132,7 @@ namespace SRFlasher
         // Batch Queue - Process
         private async void BtnProcessBatch_Click(object sender, RoutedEventArgs e)
         {
-            if (!Confirm("This will flash all ROMs in the batch queue sequentially. Continue?", "Confirm Batch Process"))
+            if (!Confirm("This will flash all ROMs in the batch queue sequentially. Continue?", "Confirm Batch Process", danger: true, confirmText: "START QUEUE"))
                 return;
             await _viewModel.ProcessBatchQueueAsync();
         }
@@ -1825,7 +1825,8 @@ namespace SRFlasher
         {
             if (!Confirm("Erase the FRP partition?\n\n" +
                          "This clears the Google account lock marker. Only do this on a device you own " +
-                         "and are repurposing.", "Confirm FRP Erase"))
+                         "and are repurposing.\n!!The phone must be in fastboot with an unlocked bootloader.",
+                         "Confirm FRP Erase", danger: true, confirmText: "ERASE FRP"))
                 return;
             await _viewModel.EraseFrpAsync();
         }
@@ -1834,7 +1835,8 @@ namespace SRFlasher
         {
             if (!Confirm("Erase the metadata partition?\n\n" +
                          "This removes encryption keys and FBE state — the ROM re-encrypts fresh on next boot. " +
-                         "Data that is currently encrypted becomes unreadable.", "Confirm Metadata Wipe"))
+                         "Data that is currently encrypted becomes unreadable.\n!!The phone must be in fastboot with an unlocked bootloader.",
+                         "Confirm Metadata Wipe", danger: true, confirmText: "ERASE METADATA"))
                 return;
             await _viewModel.EraseMetadataAsync();
         }
@@ -1843,7 +1845,8 @@ namespace SRFlasher
         {
             if (!Confirm("Erase the misc partition?\n\n" +
                          "This clears the pending boot-into-recovery command — use it when the phone is stuck " +
-                         "in a recovery boot loop.", "Confirm Misc Erase"))
+                         "in a recovery boot loop.\n!!The phone must be in fastboot with an unlocked bootloader.",
+                         "Confirm Misc Erase", danger: true, confirmText: "ERASE MISC"))
                 return;
             await _viewModel.EraseMiscAsync();
         }
@@ -1851,8 +1854,8 @@ namespace SRFlasher
         private async void BtnSwitchSlot_Click(object sender, RoutedEventArgs e)
         {
             if (!Confirm("Switch the active A/B slot?\n\n" +
-                         "The next boot starts from the OTHER slot — the standard rescue when the current slot does not boot.",
-                         "Confirm Slot Switch"))
+                         "The next boot starts from the OTHER slot — the standard rescue when the current slot does not boot.\n!!The phone must be in fastboot.",
+                         "Confirm Slot Switch", danger: true, confirmText: "SWITCH SLOT"))
                 return;
             await _viewModel.SwitchActiveSlotAsync();
         }
@@ -1875,8 +1878,8 @@ namespace SRFlasher
         private async void BtnTwrpRestoreBoot_Click(object sender, RoutedEventArgs e)
         {
             if (!Confirm("Restore the newest SRF-boot TWRP backup?\n\n" +
-                         "This writes the backed-up boot image (kernel + recovery ramdisk) back to the device.",
-                         "Confirm Boot Restore"))
+                         "This writes the backed-up boot image (kernel + recovery ramdisk) back to the device.\n!!The phone must be in fastboot with an unlocked bootloader.",
+                         "Confirm Boot Restore", danger: true, confirmText: "RESTORE BOOT"))
                 return;
             await _viewModel.RestoreBootViaTwrpAsync();
         }
@@ -1885,8 +1888,8 @@ namespace SRFlasher
         private async void BtnRestoreStockRecovery_Click(object sender, RoutedEventArgs e)
         {
             if (!Confirm("Restore the backed-up stock recovery?\n\n" +
-                         "This replaces the currently installed recovery with the backed-up one.",
-                         "Confirm Restore"))
+                         "This replaces the currently installed recovery with the backed-up one.\n!!The phone must be in fastboot with an unlocked bootloader.",
+                         "Confirm Restore", danger: true, confirmText: "RESTORE RECOVERY"))
                 return;
             await _viewModel.RestoreStockRecoveryAsync();
         }
@@ -1966,11 +1969,13 @@ namespace SRFlasher
                          "This erases userdata AND cache (fastboot -w). Apps, photos and settings\n" +
                          "are gone and CANNOT be recovered. This is required when switching\n" +
                          "between ROM families (AOSP <-> HyperOS/MIUI).",
-                         "CONFIRM FACTORY WIPE"))
+                         "CONFIRM FACTORY WIPE", danger: true, confirmText: "WIPE DATA"))
                 return;
 
-            if (!Confirm("Last chance — really erase everything on the device?",
-                         "FINAL CONFIRMATION"))
+            if (!Confirm("Last chance — really erase everything on the device?\n\n" +
+                         "This erases userdata and cache. There is no undo and no recovery.",
+                         "FINAL CONFIRMATION", danger: true,
+                         confirmText: "ERASE EVERYTHING", requireText: "WIPE"))
                 return;
 
             await _viewModel.FactoryWipeAsync();
@@ -2003,7 +2008,7 @@ namespace SRFlasher
             // The log is the only record of a failed flash; keep it unless the
             // user has saved or copied it.
             if (!Confirm("Clear the on-screen log?\n\nSaved log files on disk are not deleted.",
-                         "Clear log"))
+                         "Clear log", confirmText: "CLEAR"))
                 return;
             _viewModel.ClearLogs();
         }
@@ -2011,11 +2016,13 @@ namespace SRFlasher
         /// <summary>
         /// Show a confirmation dialog and return true if the user clicks Yes.
         /// </summary>
-        private bool Confirm(string message, string title = "Confirm")
+        private bool Confirm(string message, string title = "Confirm", bool danger = false,
+            string confirmText = null, string requireText = null)
         {
             // Themed + owned, unlike MessageBox: it follows the app theme and
             // stays centered on this window instead of appearing unowned.
-            return ConfirmDialog.Show(this, title, message, "Yes", "No");
+            return ConfirmDialog.Show(this, title, message,
+                confirmText ?? (danger ? "CONTINUE" : "Yes"), "No", danger, requireText);
         }
 
         // Log context menu - copy the currently selected log entries.
