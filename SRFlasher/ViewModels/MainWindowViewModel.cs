@@ -5175,6 +5175,20 @@ namespace SRFlasher.ViewModels
                 ? "SRFlasher_" + tag + "_AllInOne.exe"
                 : "SRFlasher_" + tag + "_Portable.zip");
 
+            // Keep the previous download as .old, so a failed re-download does
+            // not destroy a copy that already worked.
+            try
+            {
+                if (System.IO.File.Exists(dest))
+                {
+                    var previous = dest + ".old";
+                    if (System.IO.File.Exists(previous)) System.IO.File.Delete(previous);
+                    System.IO.File.Move(dest, previous);
+                    Log("[Update] Previous download kept as " + System.IO.Path.GetFileName(previous) + ".");
+                }
+            }
+            catch (Exception ex) { _logger.Debug("Keeping the previous download failed: {Message}", ex.Message); }
+
             _downloadingUpdate = true;
             OnPropertyChanged(nameof(UpdateDownloadEnabled));
             OnPropertyChanged(nameof(UpdateDownloadReason));
@@ -5187,6 +5201,37 @@ namespace SRFlasher.ViewModels
                     p => UpdateStatusText = "Downloading update… " + p + "%").ConfigureAwait(true);
                 if (ok)
                 {
+                    // Verify the published SHA-256 before calling it a good file.
+                    string expected = null;
+                    try
+                    {
+                        expected = await Services.UpdateChecker.FetchExpectedSha256Async(
+                            _updateReleaseUrl, System.IO.Path.GetFileName(dest),
+                            System.Threading.CancellationToken.None).ConfigureAwait(true);
+                    }
+                    catch { }
+                    string actual = null;
+                    try
+                    {
+                        using (var sha = System.Security.Cryptography.SHA256.Create())
+                        using (var stream = System.IO.File.OpenRead(dest))
+                            actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                    }
+                    catch { }
+
+                    if (!string.IsNullOrWhiteSpace(expected) &&
+                        !string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { System.IO.File.Delete(dest); } catch { }
+                        UpdateStatusText = "Update download failed its checksum — the file was deleted.";
+                        Log("[Update] SHA-256 mismatch: expected " + expected + ", got " + actual + ". File deleted.");
+                        ShowToast("Error", "Update rejected",
+                            "The downloaded file does not match the release checksum. Download it again from the releases page.");
+                        return;
+                    }
+                    if (string.IsNullOrWhiteSpace(expected))
+                        Log("[Update] The release publishes no SHA256SUMS entry for this file — length was checked, the hash could not be.");
+
                     UpdateStatusText = "Update downloaded — " + System.IO.Path.GetFileName(dest);
                     Log(useExe
                         ? "[✓] Update downloaded to " + dest + " — run the new exe (you can delete the old one once it works). " +
@@ -6348,6 +6393,8 @@ namespace SRFlasher.ViewModels
                     StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
                 ToolVersionsText = (string.IsNullOrWhiteSpace(adbLine) ? "adb: no answer" : adbLine.Trim()) +
                     "  ·  " + (string.IsNullOrWhiteSpace(fbLine) ? "fastboot: no answer" : fbLine.Trim());
+                if (!string.IsNullOrWhiteSpace(Utilities.BundledTools.LastError))
+                    ToolVersionsText += "\n⚠ " + Utilities.BundledTools.LastError;
                 Log("[Tools] " + ToolVersionsText);
             }
             catch (Exception ex)

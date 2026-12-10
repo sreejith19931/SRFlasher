@@ -11,6 +11,14 @@ under licenses that permit redistribution; this file credits them.
 - Copyright © The Android Open Source Project
 - https://android.googlesource.com/platform/system/core/+/main/NOTICE
 
+### e2fsprogs (`make_f2fs.exe`, `mke2fs.exe`, `mke2fs.conf`)
+- Source: https://git.kernel.org/pub/scm/fs/ext2/e2fsprogs.git
+- License: **GPL-2.0** (GNU General Public License, version 2)
+- Copyright © Theodore Ts'o and e2fsprogs contributors
+- Redistributed unmodified as separate executables. The full licence text is
+  at https://www.gnu.org/licenses/old-licenses/gpl-2.0.html and the source is
+  available at the URL above.
+
 ### payload-dumper-go (`payload-dumper-go.exe`)
 - Source: https://github.com/ssut/payload-dumper-go
 - License: **Apache License 2.0**

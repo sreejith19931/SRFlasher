@@ -224,6 +224,13 @@ namespace SRFlasher.Services
                                 progressPercent((int)Math.Min(100, written * 100 / total));
                         }
                     }
+                    // A cut connection leaves a short file that still passes a
+                    // 1 MB check. The server told us the length; use it.
+                    if (total > 0 && written != total)
+                    {
+                        try { File.Delete(destPath); } catch { }
+                        return false;
+                    }
                     return new FileInfo(destPath).Length >= 1024 * 1024;
                 }
             }
@@ -237,6 +244,49 @@ namespace SRFlasher.Services
                 try { if (File.Exists(destPath)) File.Delete(destPath); } catch { }
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Read the release's SHA256SUMS asset and return the hash for one file,
+        /// or null when the asset or the entry is missing. Used to refuse a
+        /// tampered or truncated download.
+        /// </summary>
+        public static async Task<string> FetchExpectedSha256Async(string releaseUrl, string fileName, CancellationToken ct)
+        {
+            try
+            {
+                var baseUrl = (releaseUrl ?? string.Empty).TrimEnd('/');
+                if (baseUrl.Length == 0 || string.IsNullOrWhiteSpace(fileName)) return null;
+                var downloadBase = baseUrl.Replace("/tag/", "/download/");
+                foreach (var assetName in new[] { "SHA256SUMS", "SHA256SUMS.txt" })
+                {
+                    var request = (HttpWebRequest)WebRequest.Create(downloadBase + "/" + assetName);
+                    request.UserAgent = RepoName + "/1.0 (update check)";
+                    request.Timeout = 10000;
+                    request.ReadWriteTimeout = 10000;
+                    try
+                    {
+                        using (ct.Register(() => request.Abort()))
+                        using (var response = await request.GetResponseAsync().ConfigureAwait(false))
+                        using (var stream = response.GetResponseStream())
+                        using (var reader = new StreamReader(stream, Encoding.UTF8))
+                        {
+                            var text = await reader.ReadToEndAsync().ConfigureAwait(false);
+                            foreach (var line in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                            {
+                                var parts = line.Trim().Split(new[] { ' ', '\t' }, 2, StringSplitOptions.RemoveEmptyEntries);
+                                if (parts.Length != 2) continue;
+                                var name = parts[1].TrimStart('*').Trim();
+                                if (string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase))
+                                    return parts[0].Trim();
+                            }
+                        }
+                    }
+                    catch { /* try the next asset name */ }
+                }
+            }
+            catch { }
+            return null;
         }
 
         /// <summary>Read a top-level-or-nested "name":"value" pair as plain text.</summary>
