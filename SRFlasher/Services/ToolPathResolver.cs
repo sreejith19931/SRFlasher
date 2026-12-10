@@ -26,15 +26,16 @@ namespace SRFlasher.Services
                 ? $"{toolName}.exe"
                 : toolName;
 
-            string localToolsPath = Path.Combine(ToolsDirectory, executable);
-            if (File.Exists(localToolsPath))
-                return localToolsPath;
-
-            // All-in-one build: the tools are embedded in the exe and
-            // extracted to a per-user folder on first launch.
+            // The bundled copy comes first: it is the one this build shipped and
+            // verified. A stale or planted file in a local tools folder must not
+            // win over it.
             var bundledPath = Path.Combine(Utilities.BundledTools.BundledToolsDir, executable);
             if (File.Exists(bundledPath))
                 return bundledPath;
+
+            string localToolsPath = Path.Combine(ToolsDirectory, executable);
+            if (File.Exists(localToolsPath))
+                return localToolsPath;
 
             string appRootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, executable);
             if (File.Exists(appRootPath))

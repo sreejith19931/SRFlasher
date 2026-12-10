@@ -2976,7 +2976,11 @@ namespace SRFlasher.ViewModels
                     // A4: opt-in — run the critical backup NOW, while the phone
                     // is healthy, without asking again every flash.
                     Log("[Plan] Auto-backup after flash is ON — running BACKUP CRITICAL now (the phone returns to the system afterwards).");
-                    var backupTask = BackupCriticalPartitionsAsync();
+                    // Observe the fault: a fire-and-forget task used to lose it.
+                    _ = BackupCriticalPartitionsAsync().ContinueWith(
+                        t => Log("[Backup] Automatic backup failed: " +
+                                 t.Exception?.GetBaseException().Message),
+                        System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
                 }
                 else
                 {
@@ -5321,7 +5325,12 @@ namespace SRFlasher.ViewModels
             sb.AppendLine("Time: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             sb.AppendLine();
             sb.AppendLine("--- Device ---");
-            sb.AppendLine("Mode: " + DeviceModeDisplay + "    Serial: " + CurrentDeviceSerial);
+            // The diagnostics bundle is pasted in public forums, so the serial
+            // is reduced to its last four characters here too.
+            var serialForReport = CurrentDeviceSerial ?? string.Empty;
+            if (serialForReport.Length > 4)
+                serialForReport = "…" + serialForReport.Substring(serialForReport.Length - 4);
+            sb.AppendLine("Mode: " + DeviceModeDisplay + "    Serial: " + serialForReport);
             sb.AppendLine("Active slot: " + _currentActiveSlot + "    Bootloader: " + _currentLockStatus);
             sb.AppendLine("Recovery probe: " + (string.IsNullOrWhiteSpace(RecoveryProbeSummary) ? "(n/a)" : RecoveryProbeSummary));
             sb.AppendLine();
@@ -6661,6 +6670,8 @@ namespace SRFlasher.ViewModels
                     RomStepText = "Flash failed — see the LOGS tab for details, then retry.";
                     Journal("FAILED — see the LOGS tab.");
                     _lastFlashSummary = "Last flash FAILED — see the LOGS tab.";
+                    // Failures are exactly when support needs the report.
+                    SaveSessionReport();
                     UpdateStepTrail();
                     OnPropertyChanged(nameof(IdleFooterRight));
                     ShowToast("Error", "Flash failed", "Details in the LOGS tab. The device is still in fastboot.");
@@ -6691,6 +6702,7 @@ namespace SRFlasher.ViewModels
                 SetRomInstallWaitingRecovery(false);
                 RomStepText = "Flash failed — see the LOGS tab for details, then retry.";
                 _lastFlashSummary = "Last flash FAILED — see the LOGS tab.";
+                SaveSessionReport();
                 UpdateStepTrail();
                 OnPropertyChanged(nameof(IdleFooterRight));
                 ShowToast("Error", "Flash failed", $"Unexpected error — details in the LOGS tab.");
@@ -6719,6 +6731,13 @@ namespace SRFlasher.ViewModels
         /// </summary>
         public void AbortFlash()
         {
+            if (!IsFlashing && !_payloadSessionActive && !_romInstallWaitingRecovery &&
+                _batchCts == null)
+            {
+                Log("[Flash] Nothing is running — ABORT does nothing.");
+                ShowToast("Info", "Nothing to abort", "No flash or install is running.");
+                return;
+            }
             _flashService.Cancel();
             _batchCts?.Cancel();
             // End the stage-1 wait too: an abort during the reboot-to-recovery
@@ -8234,7 +8253,12 @@ namespace SRFlasher.ViewModels
                 Log(result.Success ? $"[✓] {result.Message}" : $"[ERROR] {result.Message}");
                 if (result.Success)
                 {
-                    RomStepText = "Device is entering sideload mode — when it appears, use APPLY UPDATE.ZIP (SIDELOAD) on the ADDITIONAL FILES tab.";
+                    RomStepText = "Device is entering sideload mode — waiting for the phone to report it...";
+                    // Do not announce a mode the phone has not reached.
+                    var reached = await WaitForSideloadChainModeAsync(DeviceMode.Sideload);
+                    RomStepText = reached
+                        ? "Device is in sideload mode — use APPLY UPDATE.ZIP (SIDELOAD) on the ADDITIONAL FILES tab."
+                        : "The phone did not report sideload mode. Check its screen and the LOGS tab.";
                 }
             }
             finally

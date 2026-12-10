@@ -133,6 +133,7 @@ namespace SRFlasher.Services
             BatteryLevel = d.BatteryLevel,
             BatteryCharging = d.BatteryCharging,
             ActiveSlot = d.ActiveSlot,
+            AntiVersion = d.AntiVersion,
             LastSeen = d.LastSeen
         };
 

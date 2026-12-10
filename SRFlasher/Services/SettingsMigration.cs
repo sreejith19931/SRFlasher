@@ -88,6 +88,12 @@ namespace SRFlasher.Services
             }
         }
 
+        private static bool SetRetention(Properties.Settings settings, int days)
+        {
+            settings.LogRetentionDays = days;
+            return true;
+        }
+
         private static bool Apply(Properties.Settings settings, string name, string raw)
         {
             switch (name)
@@ -96,6 +102,13 @@ namespace SRFlasher.Services
                 case "RecentFiles": settings.RecentFiles = raw; return true;
                 case "SelectedPartitions": settings.SelectedPartitions = raw; return true;
                 case "BatchQueue": settings.BatchQueue = raw; return true;
+                case "RecentAdditional": settings.RecentAdditional = raw; return true;
+                case "ManagerPackages": settings.ManagerPackages = raw; return true;
+                case "FetchRefusingSerials": settings.FetchRefusingSerials = raw; return true;
+                case "AutoBackupAfterFlash":
+                    return ApplyBool(raw, v => settings.AutoBackupAfterFlash = v);
+                case "LogRetentionDays":
+                    return int.TryParse(raw, out var days) && SetRetention(settings, days);
                 case "ExpertMode": return ApplyBool(raw, v => settings.ExpertMode = v);
                 case "WindowTop": return ApplyDouble(raw, v => settings.WindowTop = v);
                 case "WindowLeft": return ApplyDouble(raw, v => settings.WindowLeft = v);
