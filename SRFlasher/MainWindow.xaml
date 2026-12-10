@@ -2463,6 +2463,9 @@
                                 <StackPanel>
                                     <TextBlock Text="Bundled binaries — extracted from this exe on first run (PATH is only a fallback):"
                                                Style="{StaticResource TextCaption}" Margin="0,0,0,8"/>
+                                    <TextBlock Text="{Binding ToolVersionsText}" FontFamily="Consolas, Cascadia Code"
+                                               FontSize="10" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
+                                               Margin="0,0,0,8" AutomationProperties.Name="Detected adb and fastboot versions"/>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="150"/>

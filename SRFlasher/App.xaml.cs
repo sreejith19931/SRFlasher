@@ -98,27 +98,9 @@ namespace SRFlasher
         {
             try { _instanceMutex?.ReleaseMutex(); } catch { }
             _instanceMutex?.Dispose();
-            // Smart ADB cleanup: stop the adb server this app started so it
-            // doesn't linger in the background after the window is gone.
-            // Best-effort — a missing adb must not block shutdown.
-            try
-            {
-                var adb = SRFlasher.Services.ToolPathResolver.GetToolPath("adb");
-                if (!string.IsNullOrWhiteSpace(adb) && System.IO.File.Exists(adb))
-                {
-                    using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = adb,
-                        Arguments = "kill-server",
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    }))
-                    {
-                        process?.WaitForExit(3000);
-                    }
-                }
-            }
-            catch { }
+            // Do NOT kill the adb server on exit. The user may have started it
+            // with Android Studio or scrcpy, and killing it breaks those
+            // sessions. A running server is harmless.
             base.OnExit(e);
         }
     }

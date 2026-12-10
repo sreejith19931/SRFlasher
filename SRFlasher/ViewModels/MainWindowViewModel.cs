@@ -2477,6 +2477,15 @@ namespace SRFlasher.ViewModels
                 ShowToast("Error", "Bootloader locked", "Unlock the bootloader before flashing images.");
                 return;
             }
+            // The override comes from a dialog, but this entry point is public.
+            // Never let a free string reach 'fastboot flash'.
+            if (!string.IsNullOrWhiteSpace(partitionOverride) &&
+                !System.Text.RegularExpressions.Regex.IsMatch(partitionOverride, "^[a-z0-9_]{2,32}$"))
+            {
+                Log("[Files] Refused a partition name that is not a plain partition: '" + partitionOverride + "'.");
+                ShowToast("Error", "Partition not allowed", "Choose one of the offered partitions.");
+                return;
+            }
 
             var partition = partitionOverride ?? EffectiveAdditionalImagePartition;
             IsFlashing = true;
@@ -3915,6 +3924,7 @@ namespace SRFlasher.ViewModels
             _flashService.LogMessage += (s, m) => Log(m);
 
             _cts = new CancellationTokenSource();
+            _ = CheckToolVersionsAsync();
 
             // Keep the toolbar theme label in sync with ThemeManager.
             ThemeManager.Instance.ThemeChanged += (s, e) =>
@@ -4488,7 +4498,7 @@ namespace SRFlasher.ViewModels
                             // A recovery adbd answers "device" while its shell is
                             // closed, so a booted system is only reported once the
                             // shell actually answers.
-                            mode = await _flashService.IsAdbShellAliveAsync(serial, CancellationToken.None)
+                            mode = await _flashService.IsAdbShellAliveAsync(serial, AbortToken)
                                 ? DeviceMode.AdbSystem
                                 : DeviceMode.AdbRecoveryNoShell;
                         }
@@ -6279,6 +6289,38 @@ namespace SRFlasher.ViewModels
 
         // ==================== Tools status (sidebar) ====================
         private bool _toolAdbReady, _toolFastbootReady, _toolDumperReady;
+
+        // Real version strings, so an old or mismatched adb/fastboot is visible
+        // instead of only "FOUND".
+        private string _toolVersionsText = "Checking adb and fastboot versions…";
+        public string ToolVersionsText
+        {
+            get => _toolVersionsText;
+            private set => SetField(ref _toolVersionsText, value);
+        }
+
+        public async System.Threading.Tasks.Task CheckToolVersionsAsync()
+        {
+            try
+            {
+                var adb = ToolPathResolver.GetToolPath("adb");
+                var fastboot = ToolPathResolver.GetToolPath("fastboot");
+                var adbOut = await _processManager.GetOutputAsync(adb, "version", TimeSpan.FromSeconds(10));
+                var fbOut = await _processManager.GetOutputAsync(fastboot, "--version", TimeSpan.FromSeconds(10));
+                var adbLine = (adbOut ?? string.Empty).Split(new[] { '\r', '\n' },
+                    StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                var fbLine = (fbOut ?? string.Empty).Split(new[] { '\r', '\n' },
+                    StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                ToolVersionsText = (string.IsNullOrWhiteSpace(adbLine) ? "adb: no answer" : adbLine.Trim()) +
+                    "  ·  " + (string.IsNullOrWhiteSpace(fbLine) ? "fastboot: no answer" : fbLine.Trim());
+                Log("[Tools] " + ToolVersionsText);
+            }
+            catch (Exception ex)
+            {
+                ToolVersionsText = "adb/fastboot version could not be read: " + ex.Message;
+                _logger.Debug("Tool version check failed: {Message}", ex.Message);
+            }
+        }
 
         public bool ToolAdbReady { get => _toolAdbReady; private set => SetField(ref _toolAdbReady, value); }
         public bool ToolFastbootReady { get => _toolFastbootReady; private set => SetField(ref _toolFastbootReady, value); }
