@@ -371,6 +371,7 @@ namespace SRFlasher.Tests
             group(CommandBuilderTests);
             group(SingleImageValidationTests);
             group(DashboardAndPlanChipTests);
+            group(TourTextTests);
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
@@ -876,6 +877,19 @@ namespace SRFlasher.Tests
                 DeviceStateRules.PlanSlotChip(true, true, false, "B"));
             CheckEqual("plan slot chip: unreadable slot", "SLOT: UNKNOWN",
                 DeviceStateRules.PlanSlotChip(true, true, false, "Unknown"));
+        }
+
+        // The tour once listed the tabs as "ROM → DEVICE → FLASH → ADDITIONAL
+        // FILES → LOGS": there is no FLASH tab, SETTINGS was missing, and the
+        // order did not match the tab strip.
+        private static void TourTextTests()
+        {
+            Console.WriteLine("--- guided tour text ---");
+            var first = SRFlasher.ViewModels.MainWindowViewModel.TourBodies[0];
+            Check("tour: step 1 names the tabs in tab-strip order",
+                first.Contains("ROM → ADDITIONAL FILES → DEVICE → LOGS → SETTINGS"));
+            Check("tour: step 1 includes SETTINGS", first.Contains("SETTINGS"));
+            Check("tour: step 1 names no FLASH tab", !first.Contains("FLASH →"));
         }
 
         private static void UpdateVersionTests()

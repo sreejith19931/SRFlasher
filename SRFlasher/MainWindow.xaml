@@ -2165,7 +2165,7 @@
                                                                        Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
                                                             <TextBlock Text="{Binding PartitionsDisplay}" FontSize="10"
                                                                        Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
-                                                            <TextBlock Text="{Binding StatusMessage}" FontSize="10"
+                                                            <TextBlock Text="{Binding StatusMessage}" FontSize="11"
                                                                        Foreground="{DynamicResource TextSecondary}"/>
                                                         </StackPanel>
                                                         <Button Grid.Column="1" Content="▲" Style="{StaticResource MiniGhostButton}"

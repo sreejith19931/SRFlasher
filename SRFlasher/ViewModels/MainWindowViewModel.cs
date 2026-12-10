@@ -173,6 +173,7 @@ namespace SRFlasher.ViewModels
                     OnPropertyChanged(nameof(WelcomeNoDeviceVisibility));
                     OnPropertyChanged(nameof(WelcomeDeviceVisibility));
                     OnPropertyChanged(nameof(WelcomeUnauthorizedVisibility));
+                    OnPropertyChanged(nameof(VerifiedDevicesVisibility));
                     // The DEVICE dashboard's refresh button gates on this —
                     // without these, its tooltip/reason and enabled state go
                     // stale after connect/disconnect.
@@ -4691,13 +4692,16 @@ namespace SRFlasher.ViewModels
             "STEP 4 · ROOT & AFTER-CARE",
         };
 
-        private static readonly string[] TourBodies =
+        // Visible to the offline tests: the first step must name the tabs that
+        // really exist, in their real order (it once listed a FLASH tab that
+        // does not exist and left SETTINGS out).
+        internal static readonly string[] TourBodies =
         {
             "This app drives the whole flashing pipeline: fastboot commands, " +
                 "the recovery handoff, sideload, progress and safety checks — " +
                 "so you make decisions, not shell commands.\n\n" +
-                "Five tabs carry the flow: ROM → DEVICE → FLASH → ADDITIONAL FILES → LOGS. " +
-                "This tour takes about a minute — skip any time.",
+                "Five tabs carry the flow, left to right: ROM → ADDITIONAL FILES → DEVICE → " +
+                "LOGS → SETTINGS. This tour takes about a minute — skip any time.",
 
             "On the ROM tab, choose a .zip fastboot ROM (a payload.bin package). " +
                 "The app reads the payload itself and shows exactly which partitions it will touch.\n\n" +
@@ -5859,8 +5863,12 @@ namespace SRFlasher.ViewModels
         public ObservableCollection<VerifiedDeviceChip> VerifiedDeviceChips { get; }
             = new ObservableCollection<VerifiedDeviceChip>();
 
+        // The known-model chips are context for a phone in hand. Disconnected
+        // they read as "this phone is connected", so they stay hidden until a
+        // device is really there.
         public System.Windows.Visibility VerifiedDevicesVisibility
-            => VerifiedDeviceChips.Count > 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            => DeviceConnected && VerifiedDeviceChips.Count > 0
+                ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
 
         private void LoadVerifiedDevices()
         {
