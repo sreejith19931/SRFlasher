@@ -34,8 +34,10 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentRed}"/>
                             </Trigger>
+                            <!-- Focus is neutral: a red ring on CANCEL made the
+                                 safe choice look like the destructive one. -->
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentRed}"/>
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -60,8 +62,13 @@
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Bg" Property="BorderThickness" Value="1.5"/>
                             </Trigger>
+                            <!-- A disabled danger button must stop looking red: the
+                                 typed WIPE gate keeps it red until the word is typed
+                                 otherwise, which read as "ready to click". -->
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bg" Property="Opacity" Value="0.4"/>
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource ControlInputBg}"/>
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource BorderMedium}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

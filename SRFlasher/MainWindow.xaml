@@ -2205,10 +2205,12 @@
                                             <Button x:Name="BtnClearBatch" Content="CLEAR FINISHED"
                                                     Style="{StaticResource MiniGhostButton}" Height="30" MinWidth="120" Width="Auto"
                                                     Margin="8,0,0,0" Click="BtnClearCompletedBatch_Click"
+                                                    IsEnabled="{Binding CanClearCompletedJobs}"
                                                     AutomationProperties.Name="Clear finished jobs"/>
                                             <Button x:Name="BtnAbortBatch" Content="ABORT QUEUE"
                                                     Style="{StaticResource DangerGhostButton}" Height="30" MinWidth="110"
                                                     Margin="8,0,0,0" Click="BtnAbortBatch_Click"
+                                                    IsEnabled="{Binding CanAbortBatch}"
                                                     AutomationProperties.Name="Abort the batch queue"/>
                                         </StackPanel>
                                     </StackPanel>

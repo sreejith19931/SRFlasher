@@ -921,6 +921,15 @@ namespace SRFlasher.ViewModels
                 j.Status == RomFlashJob.JobStatus.Failed ||
                 j.Status == RomFlashJob.JobStatus.Cancelled);
 
+        /// <summary>
+        /// ABORT only has work while a queue run is active: an enabled-looking
+        /// button that does nothing reads as broken.
+        /// </summary>
+        public bool CanAbortBatch => IsFlashing &&
+            BatchOperationManager.Instance.JobQueue.Any(j =>
+                j.Status == RomFlashJob.JobStatus.Queued ||
+                j.Status == RomFlashJob.JobStatus.Running);
+
         public bool ProcessBatchEnabled => !IsFlashing &&
             BatchOperationManager.Instance.GetQueuedJobCount() > 0 && (IsFastbootMode || IsModeAdb);
         public string ProcessBatchReason
@@ -1082,6 +1091,7 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(ProcessBatchEnabled));
             OnPropertyChanged(nameof(ProcessBatchReason));
             OnPropertyChanged(nameof(CanClearCompletedJobs));
+            OnPropertyChanged(nameof(CanAbortBatch));
             OnPropertyChanged(nameof(EnterSideloadEnabled));
             OnPropertyChanged(nameof(EnterSideloadReason));
             OnPropertyChanged(nameof(AdditionalZipActionEnabled));
