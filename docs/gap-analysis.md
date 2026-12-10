@@ -641,6 +641,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* confirm CLEAR while the session log is non-empty.
 
+*Fixed in:* commit `b184cfe`.
+
 **81. OPEN FILE and OPEN BACKUPS fail silently.** — `MainWindow.xaml.cs:484`, `:1734`.
 *Gap:* exceptions go to the log file only.
 *Why it matters:* the user sees nothing and assumes the folder does not exist.
@@ -678,6 +680,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* the user lands in an unfamiliar mode and thinks the phone is stuck.
 *Severity:* Low.
 *Fix:* confirm, and state the resulting mode and the way back.
+
+*Fixed in:* commit `b184cfe`.
 
 ### F. Tests, docs and release
 
