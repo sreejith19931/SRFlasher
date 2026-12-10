@@ -533,6 +533,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* verify size and hash, retry once, and show a TOOLS error with an antivirus hint.
 
+*Fixed in:* commit `52ce408`.
+
 **62. There is no driver check and no "phone not seen" help.** — `MainWindow.xaml:2455`, `:2641`; `Utilities/ErrorTranslator.cs`.
 *Gap:* the only guidance for a missing device is one translated error line. There is no driver status, no link to a driver, and no per-mode checklist (fastboot, recovery, sideload) for a phone the PC cannot see.
 *Why it matters:* "device not detected" is the most common first-run failure, and the app leaves the user at it.
@@ -545,11 +547,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* publish and verify a SHA-256, check the length, and refuse the swap on a mismatch.
 
+*Fixed in:* commit `52ce408`.
+
 **64. The exe update has no rollback.** — `UpdateChecker.cs`; `MainWindowViewModel.cs:5044`.
 *Gap:* the old exe is not kept as a fallback, and a failed swap leaves no clear state.
 *Why it matters:* a bad update can leave the user with no working flasher.
 *Severity:* Low.
 *Fix:* keep the previous exe as `.old` and report the swap result.
+
+*Fixed in:* commit `52ce408`.
 
 **65. App exit kills the user's adb server.** — `SRFlasher/App.xaml.cs:99-115`.
 *Gap:* `OnExit` always runs `adb kill-server`.
@@ -794,6 +800,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* version drift cannot be diagnosed, and the GPL redistribution obligation is not met.
 *Severity:* Medium.
 *Fix:* add `tools/VERSIONS.md` with `adb version` output and SHA-256 per binary, and credit e2fsprogs with its licence and source.
+
+*Fixed in:* commit `52ce408`.
 
 **98. There is no user guide, troubleshooting page or recovery doc.** — `docs/` (screenshots only).
 *Gap:* no getting-started, no "device stuck in fastboot/recovery" page, no FAQ file. The README sends users to the Vercel site for all of it.
