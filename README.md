@@ -54,7 +54,7 @@ The payoff: the risky part stays manual — *deciding what to flash* — while t
 - **Progress that survives reboots.** Most tools' progress bars die the moment the device leaves fastboot. Here the whole two-stage install — including the recovery/sideload stretches — stays on screen under one progress contract.
 - **Honest about limits.** Where a device can't be helped (EDL 9008, unsupported `fastboot fetch`), the app says so plainly and takes the safe alternative (e.g. in-recovery `dd` readback verification) instead of pretending.
 - **Repair with a safety net.** When a custom recovery doesn't stick, the repair path backs up the current recovery partition first — you're never one bad write away from no recovery at all.
-- **Small and auditable.** A focused codebase with a 59-test regression suite, no installer, no background services, no telemetry — clone it, read it, build it.
+- **Small and auditable.** A focused codebase with a 226-check offline regression suite, no installer, no background services, no telemetry — clone it, read it, build it.
 
 ## Features
 
@@ -78,14 +78,14 @@ The payoff: the risky part stays manual — *deciding what to flash* — while t
 
 ## Getting SR Flasher
 
-**Option A — portable (recommended):** grab `SRFlasher_v1.0_Portable.zip` from the [Releases](../../releases) page, unzip anywhere, run `SRFlasher.exe`. `adb`, `fastboot` and `payload-dumper-go` are bundled — no SDK needed.
+**Option A — portable (recommended):** grab `SRFlasher_AllInOne.exe` from the [Releases](https://github.com/sreejith19931/SRFlasher/releases/latest/download/SRFlasher_AllInOne.exe) page and run it. `adb`, `fastboot` and `payload-dumper-go` are inside the exe — no SDK needed.
 
 **Option B — build it yourself:**
 
 ```bat
 git clone https://github.com/sreejith19931/SRFlasher.git
 cd SRFlasher
-:: restore the (small) NuGet dependencies, then build + run the 59 tests
+:: restore the (small) NuGet dependencies, then build + run the 226 offline checks
 msbuild SRFlasher.slnx -t:Restore -p:RestorePackagesConfig=true
 msbuild SRFlasher.slnx -p:Configuration=Debug
 SRFlasher.Tests\bin\Debug\SRFlasher.Tests.exe

@@ -4,7 +4,7 @@ All notable changes to SR Flasher are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 
-## [Unreleased]
+## [1.3.1] — 2026-12-10
 
 ### Added
 - **Single-file exe** — ILRepack merges every managed dll into SRFlasher.exe,
@@ -42,6 +42,28 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
   during a slow reboot can no longer abort a good recovery.
 - Session report no longer carries an update package from an earlier
   operation; warnings are counted for `[WARNING]` as well as `[WARN]`.
+
+### Fixed — gap analysis (v1.3.1)
+- A partition is reported written only when fastboot prints OKAY. A timeout,
+  a cancel, a non-zero exit and an empty reply are failures with recovery
+  advice; the fixed 300 s limit is replaced by a size-based timeout.
+- A clean flash wipes only after the package is unpacked and its image set is
+  complete; a bad zip can no longer cost userdata first.
+- `.tgz` packages are checked against `android-info.txt` and written only to a
+  partition whitelist — bootloader and firmware images are never auto-flashed.
+- `--set-active` is read back; a silent refusal fails instead of reporting the
+  switch as done.
+- Payload extraction refuses a partial set and a short xz/bzip2/zstd image.
+- An unconfirmed sideload is no longer reported as success.
+- Both-slots root writes use the image's real partition (`init_boot`, not
+  always `boot`).
+- Two phones in fastboot share the device picker; writes wait for a choice.
+- Backups live under `Documents\SRFlasher\Backups` and carry a SHA-256 sidecar.
+  A restore refuses a mismatched file, stops on the first failure and reports
+  exactly which partitions were written. RESTORE CRITICAL is new.
+- CI runs the offline gate on every push and pull request; the release workflow
+  restores packages, checks the tag against the assembly version and publishes
+  SHA-256 checksums.
 
 ## [1.3.0] — 2026-12-04
 

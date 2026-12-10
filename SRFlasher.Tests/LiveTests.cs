@@ -26,11 +26,15 @@ namespace SRFlasher.Tests
         // Addressing the hardware serial in the wireless case fails every
         // command with "device '304018ed' not found", so Run() resolves the
         // serial adb is actually using before any device check.
-        private static string Serial = "304018ed";
-        private const string RomDir = @"C:\Users\Sreejith\Downloads\SRFTEST";
-        private const string RrRom = RomDir + @"\ResurrectedRemix-20261203-OFFICIAL-onyx.zip";
-        private const string NeoRom = RomDir + @"\Neoteric-OS_onyx-5.0-20261203_015230.zip";
-        private const string StubRom = RomDir + @"\ResurrectedRemix-without-payload.zip";
+        // Both come from the environment so the live run is not tied to one
+        // PC. They fall back to the author's setup for convenience.
+        private static string Serial =
+            Environment.GetEnvironmentVariable("SRFLASHER_TEST_SERIAL") ?? "304018ed";
+        private static readonly string RomDir =
+            Environment.GetEnvironmentVariable("SRFLASHER_TEST_ROMS") ?? @"C:\Users\Sreejith\Downloads\SRFTEST";
+        private static readonly string RrRom = RomDir + @"\ResurrectedRemix-20261203-OFFICIAL-onyx.zip";
+        private static readonly string NeoRom = RomDir + @"\Neoteric-OS_onyx-5.0-20261203_015230.zip";
+        private static readonly string StubRom = RomDir + @"\ResurrectedRemix-without-payload.zip";
 
         public static int Run()
         {

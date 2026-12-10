@@ -1,7 +1,8 @@
 name: Release
 
-# Every pushed v* tag builds the portable zip, runs the regression gate,
-# and attaches the zip to a GitHub release. Free on public repositories.
+# Every pushed v* tag restores packages, checks that the tag matches the
+# assembly version, builds the portable zip, runs the regression gate,
+# and attaches the artifacts to a GitHub release.
 on:
   push:
     tags:
@@ -20,8 +21,23 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
+      # The project references packages that are not committed (packages/ is
+      # gitignored), so a clean runner must restore them first.
+      - name: Restore packages
+        run: msbuild SRFlasher.slnx -t:Restore -p:RestorePackagesConfig=true -nologo -v:q
+
+      - name: Check tag matches the assembly version
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME -replace '^v', ''
+          $info = Get-Content SRFlasher/Properties/AssemblyInfo.cs -Raw
+          if ($info -notmatch ('AssemblyFileVersion\("' + [regex]::Escape($tag) + '"\)')) {
+            throw "Tag $env:GITHUB_REF_NAME does not match the assembly version $tag. Bump AssemblyInfo and CHANGELOG first."
+          }
+          "ASSET_VERSION=$tag" >> $env:GITHUB_ENV
+
       - name: Build app (Release — also assembles the portable zip)
-        run: msbuild SRFlasher/SRFlasher.csproj -p:Configuration=Release -restore:false -nologo -v:m
+        run: msbuild SRFlasher/SRFlasher.csproj -p:Configuration=Release -p:AssetVersion=$env:ASSET_VERSION -nologo -v:m
 
       - name: Build tests
         run: msbuild SRFlasher.Tests/SRFlasher.Tests.csproj -p:Configuration=Release -nologo -v:q
@@ -46,10 +62,22 @@ jobs:
           Write-Host "Found $($zip.FullName)"
           Write-Host "Found $($exe.FullName)"
 
+      - name: Publish SHA-256 checksums
+        shell: pwsh
+        run: |
+          Get-FileHash "${{ steps.zip.outputs.path }}" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $($zip = Split-Path $_.Path -Leaf; $zip)" } |
+            Set-Content SHA256SUMS.txt
+          Get-FileHash "${{ steps.zip.outputs.exepath }}" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  SRFlasher_AllInOne.exe" } |
+            Add-Content SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+
       - name: Create / update GitHub release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             ${{ steps.zip.outputs.path }}
             ${{ steps.zip.outputs.exepath }}
+            SHA256SUMS.txt
           generate_release_notes: true

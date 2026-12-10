@@ -28,7 +28,10 @@
     <UpdateRequired>false</UpdateRequired>
     <MapFileExtensions>true</MapFileExtensions>
     <ApplicationRevision>0</ApplicationRevision>
-    <ApplicationVersion>1.3.0.%2a</ApplicationVersion>
+    <ApplicationVersion>1.3.1.%2a</ApplicationVersion>
+    <!-- Set from the release tag; the zip name follows it so a new release
+         never overwrites the previous asset. -->
+    <AssetVersion Condition=" '$(AssetVersion)' == '' ">1.3.1</AssetVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <BootstrapperEnabled>true</BootstrapperEnabled>
   </PropertyGroup>
@@ -296,7 +299,7 @@
          redirects are moot once everything lives in the same assembly. -->
     <Copy SourceFiles="$(TargetDir)SRFlasher.exe" DestinationFolder="$(StagingFolder)" />
     <Message Importance="High" Text="[Release Engine] Zipping the all-in-one Release..." />
-    <ZipDirectory SourceDirectory="$(StagingFolder)" DestinationFile="$(ZipDestinationDir)SRFlasher_v1.3_Portable.zip" Overwrite="true" />
+    <ZipDirectory SourceDirectory="$(StagingFolder)" DestinationFile="$(ZipDestinationDir)SRFlasher_v$(AssetVersion)_Portable.zip" Overwrite="true" />
     <RemoveDir Directories="$(StagingFolder)" />
     <!-- Standalone exe next to the zip — the release page attaches BOTH;
          the exe is the one users can run without extracting anything. -->

@@ -1,0 +1,27 @@
+name: CI
+
+# Every push and pull request builds both projects and runs the offline
+# regression gate. Before this, a broken main branch was only found on the
+# release tag.
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore packages
+        run: msbuild SRFlasher.slnx -t:Restore -p:RestorePackagesConfig=true -nologo -v:q
+
+      - name: Build (Debug)
+        run: msbuild SRFlasher.slnx -p:Configuration=Debug -nologo -v:m
+
+      - name: Run offline regression gate
+        run: SRFlasher.Tests\bin\Debug\SRFlasher.Tests.exe

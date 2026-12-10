@@ -304,6 +304,16 @@ namespace SRFlasher.Services
         /// failure word appears. An empty output, a bare "Finished.", a timeout
         /// or a closed link is NOT a confirmed write.
         /// </summary>
+        /// <summary>
+        /// The exact partition name a write targets. Pure, so a test can lock it
+        /// down: no slot means no suffix, and a slot is always lowercase.
+        /// </summary>
+        internal static string TargetPartition(string partition, string slot)
+        {
+            if (string.IsNullOrWhiteSpace(slot)) return partition;
+            return partition + "_" + slot.Trim().TrimStart('_').ToLowerInvariant();
+        }
+
         internal static bool FastbootWriteConfirmed(string output)
         {
             if (string.IsNullOrWhiteSpace(output)) return false;
@@ -885,14 +895,10 @@ namespace SRFlasher.Services
             // to the start of its slice on every image.
             Log($"Flashing partition '{partition}' from {imagePath} (slot={slot ?? "default"}).");
 
-            var targetPartition = partition;
-            if (!string.IsNullOrWhiteSpace(slot))
-            {
-                // Fastboot slot suffixes are lowercase on the device (boot_a);
-                // uppercase (boot_A) reports "partition size: 0" and fails
-                // with remote 'Error flashing partition'.
-                targetPartition = $"{partition}_{slot.ToLowerInvariant()}";
-            }
+            // Fastboot slot suffixes are lowercase on the device (boot_a);
+            // uppercase (boot_A) reports "partition size: 0" and fails with
+            // remote 'Error flashing partition'.
+            var targetPartition = TargetPartition(partition, slot);
 
             var args = string.IsNullOrWhiteSpace(serial)
                 ? $"flash \"{targetPartition}\" \"{imagePath}\""

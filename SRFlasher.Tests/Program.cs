@@ -236,6 +236,13 @@ namespace SRFlasher.Tests
             Check("timeout: an unreadable image keeps the five-minute floor",
                 SRFlasher.Services.FlashService.TimeoutForImage("Z:\\no\\such\\image.img", floor) == floor);
 
+            CheckEqual("slot: A becomes a lowercase suffix", "boot_a",
+                SRFlasher.Services.FlashService.TargetPartition("boot", "A"));
+            CheckEqual("slot: _B is normalised", "init_boot_b",
+                SRFlasher.Services.FlashService.TargetPartition("init_boot", "_B"));
+            CheckEqual("slot: no slot leaves an unsuffixed partition", "recovery",
+                SRFlasher.Services.FlashService.TargetPartition("recovery", null));
+
             var allowed = SRFlasher.Services.FlashService.TarGzAllowedPartitions;
             Check("tgz: normal partitions are allowed",
                 allowed.Contains("boot") && allowed.Contains("init_boot") && allowed.Contains("super"));
@@ -327,7 +334,11 @@ namespace SRFlasher.Tests
             {
                 "SRFlasher.tools.adb.exe", "SRFlasher.tools.fastboot.exe",
                 "SRFlasher.tools.AdbWinApi.dll", "SRFlasher.tools.AdbWinUsbApi.dll",
-                "SRFlasher.tools.payload-dumper-go.exe"
+                "SRFlasher.tools.payload-dumper-go.exe",
+                // 'fastboot -w' runs these from beside fastboot.exe. A missing
+                // one breaks a clean flash AFTER userdata was erased.
+                "SRFlasher.tools.make_f2fs.exe", "SRFlasher.tools.mke2fs.exe",
+                "SRFlasher.tools.mke2fs.conf"
             })
                 Check(name + " embedded in the assembly", names.Contains(name));
 
