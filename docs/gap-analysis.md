@@ -541,6 +541,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* add a small "phone not detected" panel per mode with the exact steps and a driver link.
 
+*Fixed in:* commit `c74cdba`.
+
 **63. The updater trusts any downloaded file above 1 MB.** — `SRFlasher/Services/UpdateChecker.cs:225-270`.
 *Gap:* `DownloadFileAsync` accepts the file on size alone and the caller replaces the running exe. There is no checksum, no signature and no `Content-Length` check.
 *Why it matters:* a truncated download or a tampered file can overwrite the tool that writes partitions.
@@ -617,11 +619,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Medium.
 *Fix:* add the unauthorized and no-driver panels, with the on-phone steps and a driver link.
 
+*Fixed in:* commit `c74cdba`.
+
 **73. Drop routing uses a second hard-coded name list.** — `MainWindow.xaml.cs:1151-1160`, `:1206-1212`.
 *Gap:* a `.zip` goes to POST-FLASH only if its name contains twrp/ofx/recovery/kernelsu/apatch/magisk/gapps/nik. BakaSU/ReSukiSU (a supported manager), kernel zips and TWRP forks fall through to the ROM validator and are refused.
 *Why it matters:* a supported package is rejected or sent to the wrong tab, which contradicts the drop-zone promise.
 *Severity:* Medium.
 *Fix:* route with the same rules as `AdditionalFileRules` and `ManagerApps`.
+
+*Fixed in:* commit `c74cdba`.
 
 **74. The confirmation dialog can overflow the screen.** — `Dialogs/ConfirmDialog.xaml`.
 *Gap:* fixed `Width="460"`, `SizeToContent="WidthAndHeight"`, no `MaxHeight` and no `ScrollViewer`.
@@ -644,6 +650,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* the page looks unfinished and gives no next step.
 *Severity:* Low.
 *Fix:* show "No device — connect and allow USB debugging" plus a short mode table.
+
+*Fixed in:* commit `c74cdba`.
 
 **77. Dead click handlers remain in the window class.** — `MainWindow.xaml.cs:389-390`, `:791`, `:911`, `:1273`, `:1299`, `:1913-1934`.
 *Gap:* these handlers have no control in the XAML, or were replaced by renamed handlers.
@@ -681,11 +689,15 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Severity:* Low.
 *Fix:* show a toast on failure.
 
+*Fixed in:* commit `c74cdba`.
+
 **82. A multi-file drop uses only the first file.** — `MainWindow.xaml.cs:1233-1240`.
 *Gap:* `files[0]` is used and the rest are ignored with no message.
 *Why it matters:* the user believes all files were added.
 *Severity:* Low.
 *Fix:* accept the list, or say "one file at a time".
+
+*Fixed in:* commit `c74cdba`.
 
 **83. Simple mode hides the target slot.** — `MainWindow.xaml:1290-1340`, `:1430`.
 *Gap:* THE PLAN shows partitions, data mode and after-state, but the slot appears only in Advanced mode and the confirmation.
@@ -700,6 +712,8 @@ Line numbers refer to the current working tree, which has uncommitted changes (5
 *Why it matters:* a long session stalls the window with no busy state.
 *Severity:* Low.
 *Fix:* build on a background task and show "copying…".
+
+*Fixed in:* commit `c74cdba`.
 
 **85. Settings text contradicts the bundled-tools model.** — `MainWindow.xaml:2455`, `:2641`.
 *Gap:* the help says adb/fastboot must be on PATH or in the platform-tools folder, while the README sells one exe with the tools inside.
