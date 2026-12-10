@@ -210,6 +210,13 @@ namespace SRFlasher
                 e.Handled = true;
                 return;
             }
+            if (e.Key == Key.Escape && TourOverlay.Visibility == Visibility.Visible)
+            {
+                // Esc leaves the tour the same way SKIP does.
+                _viewModel.TourEnd();
+                e.Handled = true;
+                return;
+            }
 
             if (e.Key == Key.F5)
             {

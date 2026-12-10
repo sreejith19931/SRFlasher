@@ -4257,7 +4257,9 @@ namespace SRFlasher.ViewModels
                 if (detectedMode == DeviceMode.AdbRecovery)
                 {
                     if (!_recoveryProbeDone && !IsFlashing && !string.IsNullOrWhiteSpace(detectedSerial))
-                        await ProbeRecoveryCapabilitiesAsync(detectedSerial);
+                        // Probe off the monitor path: six adb calls must not
+                        // freeze device-state updates on a slow cable.
+                        _ = ProbeRecoveryCapabilitiesAsync(detectedSerial);
 
                     // A deferred write verification from the recovery repair —
                     // run it now that the device offers a recovery shell.
@@ -7303,6 +7305,11 @@ namespace SRFlasher.ViewModels
                     {
                         detected = await _flashService.DetectModeAsync(
                             CurrentDeviceSerial, _cts?.Token ?? CancellationToken.None);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        Log("[Sideload] Wait cancelled — nothing was written.");
+                        return false;
                     }
                     catch
                     {

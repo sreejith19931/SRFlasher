@@ -1489,7 +1489,8 @@
                                              bootloader reboots live on ADDITIONAL FILES (BOOTLOADER
                                              chip → FINISH &amp; REBOOT). While disabled it is
                                              greyed out and states WHY on the button itself. -->
-                                        <Button x:Name="BtnFlash" Style="{StaticResource InstallButton}" IsEnabled="{Binding FlashEnabled}" Click="BtnFlash_Click">
+                                        <Button x:Name="BtnFlash" Style="{StaticResource InstallButton}" IsEnabled="{Binding FlashEnabled}" Click="BtnFlash_Click"
+                                                AutomationProperties.Name="Flash the selected ROM">
                                             <StackPanel>
                                                 <TextBlock HorizontalAlignment="Center">
                                                     <Run Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="14"/><Run Text="   "/><Run Text="{Binding FlashActionLabel, Mode=OneWay}"/>
@@ -1559,7 +1560,9 @@
                                         <StackPanel Orientation="Horizontal">
                                             <Ellipse Width="8" Height="8" Fill="{Binding RomStepBorderBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                             <TextBlock x:Name="RomInstructionText"
-                                                       Text="{Binding RomStepText}" Foreground="{DynamicResource TextSecondary}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                       Text="{Binding RomStepText}" Foreground="{DynamicResource TextSecondary}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                       AutomationProperties.Name="Current flash step"
+                                                       AutomationProperties.LiveSetting="Assertive"/>
                                     <!-- 4.4: loose boot images inside the package (Magisk patching) -->
                                     <StackPanel Orientation="Horizontal" Margin="12,8,0,0"
                                                 Visibility="{Binding RomLooseBootVisibility}">
@@ -2515,7 +2518,9 @@
                         </Grid>
 
                         <Grid Grid.Row="1">
-                            <ListBox x:Name="LogList" Style="{StaticResource RoundedLogList}" ItemsSource="{Binding FilteredLogs}" Background="{DynamicResource ControlInputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{StaticResource SectionAccentViolet}" BorderThickness="3,0,0,0" FontFamily="Consolas, Cascadia Code" FontSize="12" Padding="8"
+                            <ListBox x:Name="LogList" AutomationProperties.Name="Session log"
+                                     AutomationProperties.LiveSetting="Polite"
+                                     Style="{StaticResource RoundedLogList}" ItemsSource="{Binding FilteredLogs}" Background="{DynamicResource ControlInputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{StaticResource SectionAccentViolet}" BorderThickness="3,0,0,0" FontFamily="Consolas, Cascadia Code" FontSize="12" Padding="8"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                                      ScrollViewer.HorizontalScrollBarVisibility="Auto"
                                      ScrollViewer.CanContentScroll="True"
@@ -2834,9 +2839,10 @@
             <!-- FIRST-RUN GUIDED TOUR: the website's Easy Flow trail, in-app.
                  Shown once above everything (but under the flash progress
                  panel); dismissed with NEXT/GOT IT or SKIP, never nagging. -->
-            <Border Grid.Row="0" Grid.RowSpan="2" Panel.ZIndex="45"
+            <Border x:Name="TourOverlay" Grid.Row="0" Grid.RowSpan="2" Panel.ZIndex="45"
                     Background="{DynamicResource PanelBackground}" Opacity="0.97"
-                    Visibility="{Binding TourVisibility}">
+                    Visibility="{Binding TourVisibility}" Focusable="True"
+                    AutomationProperties.Name="First-run guided tour">
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
                     <TextBlock Text="{Binding TourStepIndicator}" Foreground="{DynamicResource TextSecondary}"
                                FontSize="11" FontWeight="Bold" HorizontalAlignment="Center"/>
@@ -3025,7 +3031,9 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Style="{StaticResource TextHeading}" x:Name="PercentageText"
                                        Text="{Binding ProgressValue, StringFormat={}{0:0}%}"
-                                       MinWidth="40" TextAlignment="Right" VerticalAlignment="Center"/>
+                                       MinWidth="40" TextAlignment="Right" VerticalAlignment="Center"
+                                       AutomationProperties.Name="Flash progress percentage"
+                                       AutomationProperties.LiveSetting="Polite"/>
                             <TextBlock Grid.Column="1" x:Name="ElapsedText" Text="{Binding ProgressElapsed}"
                                        Foreground="{DynamicResource TextPrimary}" FontSize="13"
                                        FontWeight="Bold"

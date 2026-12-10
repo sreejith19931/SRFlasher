@@ -233,7 +233,7 @@ footer{border-top:1px solid var(--border);padding:34px 0;color:var(--muted);font
       <a class="btn btn-red" href="https://github.com/sreejith19931/SRFlasher/releases/latest/download/SRFlasher_AllInOne.exe" target="_blank" rel="noopener">⬇ Download — one exe, no install</a>
       <a class="btn btn-ghost" href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">★ View on GitHub</a>
     </div>
-    <div class="version-chip rv d4">Latest release: <b>v1.3</b> · Windows 10/11 · .NET Framework 4.8 · one exe — adb &amp; fastboot inside, no install</div>
+    <div class="version-chip rv d4">Latest release: <b>v1.3.1</b> · Windows 10/11 · .NET Framework 4.8 · one exe — adb &amp; fastboot inside, no install</div>
 
     <div class="trail rv d5" id="trail">
       <div class="step"><div class="dot">✓</div><div class="lbl">CONNECT</div></div>
@@ -325,6 +325,30 @@ footer{border-top:1px solid var(--border);padding:34px 0;color:var(--muted);font
   <div class="wrap">
     <div class="sec-head rv"><h2>Changelog</h2><p>Every release, honestly labelled.</p></div>
     <div class="log">
+      <!-- BEGIN GENERATED CHANGELOG: written by sync-version.ps1 -->
+      <div class="rel rv" data-version="1.3.1"><span class="v">v1.3.1</span><span class="date">Generated from CHANGELOG.md</span>
+        <ul>
+            <li><b>Single-file exe</b> — ILRepack merges every managed dll into SRFlasher.exe,</li>
+            <li><b>Exe-first updates</b> — DOWNLOAD UPDATE fetches the new standalone exe and</li>
+            <li><b>Old-layout cleanup nudge</b> — a one-time notice when the exe detects</li>
+            <li>Website and README point their Download buttons at the stable exe</li>
+            <li>Session report states the flash type (CLEAN/DIRTY) and the partitions whose</li>
+            <li>APPLY UPDATE.ZIP / sideload now verifies the package before touching the</li>
+            <li>Sideload recovery wait: the &quot;this recovery has no adb&quot; verdict now needs four</li>
+            <li>Session report no longer carries an update package from an earlier</li>
+            <li>A partition is reported written only when fastboot prints OKAY. A timeout,</li>
+            <li>A clean flash wipes only after the package is unpacked and its image set is</li>
+            <li>`.tgz` packages are checked against `android-info.txt` and written only to a</li>
+            <li>`--set-active` is read back; a silent refusal fails instead of reporting the</li>
+            <li>Payload extraction refuses a partial set and a short xz/bzip2/zstd image.</li>
+            <li>An unconfirmed sideload is no longer reported as success.</li>
+            <li>Both-slots root writes use the image&#39;s real partition (`init_boot`, not</li>
+            <li>Two phones in fastboot share the device picker; writes wait for a choice.</li>
+            <li>Backups live under `Documents\SRFlasher\Backups` and carry a SHA-256 sidecar.</li>
+            <li>CI runs the offline gate on every push and pull request; the release workflow</li>
+        </ul>
+      </div>
+      <!-- END GENERATED CHANGELOG -->
       <div class="rel rv"><span class="v">v1.3</span><span class="date">Dec 2026</span>
         <ul>
           <li><b>GUIDED ROOT</b> — one button drives the whole rooting loop: saves the stock init_boot (auto-rebooting through the bootloader), installs and opens the manager app, pushes the image to the phone, pulls the patched result back, flashes it and reboots to the system</li>
@@ -491,3 +515,6 @@ footer{border-top:1px solid var(--border);padding:34px 0;color:var(--muted);font
 </script>
 </body>
 </html>
+
+
+
