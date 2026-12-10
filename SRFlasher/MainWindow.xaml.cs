@@ -1859,6 +1859,10 @@ namespace SRFlasher
 
         private async void BtnBootFastbootd_Click(object sender, RoutedEventArgs e)
         {
+            if (!Confirm("Reboot the phone into fastbootd?\n\n" +
+                         "fastbootd is only needed for logical partitions. If the phone is mid-install, " +
+                         "wait for it to finish first.", "Enter fastbootd"))
+                return;
             await _viewModel.BootFastbootdAsync();
         }
 
@@ -1996,6 +2000,11 @@ namespace SRFlasher
         // Toolbar - Clear Logs
         private void BtnClearLogs_Click(object sender, RoutedEventArgs e)
         {
+            // The log is the only record of a failed flash; keep it unless the
+            // user has saved or copied it.
+            if (!Confirm("Clear the on-screen log?\n\nSaved log files on disk are not deleted.",
+                         "Clear log"))
+                return;
             _viewModel.ClearLogs();
         }
 
