@@ -363,6 +363,7 @@ namespace SRFlasher.Tests
             group(BundledToolsTests);
             group(UpdatePackageValidationTests);
             group(UpdateVersionTests);
+            group(BatchQueueTests);
             group(DeviceStateRulesTests);
             group(SideloadOutcomeTests);
             group(RomBaseTests);
@@ -824,6 +825,34 @@ namespace SRFlasher.Tests
             CheckEqual("AB + unknown slot", "", AdditionalFileRules.SlotTagForBackup(true, "Unknown"));
             CheckEqual("non-AB ignores slot", "", AdditionalFileRules.SlotTagForBackup(false, "a"));
             CheckEqual("null slot", "", AdditionalFileRules.SlotTagForBackup(true, null));
+        }
+
+        // The queue must stop at the first failure: the remaining jobs would
+        // run on a phone whose state is no longer known.
+        private static void BatchQueueTests()
+        {
+            var manager = SRFlasher.Services.BatchOperationManager.Instance;
+            manager.ClearCompleted();
+            var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            var first = manager.AddJob(exe);
+            var second = manager.AddJob(exe);
+            Check("batch: two jobs queued", first != null && second != null && manager.GetQueuedJobCount() == 2);
+
+            int ran = 0;
+            manager.ProcessQueueAsync((job, ct) =>
+            {
+                ran++;
+                return System.Threading.Tasks.Task.FromResult(false);
+            }).GetAwaiter().GetResult();
+
+            Check("batch: stops after the first failed job", ran == 1);
+            Check("batch: the failed job is marked Failed",
+                first != null && first.Status == SRFlasher.Services.RomFlashJob.JobStatus.Failed);
+            Check("batch: the next job stays queued",
+                second != null && second.Status == SRFlasher.Services.RomFlashJob.JobStatus.Queued);
+
+            manager.RemoveJob(second.Id);
+            manager.ClearCompleted();
         }
 
         private static void UpdateVersionTests()
