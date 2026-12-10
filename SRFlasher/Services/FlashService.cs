@@ -1805,6 +1805,40 @@ namespace SRFlasher.Services
         }
 
         /// <summary>
+        /// True when Windows lists the phone as a MEDIA device (WPD/MTP) under
+        /// this serial. Only a booted Android exposes MTP; sideload and fastboot
+        /// do not. A fresh install has USB debugging off, so adb answers nothing
+        /// and this is the only boot signal left.
+        /// </summary>
+        public async Task<bool> IsPhoneUpAsMediaDeviceAsync(string serial, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(serial)) return false;
+            try
+            {
+                var args = "-NoProfile -NonInteractive -Command \"Get-PnpDevice -PresentOnly -Class WPD | " +
+                    "ForEach-Object { $_.InstanceId }\"";
+                var output = await RunToolAsync("powershell.exe", args, ct,
+                    timeout: TimeSpan.FromSeconds(25), verbose: false);
+                if (string.IsNullOrWhiteSpace(output)) return false;
+                foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (line.Trim().IndexOf(serial.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                }
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("Media-device probe failed: {Message}", ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
         /// The bootloader's own verdict on both slots ('slot-unbootable:a/b',
         /// 'slot-retry-count:a/b'). A slot it has given up on is why an install
         /// can report every write OKAY and still never boot: the A/B fallback

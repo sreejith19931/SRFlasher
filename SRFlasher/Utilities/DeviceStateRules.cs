@@ -194,17 +194,96 @@ namespace SRFlasher.Utilities
         }
 
         /// <summary>
+        /// A word that names a build system, not a ROM: 'lineage_onyx-user' says
+        /// the phone runs a Lineage-based build but not WHICH ROM. Such a word
+        /// can never prove a different ROM, so it stays 'unknown'.
+        /// </summary>
+        private static bool IsGenericRomName(string token) =>
+            string.Equals(token, "lineage", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(token, "aosp", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(token, "android", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(token, "generic", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Two names are the same ROM when one is a prefix of the other: the
+        /// phone reports 'clover_onyx-user' from ro.build.flavor while the
+        /// package is 'CloverProject-4.2-...zip', and both name Clover.
+        /// </summary>
+        private static bool SameRomFamily(string a, string b)
+        {
+            if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+            var longer = a.Length >= b.Length ? a : b;
+            var shorter = a.Length >= b.Length ? b : a;
+            return shorter.Length >= 5 &&
+                longer.StartsWith(shorter, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Does this identity string actually name a ROM family? A stock build
+        /// id and a bare build-system flavor ('lineage_onyx-user') do not, so a
+        /// caller with a cached name must keep using the cache.
+        /// </summary>
+        public static bool NamesRomFamily(string identity)
+        {
+            var token = RomFamilyToken(identity);
+            return token != null && !IsGenericRomName(token);
+        }
+
+        /// <summary>
+        /// The ROM's own name as the phone reports it, best candidate first. A
+        /// Lineage-family ROM sets ro.lineage.display.version
+        /// ('ResurrectedRemix-20261207-OFFICIAL-onyx'), RR also sets
+        /// ro.rr.display.version, and a ROM with neither still names itself in
+        /// ro.build.flavor ('clover_onyx-user'). The stock display id
+        /// ('CP2A.260605.016 release-keys') is the last resort — it names no ROM,
+        /// so callers read that as unknown.
+        /// A flavor that starts with the DEVICE codename ('onyx-user') names the
+        /// phone, not the ROM, and is skipped.
+        /// </summary>
+        public static string RomIdentityFromProps(string lineageDisplay, string rrDisplay,
+            string modversion, string flavor, string displayId, string deviceCodename = null)
+        {
+            var candidates = new[] { lineageDisplay, rrDisplay, modversion, flavor, displayId };
+            foreach (var candidate in candidates)
+            {
+                var value = (candidate ?? string.Empty).Trim();
+                if (value.Length == 0) continue;
+                var token = RomFamilyToken(value);
+                if (token == null) continue;            // 'rr', a stock build id: no ROM name
+                if (IsGenericRomName(token)) continue;  // 'lineage' names a base, not a ROM
+                if (!string.IsNullOrWhiteSpace(deviceCodename) &&
+                    token.Equals(deviceCodename.Trim(), StringComparison.OrdinalIgnoreCase))
+                    continue;
+                return value;
+            }
+            // Nothing names a ROM. The stock display id is still the best known
+            // value; callers treat it as unknown instead of a mismatch. It comes
+            // before the skipped candidates, because a device-name flavor
+            // ('onyx-user') says less than the build id.
+            var display = (displayId ?? string.Empty).Trim();
+            if (display.Length > 0) return display;
+            foreach (var candidate in candidates)
+            {
+                var value = (candidate ?? string.Empty).Trim();
+                if (value.Length > 0) return value;
+            }
+            return null;
+        }
+
+        /// <summary>
         /// Is the ROM running on the phone a different one from this package?
         /// Custom ROMs often keep the stock build fingerprint, so the base
         /// comparison alone cannot see RR -> Clover; the names can. null when
-        /// either side is unreadable.
+        /// either side is unreadable, or when the phone's name is only a build
+        /// system ('lineage') that proves nothing.
         /// </summary>
         public static bool? RomFamiliesDiffer(string phoneBuildId, string packageFileName)
         {
             var phone = RomFamilyToken(phoneBuildId);
             var package = RomFamilyToken(packageFileName);
             if (phone == null || package == null) return null;
-            return !string.Equals(phone, package, StringComparison.OrdinalIgnoreCase);
+            if (IsGenericRomName(phone) || IsGenericRomName(package)) return null;
+            return !SameRomFamily(phone, package);
         }
 
         /// <summary>"slot-unbootable:b: yes" -> true; unreadable -> null.</summary>

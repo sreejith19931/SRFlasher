@@ -22,6 +22,10 @@ namespace SRFlasher.Services
         /// <summary>Build fingerprint from the last adb session — carried over so a
         /// pre-install snapshot taken in the bootloader is not "unavailable".</summary>
         public string Fingerprint { get; set; }
+        /// <summary>The ROM's own name ('ResurrectedRemix-20261207-OFFICIAL-onyx'),
+        /// cached with the fingerprint: a phone that starts in fastboot, or one
+        /// whose display id is only the stock build id, still names its ROM.</summary>
+        public string RomIdentity { get; set; }
         public string AndroidVersion { get; set; }
         public string SecurityPatch { get; set; }
         public string BootloaderState { get; set; }   // Unlocked / Locked / Unknown
@@ -122,6 +126,7 @@ namespace SRFlasher.Services
             Model = d.Model,
             Codename = d.Codename,
             Fingerprint = d.Fingerprint,
+            RomIdentity = d.RomIdentity,
             AndroidVersion = d.AndroidVersion,
             SecurityPatch = d.SecurityPatch,
             BootloaderState = d.BootloaderState,
@@ -157,6 +162,16 @@ namespace SRFlasher.Services
                 details.AndroidVersion = Get("ro.build.version.release");
                 details.SecurityPatch = Get("ro.build.version.security_patch");
                 details.Fingerprint = Get("ro.build.fingerprint");
+                // The ROM's own name, with the same preference the install
+                // warning uses: a name that identifies the ROM, not the stock
+                // display id and not the device codename.
+                details.RomIdentity = Utilities.DeviceStateRules.RomIdentityFromProps(
+                    Get("ro.lineage.display.version"),
+                    Get("ro.rr.display.version"),
+                    Get("ro.modversion"),
+                    Get("ro.build.flavor"),
+                    Get("ro.build.display.id"),
+                    details.Codename);
 
                 var slot = Get("ro.boot.slot_suffix");
                 if (!string.IsNullOrEmpty(slot))

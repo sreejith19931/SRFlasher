@@ -167,6 +167,49 @@ namespace SRFlasher.Tests
             Check("rom name: RR on the phone, Clover in the package, real strings",
                 DeviceStateRules.RomFamiliesDiffer("ResurrectedRemix-20261207-OFFICIAL-onyx",
                     "CloverProject-4.2-20261207-OFFICIAL-onyx-GMS.zip") == true);
+
+            // The two real ROMs, built from what each one reports. RR sets the
+            // lineage props; Clover (read from its payload's system build.prop)
+            // sets ro.build.flavor=clover_onyx-user and keeps the stock display
+            // id, so the flavor is the only name it has.
+            const string stockDisplayId = "CP2A.260605.016 release-keys";
+            CheckEqual("rom identity: RR names itself in ro.lineage.display.version",
+                "ResurrectedRemix-20261207-OFFICIAL-onyx",
+                DeviceStateRules.RomIdentityFromProps(
+                    "ResurrectedRemix-20261207-OFFICIAL-onyx",
+                    "ResurrectedRemix-20261207-OFFICIAL-onyx", null, "rr_onyx-user",
+                    stockDisplayId, "onyx"));
+            CheckEqual("rom identity: Clover names itself in ro.build.flavor",
+                "clover_onyx-user",
+                DeviceStateRules.RomIdentityFromProps(
+                    null, null, null, "clover_onyx-user", stockDisplayId, "onyx"));
+            CheckEqual("rom identity: a device-name flavor is not a ROM name",
+                stockDisplayId,
+                DeviceStateRules.RomIdentityFromProps(
+                    null, null, null, "onyx-user", stockDisplayId, "onyx"));
+            Check("rom identity: a generic flavor does not name a ROM",
+                DeviceStateRules.NamesRomFamily(
+                    DeviceStateRules.RomIdentityFromProps(
+                        null, null, null, "lineage_onyx-user", null, "onyx") ?? string.Empty) == false);
+            Check("rom identity: a stock build id does not name a ROM",
+                DeviceStateRules.NamesRomFamily(stockDisplayId) == false);
+            Check("rom identity: a real name does name a ROM",
+                DeviceStateRules.NamesRomFamily("clover_onyx-user") &&
+                DeviceStateRules.NamesRomFamily("ResurrectedRemix-20261207-OFFICIAL-onyx"));
+
+            // Both directions, with the phone's own strings.
+            Check("rom family: Clover on the phone, Clover in the package",
+                DeviceStateRules.RomFamiliesDiffer("clover_onyx-user",
+                    "CloverProject-4.2-20261207-OFFICIAL-onyx-GMS.zip") == false);
+            Check("rom family: Clover on the phone, RR in the package",
+                DeviceStateRules.RomFamiliesDiffer("clover_onyx-user",
+                    "ResurrectedRemix-20261121-OFFICIAL-onyx.zip") == true);
+            Check("rom family: RR on the phone, Clover in the package, flavor form",
+                DeviceStateRules.RomFamiliesDiffer("ResurrectedRemix-20261207-OFFICIAL-onyx",
+                    "CloverProject-4.2-20261207-OFFICIAL-onyx-GMS.zip") == true);
+            Check("rom family: a build-system flavor never warns",
+                DeviceStateRules.RomFamiliesDiffer("lineage_onyx-user",
+                    "CloverProject-4.2-20261207-OFFICIAL-onyx-GMS.zip") == null);
         }
 
         public static int Main(string[] args)

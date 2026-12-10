@@ -2843,31 +2843,48 @@ namespace SRFlasher.ViewModels
 
         // The ROM's own name as the phone reports it. A Lineage-family build puts
         // it in ro.lineage.display.version ('ResurrectedRemix-20261207-OFFICIAL-onyx')
-        // even while it keeps the stock fingerprint; on this POCO F7
+        // even while it keeps the stock fingerprint; RR also sets
+        // ro.rr.display.version, and a ROM with neither still names itself in
+        // ro.build.flavor ('clover_onyx-user'). On this POCO F7
         // ro.build.display.id is the stock 'CP2A.260605.016 release-keys', which
-        // names no ROM. One adb call, first non-empty line wins.
+        // names no ROM — reading it first made the ROM warning skip every custom
+        // ROM. When the phone answers nothing (it is in fastboot) or only with a
+        // stock build id, the identity cached from the last adb session is used,
+        // exactly like the fingerprint.
         private async Task<string> GetDeviceRomIdentityAsync(string serial)
         {
-            if (string.IsNullOrWhiteSpace(serial)) return null;
+            if (string.IsNullOrWhiteSpace(serial)) return _lastConnectedDetails?.RomIdentity;
+            string identity = null;
             try
             {
                 var output = await _processManager.GetOutputAsync(
                     ToolPathResolver.GetToolPath("adb"),
-                    "-s " + serial + " shell \"getprop ro.lineage.display.version; getprop ro.modversion; " +
-                    "getprop ro.build.display.id\"",
+                    "-s " + serial + " shell \"getprop ro.lineage.display.version; " +
+                    "getprop ro.rr.display.version; getprop ro.modversion; " +
+                    "getprop ro.build.flavor; getprop ro.build.display.id\"",
                     timeout: TimeSpan.FromSeconds(10));
-                if (string.IsNullOrWhiteSpace(output)) return null;
-                foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var trimmed = line.Trim();
-                    if (trimmed.Length > 0) return trimmed;
-                }
-                return null;
+                // Empty props print empty lines: keep their places.
+                var lines = (output ?? string.Empty).Replace("\r", string.Empty).Split('\n');
+                string At(int i) => i < lines.Length ? (lines[i] ?? string.Empty).Trim() : string.Empty;
+                identity = DeviceStateRules.RomIdentityFromProps(
+                    At(0), At(1), At(2), At(3), At(4), DeviceCodename);
             }
             catch
             {
-                return null;
+                identity = null;
             }
+
+            if (!string.IsNullOrWhiteSpace(identity) && DeviceStateRules.NamesRomFamily(identity))
+                return identity;
+
+            var cached = _lastConnectedDetails?.RomIdentity;
+            if (!string.IsNullOrWhiteSpace(cached) && DeviceStateRules.NamesRomFamily(cached))
+            {
+                Log("[Plan] The phone names no ROM now ('" + (identity ?? "no answer") +
+                    "') — using the ROM name from the last adb connection: '" + cached + "'.");
+                return cached;
+            }
+            return identity;
         }
 
         private void BeginPayloadSession()
@@ -2885,6 +2902,13 @@ namespace SRFlasher.ViewModels
             // hands over here.
             SetRomInstallWaitingRecovery(false);
             if (startingFresh) _payloadStage = 0; // stage 0 = partition flashing occupies 0-15%
+            if (startingFresh)
+            {
+                _bootWithoutAdbPolls = 0;
+                _installCompletedAfterBoot = false;
+                _lastMediaProbeUtc = DateTime.MinValue;
+                _lastMediaProbeResult = false;
+            }
             _additionalFilesSwitched = false;
             OnPropertyChanged(nameof(PayloadSessionActive));
             OnPropertyChanged(nameof(FlashProgressVisibility));
@@ -2954,6 +2978,17 @@ namespace SRFlasher.ViewModels
         // ROM, so this catches the "same ROM again" case that a fingerprint
         // comparison cannot.
         private string _preFlashSlot;
+
+        // Consecutive polls with no adb and no fastboot while a payload session
+        // waits for the boot. The media-device probe runs only after enough of
+        // them: a fresh install has USB debugging off, so a phone that booted
+        // answers nothing on either transport.
+        private int _bootWithoutAdbPolls;
+
+        // Set once the session reached 100% from a boot signal — a media device
+        // with no adb, or adb in the system — so the slot wait and the monitor
+        // never complete the same install twice.
+        private bool _installCompletedAfterBoot;
 
         // Set when a stage-1 sideload attempt ends in an adb error: the link
         // can drop the moment the package finishes and the device reboots, so
@@ -3170,12 +3205,29 @@ namespace SRFlasher.ViewModels
             // that BOOTED with USB debugging off answers nothing at all, and
             // that silence must not be reported as a timed-out installer.
             var answeredAfterInstall = false;
+            // Local count: the device monitor polls the same phone and keeps its
+            // own counter, so a shared one would be reset under this loop.
+            var silentPolls = 0;
             for (int waited = 0; waited < 144; waited++)
             {
                 var mode = await _flashService.DetectModeAsync(CurrentDeviceSerial, token);
                 if (!string.IsNullOrEmpty(mode) && mode != "Disconnected")
                     answeredAfterInstall = true;
                 if (mode == "Fastboot" || mode == "FastbootD") { reachedBootloader = true; break; }
+
+                // A fresh install has USB debugging off: a phone that booted
+                // into setup answers NEITHER adb nor fastboot for as long as the
+                // user leaves it alone. Windows still shows it as a MEDIA device
+                // (MTP), and only a booted Android exposes that. Without this
+                // signal the run waited six minutes and then called a good
+                // install unconfirmed.
+                if ((string.IsNullOrEmpty(mode) || mode == "Disconnected") &&
+                    ++silentPolls >= 8 &&
+                    await IsPhoneUpWithoutAdbAsync())
+                {
+                    CompleteInstallAfterBootWithoutAdb();
+                    return;
+                }
 
                 // A recovery's adbd also answers "device" for a short while after
                 // the install (its shell is closed, though), so "AdbSystem" on its
@@ -3185,6 +3237,9 @@ namespace SRFlasher.ViewModels
                 if (mode == "AdbSystem" && await IsSystemFullyBootedAsync())
                 {
                     Log("[Slot] The phone booted the installed ROM by itself — no slot fix needed.");
+                    // adb answers here, so USB debugging is ON: read the ROM back
+                    // and never claim it is off.
+                    await CompleteInstallAfterBootWithAdbAsync();
                     return;
                 }
 
@@ -3213,10 +3268,11 @@ namespace SRFlasher.ViewModels
                     // debugging is off, so a phone that booted into setup is
                     // invisible to adb. Say what the silence means and give the
                     // one action that finishes the check.
-                    Log("[Slot] Nothing answered adb or fastboot for six minutes — the phone is neither in the " +
-                        "installer nor in the bootloader. A fresh install has USB debugging off, so a phone that " +
-                        "booted looks exactly like this. Turn on Developer options → USB debugging: the monitor " +
-                        "finishes the check and the session closes at 100% by itself.");
+                    Log("[Slot] Nothing answered adb or fastboot for six minutes, and Windows never listed the " +
+                        "phone as a media device either — so this is not a quiet boot with USB debugging off: the " +
+                        "cable is unplugged, the phone is off, or it is stuck before Android starts. Plug it in " +
+                        "(or turn on Developer options → USB debugging): the monitor finishes the check and the " +
+                        "session closes at 100% by itself.");
                     UpdateProgress(90, "INSTALL UNCONFIRMED — TURN ON USB DEBUGGING");
                     RomStepText = "STEP 4: the package is installed and the phone left recovery. The app cannot " +
                         "confirm the first boot because a fresh install has USB debugging off. Turn it on " +
@@ -4245,6 +4301,21 @@ namespace SRFlasher.ViewModels
                 }
 
                 // Payload session final stage: the system actually booted — 100%.
+                // The same boot can arrive with USB debugging OFF, when adb and
+                // fastboot stay silent: Windows then lists the phone as a media
+                // device, which only a booted Android exposes. Both paths finish
+                // at 100% and only the first one runs.
+                if (_payloadSessionActive && _payloadStage >= 2 &&
+                    detectedMode == DeviceMode.Disconnected)
+                {
+                    if (++_bootWithoutAdbPolls >= 8 && await IsPhoneUpWithoutAdbAsync())
+                        CompleteInstallAfterBootWithoutAdb();
+                }
+                else if (detectedMode != DeviceMode.Disconnected)
+                {
+                    _bootWithoutAdbPolls = 0;
+                }
+
                 if (_payloadSessionActive && _payloadStage >= 2 &&
                     detectedMode == DeviceMode.AdbSystem)
                 {
@@ -7081,6 +7152,131 @@ namespace SRFlasher.ViewModels
                 return (output ?? string.Empty).Trim().Contains("1");
             }
             catch { return false; }
+        }
+
+        // PowerShell needs about a second just to start, so the media-device
+        // probe must not run on every poll: a six-minute wait would keep a
+        // process running the whole time. One probe per 15 s is enough for a
+        // boot, and a probe that is still running answers with its own last
+        // result instead of starting a second one.
+        private static readonly TimeSpan MediaProbeMinInterval = TimeSpan.FromSeconds(15);
+        private DateTime _lastMediaProbeUtc = DateTime.MinValue;
+        private bool _lastMediaProbeResult;
+        private bool _mediaProbeRunning;
+
+        /// <summary>True when the phone left adb and fastboot but Windows still
+        /// lists it as a media device (MTP). Only a booted Android exposes MTP,
+        /// so this is the boot signal left when USB debugging is off.</summary>
+        private async Task<bool> IsPhoneUpWithoutAdbAsync()
+        {
+            if (_mediaProbeRunning) return _lastMediaProbeResult;
+            if (DateTime.UtcNow - _lastMediaProbeUtc < MediaProbeMinInterval)
+                return _lastMediaProbeResult;
+            _mediaProbeRunning = true;
+            try
+            {
+                _lastMediaProbeResult = await _flashService.IsPhoneUpAsMediaDeviceAsync(
+                    CurrentDeviceSerial, _cts?.Token ?? CancellationToken.None);
+                return _lastMediaProbeResult;
+            }
+            catch
+            {
+                // A probe that could not run proves nothing: drop a stale "true"
+                // so the next poll asks again instead of completing on old news.
+                _lastMediaProbeResult = false;
+                return false;
+            }
+            finally
+            {
+                _lastMediaProbeUtc = DateTime.UtcNow;
+                _mediaProbeRunning = false;
+            }
+        }
+
+        /// <summary>
+        /// End a payload install at 100% when the phone booted with USB debugging
+        /// off. The ROM cannot be read back (no adb), so the log says exactly
+        /// what was seen and what could not be checked.
+        /// </summary>
+        private void CompleteInstallAfterBootWithoutAdb()
+        {
+            if (_installCompletedAfterBoot) return;
+            _installCompletedAfterBoot = true;
+            Log("[Plan] The phone booted: it answers neither adb nor fastboot, and Windows lists it as a media " +
+                "device (MTP) — the USB mode only a booted Android exposes. A fresh install has USB debugging " +
+                "off, so the ROM name cannot be read back; the install completes at 100% on the boot signal alone.");
+            UpdateProgress(100, "System is up — install complete");
+            RomStepText = "STEP 4: Install complete — the phone booted the new system. USB debugging is off, so the " +
+                "app could not read the ROM name; turn it on to let the app check the ROM next time.";
+            AdditionalStepText = "Install complete (100%) — the phone is up. USB debugging is off, so the ROM check is skipped.";
+            Journal("System booted — payload install complete (100%, USB debugging off).");
+            Log("[Root] To root this ROM: the ADDITIONAL FILES tab walks the whole loop step by step \u2014 " +
+                "GET MANAGER APP installs the manager APK, SAVE STOCK INIT_BOOT saves the stock image, " +
+                "the manager patches it, then drop the patched image on ADDITIONAL FILES and FLASH IMAGE " +
+                "\u2014 the app reads the image header and writes it to the right partition.");
+            ShowToast("Success", "Install complete",
+                "The ROM is installed and the phone booted. Turn on USB debugging to let the app verify the ROM.");
+            EndPayloadSession();
+            RefreshButtonStates();
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+                Dialogs.ConfirmDialog.Show(
+                    System.Windows.Application.Current?.MainWindow,
+                    "INSTALL COMPLETE",
+                    "The ROM is installed and the phone booted.\n\n" +
+                    "USB debugging is off, so the app could not read the ROM build number. Turn it on " +
+                    "(Settings \u2192 About phone \u2192 tap Build number 7 times \u2192 Developer options \u2192 " +
+                    "USB debugging) and the app checks the ROM when the phone connects again.",
+                    "OK", null, danger: false)));
+        }
+
+        /// <summary>
+        /// End a payload install at 100% when the phone booted into its system and
+        /// adb answers. USB debugging is ON in this case, so the ROM is read back
+        /// and named — the text must not say it is off.
+        /// </summary>
+        private async Task CompleteInstallAfterBootWithAdbAsync()
+        {
+            if (_installCompletedAfterBoot || !_payloadSessionActive) return;
+            _installCompletedAfterBoot = true;
+
+            var serial = CurrentDeviceSerial;
+            var fingerprint = await GetDeviceFingerprintAsync(serial);
+            var romIdentity = await GetDeviceRomIdentityAsync(serial);
+            var romName = string.IsNullOrWhiteSpace(romIdentity)
+                ? "no ROM name (the props do not name one)"
+                : "'" + romIdentity.Trim() + "'";
+            var fingerprintText = string.IsNullOrWhiteSpace(fingerprint)
+                ? "no build fingerprint answered"
+                : "build fingerprint " + fingerprint.Trim();
+
+            Log("[Plan] The phone booted its system and adb answers, so USB debugging is ON. The ROM reads back as " +
+                romName + " — " + fingerprintText + ".");
+
+            if (!string.IsNullOrWhiteSpace(fingerprint))
+                _lastFlashFingerprint = fingerprint.Trim();
+            SaveSessionReport();
+            UpdateProgress(100, "System is up — install complete");
+            RomStepText = "STEP 4: Install complete — the system booted and adb answered. The ROM reports " +
+                romName + ".";
+            AdditionalStepText = "Install complete (100%) — the phone is up and the ROM reads back as " +
+                romName + ".";
+            Journal("System booted — payload install complete (100%, ROM read back over adb).");
+            Log("[Root] To root this ROM: the ADDITIONAL FILES tab walks the whole loop step by step \u2014 " +
+                "GET MANAGER APP installs the manager APK, SAVE STOCK INIT_BOOT saves the stock image, " +
+                "the manager patches it, then drop the patched image on ADDITIONAL FILES and FLASH IMAGE " +
+                "\u2014 the app reads the image header and writes it to the right partition.");
+            ShowToast("Success", "Install complete",
+                "The ROM is installed and the system is up (" + fingerprintText + ").");
+            EndPayloadSession();
+            RefreshButtonStates();
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+                Dialogs.ConfirmDialog.Show(
+                    System.Windows.Application.Current?.MainWindow,
+                    "INSTALL COMPLETE",
+                    "The ROM is installed and the system booted successfully.\n\n" +
+                    "The ROM reports: " + romName +
+                    (string.IsNullOrWhiteSpace(fingerprint) ? string.Empty : "\nBuild fingerprint: " + fingerprint.Trim()),
+                    "OK", null, danger: false)));
         }
 
         private async Task<bool> WaitForSideloadChainModeAsync(DeviceMode expected, int iterations = 60)
