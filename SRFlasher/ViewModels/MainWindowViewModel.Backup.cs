@@ -2359,13 +2359,22 @@ namespace SRFlasher.ViewModels
                     ShowToast("Info", "No backup found", "No SRF-boot TWRP backup exists on /sdcard yet.");
                     return;
                 }
-                var name = candidates[0];
+                // Never silently restore the newest set: the user picks.
+                var name = Dialogs.BackupPickDialog.Show(
+                    System.Windows.Application.Current?.MainWindow, candidates);
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    Log("[Backup] Restore cancelled — nothing was written.");
+                    return;
+                }
                 Log("[Backup] Restoring '" + name + "' via the twrp CLI...");
                 var output = await GetCombinedToolOutputAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell twrp restore " + name,
                     TimeSpan.FromMinutes(15), AbortToken);
                 var oLower = (output ?? "").ToLowerInvariant();
-                var failed = oLower.Contains("failed") || (output ?? "").Contains("E:");
+                var failed = string.IsNullOrWhiteSpace(output) ||
+                             oLower.Contains("failed") || oLower.Contains("error") ||
+                             (output ?? "").Contains("E:");
                 Log(!string.IsNullOrWhiteSpace(output) ? output.Trim() : "[Backup] (no CLI output)");
                 if (!failed)
                 {

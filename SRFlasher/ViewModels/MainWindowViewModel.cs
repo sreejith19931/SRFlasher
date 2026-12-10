@@ -475,8 +475,10 @@ namespace SRFlasher.ViewModels
             get
             {
                 if (string.IsNullOrWhiteSpace(SelectedFilePath)) return string.Empty;
+                // "Cannot tell" is its own verdict, not a pass: an unnamed
+                // package has not been checked against this phone.
                 if (_romDeviceIdentifiers == null || _romDeviceIdentifiers.Length == 0)
-                    return "Package does not name a device — check it is built for this phone";
+                    return "⚠ Device check: CANNOT TELL — the package names no device. Confirm it is built for this phone.";
                 if (string.IsNullOrWhiteSpace(DeviceCodename))
                     return $"• Package is built for {RomDeviceTargets}";
 
@@ -2587,9 +2589,13 @@ namespace SRFlasher.ViewModels
                     }
                     else
                     {
+                        // The write worked, the reboot did not: say both, or the
+                        // user sees a success toast and a phone that stays in
+                        // the bootloader.
                         Log("[ERROR] Reboot to system failed: " + reboot.Message + " — use REBOOT TO SYSTEM when ready.");
-                        ShowToast("Success", isRootBoot ? "Root boot flashed" : "Image flashed",
-                            "'" + System.IO.Path.GetFileName(path) + "' written to '" + partition + "'. Use REBOOT TO SYSTEM.");
+                        ShowToast("Warning", "Image written — reboot failed",
+                            "'" + System.IO.Path.GetFileName(path) + "' is on '" + partition +
+                            "', but the phone did not restart. Press REBOOT TO SYSTEM on this tab.");
                     }
                 }
                 else
@@ -3735,8 +3741,30 @@ namespace SRFlasher.ViewModels
             get => _currentDeviceSerial;
             private set
             {
+                var previous = _currentDeviceSerial;
                 if (SetField(ref _currentDeviceSerial, value))
                 {
+                    // A different phone must not inherit the previous phone's
+                    // install session, probe or slot facts.
+                    if (!string.IsNullOrWhiteSpace(previous) &&
+                        !string.Equals(previous, value, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var midSession = _payloadSessionActive || _romInstallWaitingRecovery;
+                        if (midSession)
+                        {
+                            Log("[Device] Serial changed from " + previous + " to " + value +
+                                " during a session — the session ends here and nothing is applied to the new phone.");
+                            SetRomInstallWaitingRecovery(false);
+                            EndPayloadSession();
+                        }
+                        _preFlashFingerprint = null;
+                        _preFlashSlot = null;
+                        _recoveryProbeDone = false;
+                        RecoveryProbeSummary = string.Empty;
+                        Log("[Device] Device changed to " + (string.IsNullOrWhiteSpace(value) ? "none" : value) +
+                            "; probe, fingerprint and slot state reset.");
+                        DeviceDashboard = new ObservableCollection<DeviceInfoRow>();
+                    }
                     OnPropertyChanged(nameof(CurrentDeviceSerialDisplay));
                     // FIX: the settings-page backup path is per-device; it was
                     // never notified, so it went stale as devices changed.
@@ -4124,7 +4152,14 @@ namespace SRFlasher.ViewModels
         /// </summary>
         public async Task RefreshDeviceStateAsync()
         {
-            if (IsFlashing || _isDetectingMode)
+            if (IsFlashing)
+            {
+                Log("[Device] Refresh is paused while an operation runs.");
+                ShowToast("Info", "Refresh paused",
+                    "Refresh resumes when the current flash or install finishes.");
+                return;
+            }
+            if (_isDetectingMode)
                 return;
 
             await MonitorDeviceStateAsync();
@@ -6933,15 +6968,19 @@ namespace SRFlasher.ViewModels
                             "APPLY UPDATE.ZIP (SIDELOAD); the session completes when the system boots.";
                         ShowToast("Success", "Package delivered",
                             "The phone is applying it now. The install completes when the system boots.");
-                        Dialogs.ConfirmDialog.Show(
-                            System.Windows.Application.Current?.MainWindow,
+                        // Queued on the dispatcher like every other dialog: the
+                        // flash flag is still set, so a direct Show would block
+                        // ABORT and could cross threads.
+                        var deliveredOwner = System.Windows.Application.Current?.MainWindow;
+                        _ = deliveredOwner?.Dispatcher.InvokeAsync(() => Dialogs.ConfirmDialog.Show(
+                            deliveredOwner,
                             "PACKAGE DELIVERED",
                             "The package is on the phone. Its installer is applying it now and switches the slot\n" +
                             "itself — the app reports the install as done only when the system is up.\n\n" +
                             "Before the first boot you can:\n" +
                             "•  flash add-on zips (GAPPS etc.) now on the ADDITIONAL FILES tab by rebooting to recovery on the device.\n" +
                             "•  or REBOOT TO SYSTEM for the first boot.",
-                            "OK", null, danger: false);
+                            "OK", null, danger: false));
 
                         // The installer finishes on the phone and can leave it in
                         // the bootloader; without this the session sat at 90%

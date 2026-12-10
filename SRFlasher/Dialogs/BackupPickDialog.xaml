@@ -1,0 +1,27 @@
+<Window x:Class="SRFlasher.Dialogs.BackupPickDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Choose a backup"
+        Width="460" SizeToContent="Height"
+        WindowStyle="None" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBackground}"
+        FontFamily="Segoe UI" UseLayoutRounding="True">
+    <Border BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
+        <StackPanel Margin="20,16,20,14">
+            <TextBlock Text="CHOOSE A BACKUP" Foreground="{DynamicResource TextPrimary}"
+                       FontSize="14" FontWeight="Bold" Margin="0,0,0,4"/>
+            <TextBlock Text="The newest backup is selected. Restore writes the boot image from the one you pick."
+                       Foreground="{DynamicResource TextSecondary}" FontSize="11.5"
+                       TextWrapping="Wrap" Margin="0,0,0,10"/>
+            <ListBox x:Name="BackupList" Height="150" DisplayMemberPath="."
+                     AutomationProperties.Name="SRF-boot backups on the phone"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                <Button Content="Cancel" MinWidth="96" Height="32" Margin="0,0,8,0"
+                        IsCancel="True" Click="Cancel_Click"/>
+                <Button Content="RESTORE" MinWidth="110" Height="32" IsDefault="True"
+                        Click="Ok_Click" AutomationProperties.Name="Restore the selected backup"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>
