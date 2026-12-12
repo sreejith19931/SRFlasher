@@ -865,6 +865,8 @@ namespace SRFlasher
 
             if (!Confirm(message, "Confirm ROM Install", danger: true, confirmText: "INSTALL"))
                 return;
+            if (!ConfirmCleanFlashWipe())
+                return;
             await _viewModel.InstallSelectedRomViaSideloadAsync();
         }
 
@@ -917,6 +919,8 @@ namespace SRFlasher
 
                 if (!Confirm(twoStageMessage, "Confirm ROM Install", danger: true, confirmText: "INSTALL"))
                     return;
+                if (!ConfirmCleanFlashWipe())
+                    return;
                 await _viewModel.InstallPayloadRomAsync();
                 return;
             }
@@ -954,6 +958,8 @@ namespace SRFlasher
                 packageWarning + routeNote;
 
             if (!Confirm(message, "Confirm Flash", danger: true, confirmText: "FLASH"))
+                return;
+            if (!ConfirmCleanFlashWipe())
                 return;
             await _viewModel.FlashRomAsync();
         }
@@ -1958,10 +1964,10 @@ namespace SRFlasher
                          "CONFIRM FACTORY WIPE", danger: true, confirmText: "WIPE DATA"))
                 return;
 
-            if (!Confirm("Last chance — really erase everything on the device?\n\n" +
-                         "This erases userdata and cache. There is no undo and no recovery.",
+            if (!Confirm(Utilities.WipeConfirmation.LastChanceLine + "\n\n" +
+                         Utilities.WipeConfirmation.DataLossLine + " " + Utilities.WipeConfirmation.NoUndoLine,
                          "FINAL CONFIRMATION", danger: true,
-                         confirmText: "ERASE EVERYTHING", requireText: "WIPE"))
+                         confirmText: "ERASE EVERYTHING", requireText: Utilities.WipeConfirmation.Word))
                 return;
 
             await _viewModel.FactoryWipeAsync();
@@ -1997,6 +2003,23 @@ namespace SRFlasher
                          "Clear log", confirmText: "CLEAR"))
                 return;
             _viewModel.ClearLogs();
+        }
+
+        /// <summary>
+        /// A CLEAN flash erases the same data as WIPE DATA, so it asks for the
+        /// same typed word and says the same thing about what is lost.
+        /// </summary>
+        private bool ConfirmCleanFlashWipe()
+        {
+            if (!Utilities.WipeConfirmation.RequiresTypedWord(_viewModel.ChkWipeDataBeforeFlash))
+                return true;
+
+            return Confirm(
+                Utilities.WipeConfirmation.LastChanceLine + "\n\n" +
+                Utilities.WipeConfirmation.DataLossLine + "\n\n" +
+                "A ROM install follows. If that install fails, the data is still gone.",
+                "FINAL CONFIRMATION", danger: true,
+                confirmText: "ERASE EVERYTHING", requireText: Utilities.WipeConfirmation.Word);
         }
 
         /// <summary>

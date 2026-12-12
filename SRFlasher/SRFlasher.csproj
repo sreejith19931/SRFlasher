@@ -135,6 +135,11 @@
     <Compile Include="Utilities\ProgressToPhoneFillConverter.cs" />
     <Compile Include="Utilities\DeviceStateRules.cs" />
     <Compile Include="Utilities\FastbootCommandBuilder.cs" />
+    <Compile Include="Utilities\FlashSafetyRules.cs" />
+    <Compile Include="Utilities\ToolVersionRules.cs" />
+    <Compile Include="Utilities\PackageDeviceRules.cs" />
+    <Compile Include="Utilities\AdbDeviceList.cs" />
+    <Compile Include="Utilities\AppVersionText.cs" />
     <Compile Include="ViewModels\MainWindowViewModel.cs" />
     <Compile Include="ViewModels\MainWindowViewModel.Backup.cs" />
     <Compile Include="ViewModels\ViewModelBase.cs" />

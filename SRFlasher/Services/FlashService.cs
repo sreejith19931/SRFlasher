@@ -314,6 +314,57 @@ namespace SRFlasher.Services
             return partition + "_" + slot.Trim().TrimStart('_').ToLowerInvariant();
         }
 
+        /// <summary>
+        /// Attach this run's written partitions to a result. A failure, a
+        /// cancel or a disconnect must name what landed before it stopped.
+        /// </summary>
+        private FlashResult RememberWritten(FlashResult result, List<string> written)
+        {
+            if (result == null) return null;
+            if (result.Success)
+            {
+                // A clean run keeps its own wording; it only carries the list.
+                result.WrittenPartitions = written == null ? new List<string>() : new List<string>(written);
+                return result;
+            }
+            if (written != null && written.Count > 0)
+                Log("[Flash] " + FlashRunRecord.Describe(written));
+            return FlashRunRecord.Decorate(result, written);
+        }
+
+        /// <summary>
+        /// Refuse a flash when adb/fastboot are missing or older than the
+        /// versions this app needs. One sentence names the tool and the
+        /// version, so the fix is obvious.
+        /// </summary>
+        private async Task<FlashResult> CheckFlashToolsAsync(CancellationToken ct)
+        {
+            var adbText = File.Exists(AdbPath)
+                ? CombineOutput(await RunToolDetailedAsync(AdbPath, "version", ct, timeout: TimeSpan.FromSeconds(10)))
+                : null;
+            var adbVersion = ToolVersionRules.Parse("adb", adbText);
+            if (!ToolVersionRules.IsSupported(adbVersion, ToolVersionRules.RequiredAdb))
+            {
+                var sentence = ToolVersionRules.Problem("adb", adbVersion);
+                Log("[Tools] " + sentence);
+                return FlashResult.Fail(sentence);
+            }
+
+            var fastbootText = File.Exists(FastbootPath)
+                ? CombineOutput(await RunToolDetailedAsync(FastbootPath, "--version", ct, timeout: TimeSpan.FromSeconds(10)))
+                : null;
+            var fastbootVersion = ToolVersionRules.Parse("fastboot", fastbootText);
+            if (!ToolVersionRules.IsSupported(fastbootVersion, ToolVersionRules.RequiredFastboot))
+            {
+                var sentence = ToolVersionRules.Problem("fastboot", fastbootVersion);
+                Log("[Tools] " + sentence);
+                return FlashResult.Fail(sentence);
+            }
+
+            Log("[Tools] adb " + adbVersion + ", fastboot " + fastbootVersion + " — supported.");
+            return null;
+        }
+
         internal static bool FastbootWriteConfirmed(string output)
         {
             if (string.IsNullOrWhiteSpace(output)) return false;
@@ -838,12 +889,21 @@ namespace SRFlasher.Services
             var args = string.IsNullOrWhiteSpace(serial)
                 ? "erase cache"
                 : $"{Fb(serial)}erase cache";
-            var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(60));
-            if (output == null)
+            var run = await RunToolDetailedAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(60));
+            if (run.Cancelled)
                 return FlashResult.Fail("Cache wipe was cancelled.");
 
-            var lower = (output ?? string.Empty).ToLowerInvariant();
-            if (lower.Contains("failed") || lower.Contains("error"))
+            var output = CombineOutput(run);
+            if (run.TimedOut)
+            {
+                Log("[ERROR] " + WipeOutcome.FailureMessage("cache wipe", output, true));
+                return FlashResult.Fail(
+                    WipeOutcome.FailureMessage("cache wipe", output, true),
+                    "The cache may be partly erased. Reconnect the phone and run WIPE CACHE again before you reboot.");
+            }
+
+            var lower = output.ToLowerInvariant();
+            if (!WipeOutcome.Completed(output, run.TimedOut))
             {
                 // A/B devices (Android 10+) have no cache partition — 'erase
                 // cache' always fails there. Confirm before degrading to a
@@ -1071,14 +1131,28 @@ namespace SRFlasher.Services
             ReportProgress(10, "Factory wipe", null, "Erasing userdata and cache...");
 
             var args = FastbootCommandBuilder.FactoryWipe(serial);
-            var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromMinutes(10));
-            if (output == null)
+            var run = await RunToolDetailedAsync(FastbootPath, args, ct, timeout: TimeSpan.FromMinutes(10));
+            if (run.Cancelled)
                 return FlashResult.Fail("Factory wipe was cancelled.");
+
+            var output = CombineOutput(run);
+
+            // A timeout kills fastboot -w mid-write and it prints no FAILED
+            // line, so the process verdict — not the text — decides here. A
+            // half-finished wipe must never read as "complete".
+            if (run.TimedOut)
+            {
+                Log("[ERROR] " + WipeOutcome.FailureMessage("factory wipe", output, true));
+                return FlashResult.Fail(
+                    WipeOutcome.FailureMessage("factory wipe", output, true),
+                    "The phone may be partly wiped. Do not flash anything yet: reconnect it in the bootloader, " +
+                    "check that it still answers, and run the wipe again when the cable is stable.");
+            }
 
             var lower = output.ToLowerInvariant();
             if (lower.Contains("partition not found: cache"))
                 Log("[WIPE] This A/B device has no cache partition — the 'not found: cache' line below is expected, not a failure.");
-            if (lower.Contains("failed") || lower.Contains("error"))
+            if (!WipeOutcome.Completed(output, run.TimedOut))
             {
                 // 'fastboot -w' is two steps: erase userdata, then recreate its
                 // filesystem by running make_f2fs/mke2fs from next to
@@ -1556,6 +1630,10 @@ namespace SRFlasher.Services
             var token = localCts.Token;
             var stopwatch = Stopwatch.StartNew();
 
+            // What this run has written. Declared before the try so a cancel, a
+            // disconnect or an error can still name the partitions that landed.
+            var writtenPartitions = new List<string>();
+
             try
             {
                 var serial = context.Serial;
@@ -1569,16 +1647,24 @@ namespace SRFlasher.Services
                     return FlashResult.Fail("No valid ROM file selected.");
                 }
 
+                // Tools first: a missing or old adb/fastboot cannot flash, and a
+                // refusal here beats a pipeline that dies at the first command.
+                var toolProblem = await CheckFlashToolsAsync(token);
+                if (toolProblem != null)
+                    return toolProblem;
+
                 // Re-check the package here, not only in the UI: batch runs and
                 // any other caller reach this method directly, and a mismatched
                 // kind must be refused before the first write.
+                RomValidator.ValidationResult packageCheck = null;
                 var packageExt = Path.GetExtension(context.RomFilePath).ToLowerInvariant();
                 var packageName = Path.GetFileName(context.RomFilePath).ToLowerInvariant();
                 var isArchive = packageExt == ".zip" || packageExt == ".tgz" || packageExt == ".tar" ||
                     (packageExt == ".gz" && packageName.EndsWith(".tar.gz"));
                 if (isArchive)
                 {
-                    var precheck = await _romValidator.ValidateAsync(context.RomFilePath);
+                    packageCheck = await _romValidator.ValidateAsync(context.RomFilePath);
+                    var precheck = packageCheck;
                     if (!precheck.IsValid)
                     {
                         var why = string.Join(" ", precheck.Errors ?? new string[0]);
@@ -1671,8 +1757,15 @@ namespace SRFlasher.Services
                 if (millivolts.HasValue)
                 {
                     Log($"[Battery] Bootloader reports {millivolts.Value} mV.");
-                    if (millivolts.Value < 3500)
-                        Log("[WARNING] Battery voltage is low for a flash. Charge the phone before you write a large image.");
+                    if (BatteryGate.FastbootVerdict(millivolts, AllowBelowMinBattery) == BatteryGate.Verdict.TooLow)
+                    {
+                        Log($"[Battery] Bootloader reports {millivolts.Value} mV — below the {BatteryGate.MinimumFastbootMillivolts} mV minimum. Flash refused before any write.");
+                        return FlashResult.Fail(
+                            BatteryGate.TooLowMessage(millivolts.Value),
+                            BatteryGate.TooLowDetail(millivolts.Value));
+                    }
+                    if (millivolts.Value < BatteryGate.MinimumFastbootMillivolts)
+                        Log($"[Battery] Bootloader reports {millivolts.Value} mV — below the minimum; continuing at the user's request.");
                 }
                 else
                 {
@@ -1796,6 +1889,28 @@ namespace SRFlasher.Services
                     Log($"[Slot] Target: auto (active slot {activeSlot}).");
                 }
 
+                // Package-vs-device guard, inside the pipeline: a script, a retry
+                // or the batch queue reaches this method directly, so the check
+                // cannot live only in the UI. It runs before extraction and the
+                // wipe, so a wrong-device package costs nothing.
+                if (packageCheck != null && packageCheck.DeviceIdentifiers != null &&
+                    packageCheck.DeviceIdentifiers.Length > 0)
+                {
+                    ReportProgress(16, "Check package", null, "Checking the package against this device...");
+                    var deviceProduct = await QueryFastbootStringAsync(serial, "product", token);
+                    var deviceVerdict = PackageDeviceRules.Judge(packageCheck.DeviceIdentifiers, deviceProduct);
+                    if (deviceVerdict == PackageDeviceRules.Verdict.Mismatch)
+                    {
+                        var mismatch = PackageDeviceRules.MismatchMessage(packageCheck.DeviceIdentifiers, deviceProduct);
+                        Log("[Device check] " + mismatch);
+                        return FlashResult.Fail(mismatch, PackageDeviceRules.MismatchDetail());
+                    }
+                    if (deviceVerdict == PackageDeviceRules.Verdict.Match)
+                        Log("[Device check] The package matches this device (" + deviceProduct.Trim() + ").");
+                    else
+                        Log(PackageDeviceRules.CannotTellLine(packageCheck.DeviceIdentifiers));
+                }
+
                 ReportProgress(18, "Prepare images", null, "Preparing flash images...");
                 var extLower = Path.GetExtension(context.RomFilePath).ToLowerInvariant();
                 var fileNameLower = Path.GetFileName(context.RomFilePath).ToLowerInvariant();
@@ -1910,12 +2025,12 @@ namespace SRFlasher.Services
 
                 int total = imagesToFlash.Count * slotsToFlash.Count;
                 int index = 0;
-                var writtenPartitions = new List<string>();
                 foreach (var kvp in imagesToFlash)
                 {
                     if (token.IsCancellationRequested)
-                        return FlashResult.Fail("Flash operation cancelled by user.",
-                            "No partition was being written at that moment. Check the LOGS tab before you flash again.");
+                        return RememberWritten(FlashResult.Fail("Flash operation cancelled by user.",
+                            "No partition was being written at that moment. Check the LOGS tab before you flash again."),
+                            writtenPartitions);
 
                     var partition = kvp.Key;
                     var imagePath = kvp.Value;
@@ -1923,8 +2038,9 @@ namespace SRFlasher.Services
                     foreach (var targetSlot in slotsToFlash)
                     {
                         if (token.IsCancellationRequested)
-                            return FlashResult.Fail($"Flash cancelled while writing '{partition}'.",
-                                "This partition may be partly written. Reflash it, or restore a backup, before you reboot.");
+                            return RememberWritten(FlashResult.Fail($"Flash cancelled while writing '{partition}'.",
+                                "This partition may be partly written. Reflash it, or restore a backup, before you reboot."),
+                                writtenPartitions);
 
                         index++;
                         int pct = 20 + (int)((double)(index - 1) / total * 60);
@@ -1943,7 +2059,7 @@ namespace SRFlasher.Services
                             flashRes = await FlashPartitionAsync(serial, partition, imagePath, slotLabel, token);
                         }
                         if (!flashRes.Success)
-                            return flashRes;
+                            return RememberWritten(flashRes, writtenPartitions);
 
                         writtenPartitions.Add(partition);
                     }
@@ -1959,16 +2075,14 @@ namespace SRFlasher.Services
                 {
                     var wipeRes = await WipeCacheAsync(serial, token);
                     if (!wipeRes.Success)
-                        return wipeRes;
+                        return RememberWritten(wipeRes, writtenPartitions);
                 }
 
                 if (context.PostFlashTarget != null)
                 {
                     Log($"[Post-flash] Rebooting to {context.PostFlashTarget}.");
                     var rebootResult = await RebootAsync(serial, context.PostFlashTarget, token);
-                    if (rebootResult != null)
-                        rebootResult.WrittenPartitions = writtenPartitions;
-                    return rebootResult;
+                    return RememberWritten(rebootResult, writtenPartitions);
                 }
 
                 Log("[Post-flash] Staying in the current mode (no reboot requested).");
@@ -1984,14 +2098,17 @@ namespace SRFlasher.Services
             }
             catch (OperationCanceledException)
             {
-                return FlashResult.Fail("Flash operation cancelled by user.",
-                    "Check the last partition named in the log: it may be partly written. Reflash it before you reboot.");
+                return RememberWritten(FlashResult.Fail("Flash operation cancelled by user.",
+                    "Check the last partition named in the log: it may be partly written. Reflash it before you reboot."),
+                    writtenPartitions);
             }
             catch (Exception ex)
             {
                 _logger.Error("Flash operation failed: {Message}", ex.Message);
                 Log($"Unexpected error: {ex.Message}");
-                return FlashResult.Fail("An unexpected error occurred during flashing.", ex.Message);
+                return RememberWritten(
+                    FlashResult.Fail("An unexpected error occurred during flashing.", ex.Message),
+                    writtenPartitions);
             }
             finally
             {

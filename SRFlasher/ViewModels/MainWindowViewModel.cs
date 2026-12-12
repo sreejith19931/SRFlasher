@@ -6453,6 +6453,12 @@ namespace SRFlasher.ViewModels
 
         // Real version strings, so an old or mismatched adb/fastboot is visible
         // instead of only "FOUND".
+        /// <summary>
+        /// The sidebar's version line, built from the assembly version so it
+        /// can never name a build this exe is not.
+        /// </summary>
+        public string AppVersionLabel => Utilities.AppVersionText.Current();
+
         private string _toolVersionsText = "Checking adb and fastboot versions…";
         public string ToolVersionsText
         {
