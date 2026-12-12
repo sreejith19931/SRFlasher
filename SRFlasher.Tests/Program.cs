@@ -333,7 +333,7 @@ namespace SRFlasher.Tests
             if (args != null && args.Any(a =>
                     string.Equals(a, "--live", StringComparison.OrdinalIgnoreCase)))
             {
-                return LiveTests.Run();
+                return LiveTests.Run(args);
             }
 
             // One crashed group must not hide the result of the rest.
@@ -373,6 +373,13 @@ namespace SRFlasher.Tests
             group(DashboardAndPlanChipTests);
             group(TourTextTests);
             group(WindowFitTests);
+            group(WipeSafetyTests);
+            group(FlashRecordTests);
+            group(BatteryGateTests);
+            group(WipeConfirmTests);
+            group(ToolVersionTests);
+            group(AdbDeviceListTests);
+            group(AppVersionTests);
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
@@ -917,6 +924,161 @@ namespace SRFlasher.Tests
             var fits = SRFlasher.ViewModels.MainWindowViewModel.FitWindowRect(100, 50, 1040, 760, 0, 0, 1536, 816);
             Check("window rect: a window that fits is left alone",
                 fits.Left == 100 && fits.Top == 50 && fits.Width == 1040 && fits.Height == 760);
+        }
+
+        // A killed 'fastboot -w' once reported "Factory wipe complete".
+        private static void WipeSafetyTests()
+        {
+            Console.WriteLine("--- wipe verdict (timeout safe) ---");
+            const string killed = "Sending sparse 'userdata' 1/2 (524284 KB)\r\nOKAY [  9.001s]\r\n< waiting for device >";
+            Check("wipe: a timed-out wipe is NOT complete", !WipeOutcome.Completed(killed, true));
+            Check("wipe: a normal wipe is complete",
+                WipeOutcome.Completed("Erasing 'userdata' OKAY\r\nErasing 'metadata' OKAY\r\nFinished. Total time: 2.0s", false));
+            Check("wipe: a FAILED wipe is not complete",
+                !WipeOutcome.Completed("FAILED (remote: 'Erase is not allowed')", false));
+
+            var message = WipeOutcome.FailureMessage("factory wipe", killed, true);
+            Check("wipe timeout: the message says it is not confirmed", message.Contains("NOT confirmed"));
+            Check("wipe timeout: the message quotes the tool's last lines", message.Contains("waiting for device"));
+            CheckEqual("wipe timeout: the last lines keep the tail", "c | d", WipeOutcome.LastLines("a\nb\nc\nd", 2));
+            Check("wipe timeout: no output is named as such",
+                WipeOutcome.LastLines("").Contains("printed nothing"));
+        }
+
+        // A failure half way through must name what landed.
+        private static void FlashRecordTests()
+        {
+            Console.WriteLine("--- written-partition record ---");
+            var written = new List<string> { "boot", "vbmeta" };
+            var line = FlashRunRecord.Describe(written);
+            Check("record: names every written partition", line.Contains("boot") && line.Contains("vbmeta"));
+            Check("record: starts with the plain sentence",
+                line.StartsWith("These partitions were written: ", StringComparison.Ordinal));
+            Check("record: says to reflash the rest", line.Contains("Reflash the rest when the phone is back."));
+
+            var decorated = FlashRunRecord.Decorate(
+                SRFlasher.Services.FlashResult.Fail("Partition 'vendor' failed."), written);
+            Check("record: the failure keeps its own reason", decorated.Message.Contains("vendor"));
+            Check("record: the failure names what landed", decorated.Message.Contains("boot, vbmeta"));
+            Check("record: the result carries the list", decorated.WrittenPartitions.Count == 2);
+            Check("record: nothing written leaves the message alone",
+                FlashRunRecord.Decorate(SRFlasher.Services.FlashResult.Fail("nothing"),
+                    new List<string>()).Message == "nothing");
+            CheckEqual("record: duplicates are listed once", "These partitions were written: boot. " +
+                FlashRunRecord.ReflashLine, FlashRunRecord.Describe(new[] { "boot", "boot" }));
+        }
+
+        // A phone already in fastboot got a log line only. It must be gated.
+        private static void BatteryGateTests()
+        {
+            Console.WriteLine("--- fastboot battery gate ---");
+            Check("battery: 3900 mV is enough", BatteryGate.FastbootVerdict(3900, false) == BatteryGate.Verdict.Ok);
+            Check("battery: 3412 mV refuses the flash", BatteryGate.FastbootVerdict(3412, false) == BatteryGate.Verdict.TooLow);
+            Check("battery: an explicit confirm allows a low battery", BatteryGate.FastbootVerdict(3412, true) == BatteryGate.Verdict.Ok);
+            Check("battery: an unknown voltage is its own verdict", BatteryGate.FastbootVerdict(null, false) == BatteryGate.Verdict.Unknown);
+            Check("battery: exactly the minimum is allowed", BatteryGate.FastbootVerdict(3500, false) == BatteryGate.Verdict.Ok);
+            Check("battery: the message names the millivolts and the minimum",
+                BatteryGate.TooLowMessage(3412).Contains("3412") && BatteryGate.TooLowMessage(3412).Contains("3500"));
+            Check("battery: the message says nothing was written",
+                BatteryGate.TooLowMessage(3412).Contains("nothing was written"));
+        }
+
+        // A CLEAN flash erases the same data as WIPE DATA, so it needs the word.
+        private static void WipeConfirmTests()
+        {
+            Console.WriteLine("--- typed wipe confirmation ---");
+            Check("wipe: the typed word is WIPE", WipeConfirmation.Word == "WIPE");
+            Check("wipe: a CLEAN flash needs the word", WipeConfirmation.RequiresTypedWord(true));
+            Check("wipe: a dirty flash does not", !WipeConfirmation.RequiresTypedWord(false));
+            Check("wipe: the plain line names photos and settings",
+                WipeConfirmation.DataLossLine.Contains("photos") && WipeConfirmation.DataLossLine.Contains("settings"));
+            Check("wipe: the plain line says it cannot be recovered",
+                WipeConfirmation.DataLossLine.Contains("CANNOT be recovered"));
+            Check("wipe: one plain line covers WIPE DATA and CLEAN",
+                WipeConfirmation.DataLossLine.Contains("fastboot -w") && WipeConfirmation.LastChanceLine.Length > 0);
+
+            var code = Source("SRFlasher/MainWindow.xaml.cs");
+            Check("wipe: the CLEAN flash path asks for the typed word",
+                code != null && code.Contains("ConfirmCleanFlashWipe()"));
+            Check("wipe: both dialogs take the word from one constant",
+                code != null && code.Contains("requireText: Utilities.WipeConfirmation.Word"));
+        }
+
+        private static void ToolVersionTests()
+        {
+            Console.WriteLine("--- tool version gate ---");
+            CheckEqual("tools: adb version parsed", "1.0.41",
+                ToolVersionRules.Parse("adb", "Android Debug Bridge version 1.0.41\r\nVersion 35.0.2-12726947"));
+            CheckEqual("tools: fastboot version parsed", "35.0.1",
+                ToolVersionRules.Parse("fastboot", "fastboot version 35.0.1-11528378"));
+            Check("tools: a current adb is supported",
+                ToolVersionRules.IsSupported("1.0.41", ToolVersionRules.RequiredAdb));
+            Check("tools: an old adb is refused",
+                !ToolVersionRules.IsSupported("1.0.39", ToolVersionRules.RequiredAdb));
+            Check("tools: an old fastboot is refused",
+                !ToolVersionRules.IsSupported("31.0.3", ToolVersionRules.RequiredFastboot));
+            Check("tools: a silent tool is refused",
+                !ToolVersionRules.IsSupported(ToolVersionRules.Parse("adb", "adb: no answer"),
+                    ToolVersionRules.RequiredAdb));
+            Check("tools: the missing-tool sentence names adb and its version",
+                ToolVersionRules.Problem("adb", null).Contains("adb") &&
+                ToolVersionRules.Problem("adb", null).Contains(ToolVersionRules.RequiredAdb));
+            Check("tools: the old-tool sentence names both versions",
+                ToolVersionRules.Problem("fastboot", "31.0.3").Contains("31.0.3") &&
+                ToolVersionRules.Problem("fastboot", "31.0.3").Contains(ToolVersionRules.RequiredFastboot));
+        }
+
+        // The live run found its phone by one hard-coded serial before.
+        private static void AdbDeviceListTests()
+        {
+            Console.WriteLine("--- live test device lookup ---");
+            const string both =
+                "List of devices attached\r\n" +
+                "adb-304018ed-980ku5._adb-tls-connect._tcp\tdevice\r\n" +
+                "304018ed\tdevice product:onyx model:POCO_F7 device:onyx\r\n";
+            CheckEqual("lookup: a USB phone wins over wireless", "304018ed", AdbDeviceList.Pick(both));
+            CheckEqual("lookup: an explicit serial wins", "adb-304018ed-980ku5._adb-tls-connect._tcp",
+                AdbDeviceList.Pick(both, "adb-304018ed-980ku5._adb-tls-connect._tcp"));
+            CheckEqual("lookup: the first connected device is used", "a1",
+                AdbDeviceList.Pick("a1\tdevice\r\na2\tsideload\r\n"));
+            CheckEqual("lookup: a wireless-only phone is still found", "adb-x._adb-tls-connect._tcp",
+                AdbDeviceList.Pick("adb-x._adb-tls-connect._tcp\tdevice\r\n"));
+            Check("lookup: an offline device is skipped", AdbDeviceList.Pick("a1\toffline\r\n") == null);
+            Check("lookup: no phone answers null", AdbDeviceList.Pick("List of devices attached\r\n") == null);
+            CheckEqual("lookup: an unknown serial falls back to the phone", "a1",
+                AdbDeviceList.Pick("a1\tdevice\r\n", "zzz"));
+        }
+
+        private static void AppVersionTests()
+        {
+            Console.WriteLine("--- header version ---");
+            CheckEqual("header: the version comes from the assembly", "FLASH CONSOLE · v1.3.1",
+                AppVersionText.For(new Version(1, 3, 1, 0)));
+            var current = AppVersionText.Current();
+            var assemblyVersion = typeof(SRFlasher.App).Assembly.GetName().Version;
+            CheckEqual("header: the current label matches the build",
+                AppVersionText.For(assemblyVersion), current);
+            Check("header: the stale hard-coded label is gone", current != "FLASH CONSOLE · v1.3");
+        }
+
+        /// <summary>
+        /// Read a source file from the repo: a few rules live in code-behind
+        /// (dialog wording), so these checks guard the file, not a copy of it.
+        /// </summary>
+        private static string Source(string relativePath)
+        {
+            try
+            {
+                var dir = new System.IO.DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+                for (int i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
+                {
+                    var candidate = System.IO.Path.Combine(dir.FullName,
+                        relativePath.Replace('/', System.IO.Path.DirectorySeparatorChar));
+                    if (System.IO.File.Exists(candidate)) return System.IO.File.ReadAllText(candidate);
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static void UpdateVersionTests()

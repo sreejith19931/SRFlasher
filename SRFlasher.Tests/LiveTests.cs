@@ -28,30 +28,62 @@ namespace SRFlasher.Tests
         // serial adb is actually using before any device check.
         // Both come from the environment so the live run is not tied to one
         // PC. They fall back to the author's setup for convenience.
-        private static string Serial =
-            Environment.GetEnvironmentVariable("SRFLASHER_TEST_SERIAL") ?? "304018ed";
-        private static readonly string RomDir =
-            Environment.GetEnvironmentVariable("SRFLASHER_TEST_ROMS") ?? @"C:\Users\Sreejith\Downloads\SRFTEST";
-        private static readonly string RrRom = RomDir + @"\ResurrectedRemix-20261203-OFFICIAL-onyx.zip";
-        private static readonly string NeoRom = RomDir + @"\Neoteric-OS_onyx-5.0-20261203_015230.zip";
-        private static readonly string StubRom = RomDir + @"\ResurrectedRemix-without-payload.zip";
+        // Nothing here is tied to one PC: the phone comes from --serial=<s>,
+        // SRFLASHER_TEST_SERIAL or the first connected device, and the ROMs
+        // from --roms=<folder> or SRFLASHER_TEST_ROMS.
+        private static string Serial = Environment.GetEnvironmentVariable("SRFLASHER_TEST_SERIAL");
+        private static string RomDir = Environment.GetEnvironmentVariable("SRFLASHER_TEST_ROMS");
 
-        public static int Run()
+        private static string RrRom => Path.Combine(RomDir ?? string.Empty, "ResurrectedRemix-20261203-OFFICIAL-onyx.zip");
+        private static string NeoRom => Path.Combine(RomDir ?? string.Empty, "Neoteric-OS_onyx-5.0-20261203_015230.zip");
+        private static string StubRom => Path.Combine(RomDir ?? string.Empty, "ResurrectedRemix-without-payload.zip");
+        private static bool RomsAvailable =>
+            !string.IsNullOrWhiteSpace(RomDir) && File.Exists(RrRom) && File.Exists(NeoRom);
+
+        private static string ArgValue(string[] args, string name)
         {
-            Console.WriteLine("=== LIVE CHECKS (device " + Serial + ") ===");
-            if (!File.Exists(RrRom) || !File.Exists(NeoRom))
-            {
-                Console.WriteLine("Test ROMs not found under " + RomDir + " — aborting live checks.");
-                return 1;
-            }
+            if (args == null) return null;
+            var prefix = name + "=";
+            var hit = args.FirstOrDefault(a => a != null &&
+                a.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+            return hit == null ? null : hit.Substring(prefix.Length);
+        }
+
+        public static int Run(string[] args)
+        {
+            var serialArg = ArgValue(args, "--serial");
+            if (!string.IsNullOrWhiteSpace(serialArg)) Serial = serialArg.Trim();
+            var romsArg = ArgValue(args, "--roms");
+            if (!string.IsNullOrWhiteSpace(romsArg)) RomDir = romsArg.Trim();
+
+            Console.WriteLine("=== LIVE CHECKS ===");
 
             Tools();
             ResolveSerial();
+            if (string.IsNullOrWhiteSpace(Serial))
+            {
+                Console.WriteLine();
+                Console.WriteLine("No phone found. Connect one with USB debugging on, or pass " +
+                                  "--serial=<serial> / set SRFLASHER_TEST_SERIAL.");
+                return 1;
+            }
+
             Device();
             Commands();
             Images();
-            RomValidation();
-            PayloadExtraction();
+            if (RomsAvailable)
+            {
+                RomValidation();
+                PayloadExtraction();
+            }
+            else
+            {
+                Console.WriteLine();
+                Console.WriteLine("ROM packages not found under " +
+                                  (string.IsNullOrWhiteSpace(RomDir) ? "(no folder set)" : RomDir) +
+                                  " — the ROM checks are SKIPPED.");
+                Console.WriteLine("Set SRFLASHER_TEST_ROMS or pass --roms=<folder> to run them.");
+            }
             Managers();
             Updates();
 
@@ -75,33 +107,12 @@ namespace SRFlasher.Tests
         private static void ResolveSerial()
         {
             var devices = Run(ToolPathResolver.GetToolPath("adb"), "devices -l");
-            var resolved = SerialFrom(devices);
+            var resolved = AdbDeviceList.Pick(devices, Serial);
             if (!string.IsNullOrWhiteSpace(resolved)) Serial = resolved;
             Console.WriteLine();
             Console.WriteLine("--- connection ---");
-            Console.WriteLine("      adb serial in use: " + Serial);
-        }
-
-        private static string SerialFrom(string devicesOutput)
-        {
-            var wireless = "";
-            foreach (var line in (devicesOutput ?? string.Empty)
-                         .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (line.TrimStart().StartsWith("List of devices", StringComparison.OrdinalIgnoreCase)) continue;
-                // 'adb devices' separates serial and state with a TAB, but
-                // 'adb devices -l' appends " product:… model:…" to the state
-                // and pads with SPACES, so read the tokens by whitespace.
-                var tokens = line.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (tokens.Length < 2) continue;
-                var state = tokens[1];
-                if (state != "device" && state != "recovery" && state != "sideload") continue;
-                var id = tokens[0];
-                if (id.IndexOf("._adb-tls-connect._tcp", StringComparison.OrdinalIgnoreCase) < 0)
-                    return id;
-                if (wireless.Length == 0) wireless = id;
-            }
-            return wireless;
+            Console.WriteLine("      adb serial in use: " +
+                              (string.IsNullOrWhiteSpace(Serial) ? "(none)" : Serial));
         }
 
         // adb and fastboot report failures on the FIRST line with an
