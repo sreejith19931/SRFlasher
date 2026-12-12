@@ -54,7 +54,7 @@ The payoff: the risky part stays manual — *deciding what to flash* — while t
 - **Progress that survives reboots.** Most tools' progress bars die the moment the device leaves fastboot. Here the whole two-stage install — including the recovery/sideload stretches — stays on screen under one progress contract.
 - **Honest about limits.** Where a device can't be helped (EDL 9008, unsupported `fastboot fetch`), the app says so plainly and takes the safe alternative (e.g. in-recovery `dd` readback verification) instead of pretending.
 - **Repair with a safety net.** When a custom recovery doesn't stick, the repair path backs up the current recovery partition first — you're never one bad write away from no recovery at all.
-- **Small and auditable.** A focused codebase with a 268-check offline regression suite, no installer, no background services, no telemetry — clone it, read it, build it.
+- **Small and auditable.** A focused codebase with a 316-check offline regression suite, no installer, no background services, no telemetry — clone it, read it, build it.
 
 ## Features
 
@@ -85,7 +85,7 @@ The payoff: the risky part stays manual — *deciding what to flash* — while t
 ```bat
 git clone https://github.com/sreejith19931/SRFlasher.git
 cd SRFlasher
-:: restore the (small) NuGet dependencies, then build + run the 268 offline checks
+:: restore the (small) NuGet dependencies, then build + run the 316 offline checks
 msbuild SRFlasher.slnx -t:Restore -p:RestorePackagesConfig=true
 msbuild SRFlasher.slnx -p:Configuration=Debug
 SRFlasher.Tests\bin\Debug\SRFlasher.Tests.exe
