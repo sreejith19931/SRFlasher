@@ -59,14 +59,24 @@
     <ApplicationIcon>..\brand\icon\flasher-icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="SharpCompress, Version=0.50.12.0, Culture=neutral, PublicKeyToken=afb0a02973931d96">
+      <HintPath>..\packages\SharpCompress.0.50.12\lib\net48\SharpCompress.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
     <Reference Include="System.Buffers, Version=4.0.2.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
       <HintPath>..\packages\System.Buffers.4.6.1\lib\netstandard2.0\System.Buffers.dll</HintPath>
     </Reference>
-    <Reference Include="System.Memory, Version=4.0.1.2, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
-      <HintPath>..\packages\System.Memory.4.5.5\lib\net461\System.Memory.dll</HintPath>
+    <Reference Include="System.Memory, Version=4.0.5.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51">
+      <HintPath>..\packages\System.Memory.4.6.3\lib\net462\System.Memory.dll</HintPath>
+      <Private>True</Private>
     </Reference>
-    <Reference Include="SharpCompress, Version=0.48.0.0, Culture=neutral, PublicKeyToken=afb0a02973931d96, processorArchitecture=MSIL">
-      <HintPath>..\packages\SharpCompress.0.48.0\lib\netstandard2.0\SharpCompress.dll</HintPath>
+    <Reference Include="System.Numerics.Vectors, Version=4.1.6.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
+      <HintPath>..\packages\System.Numerics.Vectors.4.6.1\lib\net462\System.Numerics.Vectors.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Text.Encoding.CodePages, Version=11.0.0.1, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
+      <HintPath>..\packages\System.Text.Encoding.CodePages.11.0.1\lib\net462\System.Text.Encoding.CodePages.dll</HintPath>
+      <Private>True</Private>
     </Reference>
     <Reference Include="ZstdSharp, Version=0.9.1.0, Culture=neutral, PublicKeyToken=8d151af33a4ad5cf, processorArchitecture=MSIL">
       <HintPath>..\packages\ZstdSharp.Port.0.9.1\lib\net462\ZstdSharp.dll</HintPath>
@@ -289,7 +299,6 @@
        self-extracted to %LOCALAPPDATA%\SRFlasher\Bundled on first launch
        (Utilities/BundledTools.cs) — users download ONE file and run it. -->
   <UsingTask TaskName="ILRepack" AssemblyFile="$(MSBuildThisFileDirectory)..\packages\ILRepack.Lib.MSBuild.Task.2.0.48\build\ILRepack.Lib.MSBuild.Task.dll" />
-
   <Target Name="AllInOneRepack" BeforeTargets="ZipReleaseBundle" Condition="'$(Configuration)' == 'Release'">
     <!-- Merge into a temp file and replace the exe only on success. The old
          OutputFile was the exe that was also an input, and any stray dll in
@@ -306,13 +315,10 @@
       <MergedExe>$(MergeFolder)$(TargetName)$(TargetExt)</MergedExe>
     </PropertyGroup>
     <Message Importance="High" Text="[Release Engine] Merging the referenced dlls into one exe..." />
-    <ILRepack Parallel="true" DebugInfo="true" InputAssemblies="@(MergeAsm)"
-              TargetKind="SameAsPrimaryAssembly"
-              OutputFile="$(MergedExe)" />
+    <ILRepack Parallel="true" DebugInfo="true" InputAssemblies="@(MergeAsm)" TargetKind="SameAsPrimaryAssembly" OutputFile="$(MergedExe)" />
     <Copy SourceFiles="$(MergedExe)" DestinationFiles="$(TargetDir)$(TargetName)$(TargetExt)" />
     <RemoveDir Directories="$(MergeFolder)" />
   </Target>
-
   <Target Name="ZipReleaseBundle" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Release'">
     <PropertyGroup>
       <StagingFolder>$(TargetDir)StagingOut\</StagingFolder>
@@ -337,5 +343,12 @@
          download/SRFlasher_AllInOne.exe always serves the newest build, so
          the website and README can link one stable URL. -->
     <Message Importance="High" Text="[Release Engine] PORTABLE RELEASE GENERATED SUCCESSFULLY!" />
+  </Target>
+  <Import Project="..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets" Condition="Exists('..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets')" />
+  <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
+    <PropertyGroup>
+      <ErrorText>This project references NuGet package(s) that are missing on this computer. Enable NuGet Package Restore to download them.  For more information, see http://go.microsoft.com/fwlink/?LinkID=322105.The missing file is {0}.</ErrorText>
+    </PropertyGroup>
+    <Error Condition="!Exists('..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets'))" />
   </Target>
 </Project>
