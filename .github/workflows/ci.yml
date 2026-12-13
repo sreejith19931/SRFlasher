@@ -73,10 +73,12 @@ jobs:
           # release (59, 103, 213, 316).
           $docs = (Get-Content README.md, CONTRIBUTING.md -Raw)
           $found = [regex]::Matches($docs, '(\d+)-check|the (\d+) offline checks|stands at (\d+) checks')
-          $numbers = $found | ForEach-Object {
+          # @() matters: one unique result is a scalar, and $numbers[0] would
+          # then be its first CHARACTER (529 became "5").
+          $numbers = @($found | ForEach-Object {
             ($_.Groups[1].Value, $_.Groups[2].Value, $_.Groups[3].Value) |
               Where-Object { $_ -ne '' } | Select-Object -First 1
-          } | Sort-Object -Unique
+          } | Sort-Object -Unique)
           if ($numbers.Count -ne 1) { throw "The docs name more than one check count: $($numbers -join ', ')" }
           if ([int]$numbers[0] -ne [int]$env:GATE_TOTAL) {
             throw "The docs say $($numbers[0]) checks; the gate ran $env:GATE_TOTAL. Update README.md and CONTRIBUTING.md."

@@ -26,7 +26,7 @@ device support wider are the most valuable ones.
    Release target also assembles the portable zip.
 3. Run the regression gate: build `SRFlasher.Tests` and run
    `SRFlasher.Tests.exe`. **Every PR must pass the gate** (it currently
-   stands at 529 checks). If you added rule or routing logic, add tests.
+   stands at 530 checks). If you added rule or routing logic, add tests.
 
 ## Reporting devices
 

@@ -53,7 +53,9 @@ foreach ($doc in @('README.md', 'CONTRIBUTING.md')) {
         if ($value) { $numbers += $value }
     }
 }
-$unique = $numbers | Sort-Object -Unique
+# @() matters: one unique result is a scalar, and $unique[0] would then be
+# its first CHARACTER.
+$unique = @($numbers | Sort-Object -Unique)
 if ($unique.Count -eq 1) { Ok "documented check count $($unique[0])" }
 else { Fail "the docs name more than one check count: $($unique -join ', ')" }
 

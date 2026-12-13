@@ -1509,6 +1509,11 @@ namespace SRFlasher.Tests
             Check("live: a skipped precondition exits non-zero",
                 live.Contains("were SKIPPED") && live.Contains("return 1;"));
 
+            // The count check once read "5" from "529" (a scalar string, not
+            // an array). Keep the @() that stops it.
+            Check("ci: the documented-count check keeps an array",
+                ci.Contains("$numbers = @($found") && ci.Contains("$numbers[0]"));
+
             // I3: the merged exe is built and started in CI.
             Check("ci: the Release exe is built and self-tested",
                 ci.Contains("--selftest") && ci.Contains("-p:Configuration=Release"));
