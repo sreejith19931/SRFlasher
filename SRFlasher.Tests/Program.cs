@@ -1612,7 +1612,7 @@ namespace SRFlasher.Tests
             Check("release: the build script prints the hash",
                 (Source("scripts/build-release.ps1") ?? "").Contains("Get-FileHash"));
             Check("merge: the exe is replaced only after the merge",
-                project.Contains("_merged$(TargetExt)") && project.Contains("<Delete Files=\"$(MergedExe)\" />"));
+                project.Contains("<MergeFolder>") && project.Contains("<RemoveDir Directories=\"$(MergeFolder)\" />"));
             Check("merge: only referenced dlls are merged",
                 project.Contains("@(ReferenceCopyLocalPaths)") && !project.Contains("$(TargetDir)*.dll"));
             var logging = Source("SRFlasher/Services/LoggingService.cs") ?? "";

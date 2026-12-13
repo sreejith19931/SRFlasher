@@ -297,15 +297,19 @@
       <MergeAsm Include="$(TargetDir)$(TargetName)$(TargetExt)" />
       <MergeAsm Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
     </ItemGroup>
+    <!-- The merged file keeps the exe's own name: ILRepack takes the assembly
+         name from the output file name, and WPF's compiled resources ask for
+         "SRFlasher" by name. A temp folder gives a new file without a rename. -->
     <PropertyGroup>
-      <MergedExe>$(TargetDir)$(TargetName)_merged$(TargetExt)</MergedExe>
+      <MergeFolder>$(TargetDir)merge\</MergeFolder>
+      <MergedExe>$(MergeFolder)$(TargetName)$(TargetExt)</MergedExe>
     </PropertyGroup>
     <Message Importance="High" Text="[Release Engine] Merging the referenced dlls into one exe..." />
     <ILRepack Parallel="true" DebugInfo="true" InputAssemblies="@(MergeAsm)"
               TargetKind="SameAsPrimaryAssembly"
               OutputFile="$(MergedExe)" />
     <Copy SourceFiles="$(MergedExe)" DestinationFiles="$(TargetDir)$(TargetName)$(TargetExt)" />
-    <Delete Files="$(MergedExe)" />
+    <RemoveDir Directories="$(MergeFolder)" />
   </Target>
 
   <Target Name="ZipReleaseBundle" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Release'">
