@@ -107,6 +107,8 @@ namespace SRFlasher.Services
                 case "FetchRefusingSerials": settings.FetchRefusingSerials = raw; return true;
                 case "AutoBackupAfterFlash":
                     return ApplyBool(raw, v => settings.AutoBackupAfterFlash = v);
+                case "BackupBeforeCleanFlash":
+                    return ApplyBool(raw, v => settings.BackupBeforeCleanFlash = v);
                 case "LogRetentionDays":
                     return int.TryParse(raw, out var days) && SetRetention(settings, days);
                 case "ExpertMode": return ApplyBool(raw, v => settings.ExpertMode = v);

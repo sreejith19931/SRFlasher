@@ -645,6 +645,27 @@ namespace SRFlasher.ViewModels
             }
         }
 
+        private bool _backupBeforeCleanFlash;
+        /// <summary>
+        /// Save the boot chain to the PC before a CLEAN flash erases anything.
+        /// ON unless the user turns it off in SETTINGS — the wipe erases
+        /// userdata and nothing else is saved first.
+        /// </summary>
+        public bool BackupBeforeCleanFlash
+        {
+            get => _backupBeforeCleanFlash;
+            set
+            {
+                if (!SetField(ref _backupBeforeCleanFlash, value)) return;
+                try
+                {
+                    Properties.Settings.Default.BackupBeforeCleanFlash = value;
+                    Properties.Settings.Default.Save();
+                }
+                catch (Exception ex) { _logger.Debug("BackupBeforeCleanFlash persist failed: {Message}", ex.Message); }
+            }
+        }
+
         public bool IsExpertMode
         {
             get => _isExpertMode;
@@ -4034,6 +4055,8 @@ namespace SRFlasher.ViewModels
             RefreshToolStatus();
             _isExpertMode = Properties.Settings.Default.ExpertMode;
             try { _autoBackupAfterFlash = Properties.Settings.Default.AutoBackupAfterFlash; } catch { }
+            try { _backupBeforeCleanFlash = Properties.Settings.Default.BackupBeforeCleanFlash; }
+            catch { _backupBeforeCleanFlash = true; }
             try { _batteryThreshold = Math.Max(0, Math.Min(90, Properties.Settings.Default.BatteryThreshold)); } catch { }
             try { _logRetentionDays = Math.Max(7, Math.Min(365, Properties.Settings.Default.LogRetentionDays)); } catch { }
             try { Utilities.Motion.ReduceMotion = Properties.Settings.Default.ReduceMotion; } catch { }
@@ -4582,13 +4605,12 @@ namespace SRFlasher.ViewModels
                 var fastbootCandidates = new List<(DeviceMode Mode, string Serial)>();
                 if (!string.IsNullOrWhiteSpace(fastbootOutput))
                 {
-                    foreach (var line in fastbootOutput.Split(new[] { "\r\n", "\r", "\n" },
-                                 StringSplitOptions.RemoveEmptyEntries))
+                    // One row parser for adb and fastboot (AdbDeviceList.Rows).
+                    foreach (var row in Utilities.AdbDeviceList.Rows(fastbootOutput))
                     {
-                        var parts = line.Trim().Split(new[] { '\t' }, 2);
-                        if (parts.Length != 2 || parts[1].Trim() != "fastboot")
+                        if (!row.Value.Equals("fastboot", StringComparison.OrdinalIgnoreCase))
                             continue;
-                        var serial = parts[0].Trim();
+                        var serial = row.Key.Trim();
 
                         // Distinguish fastbootd (userspace) from the bootloader.
                         var userspace = await GetCombinedToolOutputAsync(
@@ -5474,7 +5496,12 @@ namespace SRFlasher.ViewModels
             sb.AppendLine("SR Flasher — install session report");
             sb.AppendLine("Finished: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             sb.AppendLine("ROM: " + (_sessionRomFile ?? "(unknown)"));
-            sb.AppendLine("Device serial: " + CurrentDeviceSerial);
+            // Reports are attached to public threads, so the saved file keeps
+            // only the last four characters — the same rule as COPY REPORT.
+            var reportSerial = CurrentDeviceSerial ?? string.Empty;
+            if (reportSerial.Length > 4)
+                reportSerial = "…" + reportSerial.Substring(reportSerial.Length - 4);
+            sb.AppendLine("Device serial: " + reportSerial);
             sb.AppendLine("Mode: " + DeviceModeDisplay + "    Slot: " + _currentActiveSlot);
             if (!string.IsNullOrWhiteSpace(_sessionFlashType))
                 sb.AppendLine("Flash type: " + _sessionFlashType);
@@ -6773,6 +6800,11 @@ namespace SRFlasher.ViewModels
                 TargetSlot = SlotChoice == "Auto" ? null : SlotChoice,
                 DisableVerity = ChkVbmetaVerityOff,
                 WipeData = ChkWipeDataBeforeFlash,
+
+                // A clean flash erases userdata. Save the boot chain first
+                // unless the SETTINGS switch is off.
+                BackupBeforeWipe = BackupBeforeCleanFlash,
+                BeforeWipeBackup = BackupBootChainBeforeWipeAsync,
 
                 // Two-stage payload install: stage 1 always hands the device
                 // to recovery. Partition flashes stay in fastboot so more
@@ -8081,6 +8113,27 @@ namespace SRFlasher.ViewModels
                 return;
             }
 
+            // Only the boot chain is written freely. Any other name needs a
+            // typed confirmation that names the partition, so a dropped
+            // persist.img or bootloader.img cannot go in by accident.
+            var unusual = images.Select(i => i.Key)
+                .Where(Utilities.AdditionalFilePartitionRules.NeedsTypedConfirm)
+                .Distinct().ToList();
+            if (unusual.Count > 0)
+            {
+                var word = Utilities.AdditionalFilePartitionRules.ConfirmWord(unusual);
+                var approved = Dialogs.ConfirmDialog.Show(
+                    System.Windows.Application.Current?.MainWindow,
+                    "WRITE OUTSIDE THE BOOT CHAIN",
+                    Utilities.AdditionalFilePartitionRules.ConfirmMessage(unusual),
+                    "WRITE " + word.ToUpperInvariant(), "CANCEL", danger: true, requireText: word);
+                if (!approved)
+                {
+                    Log("[Files] Cancelled at the partition confirmation — nothing was written.");
+                    return;
+                }
+            }
+
             // Record the mapping for the transparency chips on the ADDITIONAL FILES tab.
             AdditionalLastMapping.Clear();
             foreach (var img in images)
@@ -8192,8 +8245,10 @@ namespace SRFlasher.ViewModels
                     "CLEAN INSTALL IN THE QUEUE",
                     wipeJobs.Count + " queued job(s) erase userdata before they flash:\n" +
                     string.Join("\n", wipeJobs.Select(j => "• " + j.RomFileName)) +
-                    "\n\nThis one confirmation covers the whole queue. There is no undo.",
-                    "START AND ERASE", "CANCEL", danger: true);
+                    "\n\n" + Utilities.WipeConfirmation.DataLossLine +
+                    "\nThis one confirmation covers the whole queue.",
+                    "START AND ERASE", "CANCEL", danger: true,
+                    requireText: Utilities.WipeConfirmation.Word);
                 if (!proceed)
                 {
                     Log("[Batch] Queue start cancelled at the clean-install confirmation.");
@@ -8285,7 +8340,9 @@ namespace SRFlasher.ViewModels
                             TargetSlot = job.TargetSlot,
                             DisableVerity = job.DisableVerity,
                             WipeData = job.WipeData,
-                            PostFlashTarget = postFlash
+                            PostFlashTarget = postFlash,
+                            BackupBeforeWipe = BackupBeforeCleanFlash,
+                            BeforeWipeBackup = BackupBootChainBeforeWipeAsync
                         };
 
                         var result = await _flashService.FlashRomAsync(context, ct);
@@ -8543,17 +8600,26 @@ namespace SRFlasher.ViewModels
                         ToolPathResolver.GetToolPath("adb"),
                         "-s \"" + CurrentDeviceSerial + "\" shell twrp format data",
                         TimeSpan.FromMinutes(10), AbortToken);
-                    var oLower = (output ?? "").ToLowerInvariant();
-                    var failed = oLower.Contains("failed") || (output ?? "").Contains("E:");
-                    Log(!string.IsNullOrWhiteSpace(output) ? output.Trim() : "[Wipe] (no CLI output)");
-                    if (!failed)
+                    var text = (output ?? string.Empty).Trim();
+                    var failed = Utilities.TwrpFormatOutcome.Failed(text);
+                    // No output is NOT success: the twrp CLI may not have run at
+                    // all. Only a clean answer counts as formatted.
+                    var confirmed = Utilities.TwrpFormatOutcome.Confirmed(text);
+                    Log(text.Length > 0 ? text : "[Wipe] (no CLI output)");
+                    if (confirmed)
                     {
                         Log("[✓] Data formatted. Wipe cache/dalvik too, then REBOOT TO SYSTEM and set the phone up fresh.");
                         ShowToast("Success", "Data formatted",
                             "Encryption keys removed — the phone boots unencrypted until the ROM re-encrypts.");
                     }
-                    else
+                    else if (failed)
                         ShowToast("Error", "Format failed", "The twrp CLI reported a problem — check the log.");
+                    else
+                    {
+                        Log("[Wipe] The twrp CLI printed nothing — the format is NOT confirmed.");
+                        ShowToast("Error", "Format not confirmed",
+                            "The twrp CLI gave no answer. Check the LOGS tab, then format data again if the phone still shows the old data.");
+                    }
                 }
                 finally
                 {

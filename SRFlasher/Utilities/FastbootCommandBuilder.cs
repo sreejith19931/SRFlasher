@@ -17,10 +17,19 @@ namespace SRFlasher.Utilities
         /// </summary>
         public static string SerialArg(string serial)
         {
-            if (string.IsNullOrWhiteSpace(serial)) return string.Empty;
-            var s = serial.Trim();
-            if (s.StartsWith("adb-", StringComparison.OrdinalIgnoreCase)) return string.Empty;
-            return "-s \"" + s + "\" ";
+            if (DropsSerial(serial)) return string.Empty;
+            return "-s \"" + serial.Trim() + "\" ";
+        }
+
+        /// <summary>
+        /// True when the command carries no -s. A wireless TLS serial and an
+        /// empty serial both address "the single connected phone", so the
+        /// caller must first check that only one phone is in fastboot.
+        /// </summary>
+        public static bool DropsSerial(string serial)
+        {
+            if (string.IsNullOrWhiteSpace(serial)) return true;
+            return serial.Trim().StartsWith("adb-", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

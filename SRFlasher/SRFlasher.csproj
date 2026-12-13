@@ -139,6 +139,8 @@
     <Compile Include="Utilities\ToolVersionRules.cs" />
     <Compile Include="Utilities\PackageDeviceRules.cs" />
     <Compile Include="Utilities\AdbDeviceList.cs" />
+    <Compile Include="Utilities\AdditionalFilePartitionRules.cs" />
+    <Compile Include="Utilities\PartitionFitRules.cs" />
     <Compile Include="Utilities\AppVersionText.cs" />
     <Compile Include="ViewModels\MainWindowViewModel.cs" />
     <Compile Include="ViewModels\MainWindowViewModel.Backup.cs" />

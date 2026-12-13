@@ -14,6 +14,26 @@ namespace SRFlasher.Utilities
     internal static class WipeOutcome
     {
         /// <summary>
+        /// 'fastboot -w' prints this on an A/B phone, which has no cache
+        /// partition. The code logs it as expected, so the verdict must not
+        /// read the word "failed" from it and refuse a wipe that finished.
+        /// </summary>
+        internal const string BenignNoCacheLine = "partition not found: cache";
+
+        /// <summary>Drop the known-benign no-cache lines before the verdict.</summary>
+        internal static string WithoutBenignLines(string output)
+        {
+            if (string.IsNullOrEmpty(output)) return string.Empty;
+            var kept = new List<string>();
+            foreach (var line in output.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None))
+            {
+                if (line.IndexOf(BenignNoCacheLine, StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                kept.Add(line);
+            }
+            return string.Join(Environment.NewLine, kept);
+        }
+
+        /// <summary>
         /// True only when the tool ran to the end and printed no failure word.
         /// A timeout is never a completed wipe.
         /// </summary>
@@ -43,6 +63,29 @@ namespace SRFlasher.Utilities
                 ? "The " + what + " did not finish in time, so it is NOT confirmed."
                 : "The " + what + " failed.";
             return head + " Last output: " + LastLines(output);
+        }
+    }
+
+    /// <summary>
+    /// Verdict for the twrp CLI's 'format data'. The most destructive action
+    /// in the app must not report success when the CLI printed nothing: that
+    /// means the command may not have run at all.
+    /// </summary>
+    internal static class TwrpFormatOutcome
+    {
+        internal static bool Failed(string output)
+        {
+            var text = output ?? string.Empty;
+            var lower = text.ToLowerInvariant();
+            return lower.Contains("failed") || text.Contains("E:") ||
+                   lower.Contains("error") || lower.Contains("unable");
+        }
+
+        /// <summary>True only for a clean, non-empty answer.</summary>
+        internal static bool Confirmed(string output)
+        {
+            var text = (output ?? string.Empty).Trim();
+            return text.Length > 0 && !Failed(text);
         }
     }
 

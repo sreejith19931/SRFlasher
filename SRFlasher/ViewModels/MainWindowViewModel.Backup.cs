@@ -33,6 +33,20 @@ namespace SRFlasher.ViewModels
                 serialArg + args, timeout, AbortToken);
         }
 
+        /// <summary>
+        /// An erase is confirmed only by the bootloader's own OKAY. Empty
+        /// output or a killed command used to count as done, because it held
+        /// no "failed" word.
+        /// </summary>
+        internal static bool FastbootEraseConfirmed(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return false;
+            var o = output.ToLowerInvariant();
+            if (o.Contains("failed") || o.Contains("error") || o.Contains("unknown partition") ||
+                o.Contains("not allowed") || o.Contains("cancel")) return false;
+            return o.Contains("okay");
+        }
+
         private static bool FastbootFailed(string output)
         {
             var o = (output ?? "").ToLowerInvariant();
@@ -693,7 +707,7 @@ namespace SRFlasher.ViewModels
                 }
                 Log("[Rescue] Erasing the frp partition (removes the Google account lock marker)...");
                 var output = await RunFastbootAsync("erase frp", TimeSpan.FromSeconds(60));
-                if (!FastbootFailed(output))
+                if (FastbootEraseConfirmed(output))
                 {
                     Log("[✓] FRP partition erased. FRP is cleared — do not add a Google account to hand the device over.");
                     ShowToast("Success", "FRP erased", "The frp partition was wiped via fastboot.");
@@ -739,7 +753,7 @@ namespace SRFlasher.ViewModels
                 }
                 Log("[Rescue] Erasing the metadata partition (encryption keys / fbe state)...");
                 var output = await RunFastbootAsync("erase metadata", TimeSpan.FromSeconds(60));
-                if (!FastbootFailed(output))
+                if (FastbootEraseConfirmed(output))
                 {
                     Log("[✓] Metadata erased — the phone boots unencrypted and the ROM re-encrypts fresh.");
                     ShowToast("Success", "Metadata erased", "Encryption state reset — the ROM re-encrypts on next setup.");
@@ -783,7 +797,7 @@ namespace SRFlasher.ViewModels
                 }
                 Log("[Rescue] Erasing the misc partition (clears the stuck boot-into-recovery command)...");
                 var output = await RunFastbootAsync("erase misc", TimeSpan.FromSeconds(60));
-                if (!FastbootFailed(output))
+                if (FastbootEraseConfirmed(output))
                 {
                     Log("[✓] Misc erased — the pending recovery-boot instruction is gone. Reboot to system.");
                     ShowToast("Success", "Misc erased", "The recovery boot loop command is cleared.");
@@ -799,6 +813,67 @@ namespace SRFlasher.ViewModels
                 IsFlashing = false;
                 RefreshButtonStates();
             }
+        }
+
+        // --- BOOT-CHAIN BACKUP BEFORE A CLEAN WIPE ---
+        // A CLEAN flash erases userdata and then rewrites the boot chain. The
+        // wipe is the point of no return, so these partitions are read off the
+        // phone first (fastboot fetch — read-only, nothing is written).
+        internal static readonly string[] BootChainBackupPartitions =
+            { "boot", "init_boot", "vendor_boot", "dtbo", "vbmeta" };
+
+        public async System.Threading.Tasks.Task<FlashResult> BackupBootChainBeforeWipeAsync(CancellationToken ct)
+        {
+            if (!IsFastbootMode)
+                return FlashResult.Fail("The boot chain was not saved: the phone is not in fastboot.",
+                    "Nothing was erased. Put the phone in the bootloader and flash again.");
+
+            var dir = BackupDirForSerial(CurrentDeviceSerial);
+            Directory.CreateDirectory(dir);
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var slot = (_currentActiveSlot ?? string.Empty).Trim().TrimStart('_').ToLowerInvariant();
+            var hasSlot = slot == "a" || slot == "b";
+            var saved = new List<string>();
+            var skipped = new List<string>();
+
+            foreach (var partition in BootChainBackupPartitions)
+            {
+                if (ct.IsCancellationRequested)
+                    return FlashResult.Fail("The backup before the wipe was cancelled — nothing was erased.");
+
+                var target = hasSlot ? partition + "_" + slot : partition;
+                var file = Path.Combine(dir, stamp + "-" + target + ".img");
+                try { if (File.Exists(file)) File.Delete(file); } catch { }
+
+                var output = await RunFastbootAsync("fetch " + target + " \"" + file + "\"",
+                    TimeSpan.FromMinutes(5));
+                if (File.Exists(file) && new FileInfo(file).Length > 0 && !FastbootFailed(output))
+                {
+                    File.WriteAllText(BackupHashPath(file), ComputeSha256(file));
+                    saved.Add(target);
+                    Log("[Backup] " + target + " saved before the wipe (" +
+                        (new FileInfo(file).Length / 1024) + " KB).");
+                }
+                else
+                {
+                    try { if (File.Exists(file)) File.Delete(file); } catch { }
+                    skipped.Add(target);
+                    Log("[Backup] " + target + " could not be saved" +
+                        (FetchUnsupported(output) ? " — this bootloader has no 'fetch'." : "."));
+                }
+            }
+
+            if (saved.Count == 0)
+                return FlashResult.Fail(
+                    "No boot-chain partition could be saved, so the wipe did not run.",
+                    "This bootloader refused 'fastboot fetch'. Save a backup another way, or turn the " +
+                    "backup before a clean flash off in SETTINGS to continue.");
+
+            var message = "Boot chain saved before the wipe: " + string.Join(", ", saved) +
+                          " (" + dir + ").";
+            if (skipped.Count > 0) message += " Not saved: " + string.Join(", ", skipped) + ".";
+            NoteSessionBackup("Before-wipe boot chain: " + string.Join(", ", saved));
+            return FlashResult.Ok(message);
         }
 
         // --- CRITICAL PARTITION BACKUP (v1.2) ---

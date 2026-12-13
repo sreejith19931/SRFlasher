@@ -790,11 +790,39 @@ namespace SRFlasher.Services
             return false;
         }
 
+        /// <summary>
+        /// A metadata file is a few hundred bytes. The entry is read up to this
+        /// cap, so a malformed ZIP cannot make the app read a huge entry into
+        /// memory on the selection path, before any flash.
+        /// </summary>
+        internal const int MaximumMetadataTextBytes = 256 * 1024;
+
         private static string ReadEntryText(ZipArchiveEntry entry)
         {
-            using (var reader = new StreamReader(entry.Open()))
+            if (entry == null) return string.Empty;
+            using (var stream = entry.Open())
             {
-                return reader.ReadToEnd();
+                return ReadTextCapped(stream, MaximumMetadataTextBytes);
+            }
+        }
+
+        /// <summary>Read at most maxBytes of UTF-8 text from a stream.</summary>
+        internal static string ReadTextCapped(Stream stream, int maxBytes)
+        {
+            if (stream == null || maxBytes <= 0) return string.Empty;
+            var buffer = new byte[8192];
+            using (var memory = new MemoryStream())
+            {
+                var total = 0;
+                while (total < maxBytes)
+                {
+                    var want = Math.Min(buffer.Length, maxBytes - total);
+                    var read = stream.Read(buffer, 0, want);
+                    if (read <= 0) break;
+                    memory.Write(buffer, 0, read);
+                    total += read;
+                }
+                return System.Text.Encoding.UTF8.GetString(memory.ToArray());
             }
         }
 

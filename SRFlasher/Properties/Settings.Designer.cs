@@ -216,6 +216,18 @@ namespace SRFlasher.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool BackupBeforeCleanFlash {
+            get {
+                return ((bool)(this["BackupBeforeCleanFlash"]));
+            }
+            set {
+                this["BackupBeforeCleanFlash"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string ManagerPackages {
             get {

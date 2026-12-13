@@ -377,6 +377,7 @@ namespace SRFlasher.Tests
             group(FlashRecordTests);
             group(BatteryGateTests);
             group(WipeConfirmTests);
+            group(DataSafetyBatchTests);
             group(ToolVersionTests);
             group(AdbDeviceListTests);
             group(AppVersionTests);
@@ -1002,6 +1003,181 @@ namespace SRFlasher.Tests
                 code != null && code.Contains("ConfirmCleanFlashWipe()"));
             Check("wipe: both dialogs take the word from one constant",
                 code != null && code.Contains("requireText: Utilities.WipeConfirmation.Word"));
+        }
+
+        // Batch 1 of the 2026-12-13 audit: the data-safety fixes. A benign
+        // cache line refused a finished wipe, a wireless serial could pick the
+        // wrong phone, an unconfirmed format read as done, and ADDITIONAL
+        // FILES wrote any partition name it read from a file name.
+        private static void DataSafetyBatchTests()
+        {
+            Console.WriteLine("--- data-safety batch ---");
+
+            // B1: the A/B no-cache line carries the word "failed".
+            const string noCache =
+                "Erasing 'userdata'                                 OKAY [  1.2s]\r\n" +
+                "Erasing 'cache'                                FAILED (remote: 'partition not found: cache')\r\n" +
+                "Finished. Total time: 3.5s";
+            Check("wipe: the raw no-cache line reads as a failure",
+                !WipeOutcome.Completed(noCache, false));
+            Check("wipe: the no-cache line is dropped before the verdict",
+                WipeOutcome.Completed(WipeOutcome.WithoutBenignLines(noCache), false));
+            Check("wipe: a real failure still fails after the drop",
+                !WipeOutcome.Completed(WipeOutcome.WithoutBenignLines(
+                    noCache + "\r\nFAILED (remote: 'Erase is not allowed')"), false));
+            Check("wipe: a timeout still fails with the benign line dropped",
+                !WipeOutcome.Completed(WipeOutcome.WithoutBenignLines(noCache), true));
+            Check("wipe: text without the benign line is unchanged by the drop",
+                WipeOutcome.WithoutBenignLines("OKAY\r\nFinished.") == "OKAY\r\nFinished.");
+
+            // B2: a wireless or empty serial drops -s, so two phones must stop.
+            Check("fastboot: a USB serial keeps -s",
+                FastbootCommandBuilder.SerialArg("R58M12345") == "-s \"R58M12345\" ");
+            Check("fastboot: a wireless serial drops -s",
+                FastbootCommandBuilder.SerialArg("adb-1.2.3.4-5555-xyz") == "");
+            Check("fastboot: an empty serial drops -s", FastbootCommandBuilder.SerialArg(null) == "");
+            Check("fastboot: a USB serial does not need the single-device check",
+                !FastbootCommandBuilder.DropsSerial("R58M12345"));
+            Check("fastboot: a wireless serial needs the single-device check",
+                FastbootCommandBuilder.DropsSerial("adb-1.2.3.4-5555-xyz"));
+            Check("fastboot: an empty serial needs the single-device check",
+                FastbootCommandBuilder.DropsSerial(""));
+
+            // B3: one row parser accepts a TAB and SPACES.
+            CheckEqual("devices: a TAB row is parsed", "fastboot",
+                AdbDeviceList.Rows("R58M12345\tfastboot").Count == 1
+                    ? AdbDeviceList.Rows("R58M12345\tfastboot")[0].Value : null);
+            CheckEqual("devices: a space-padded row is parsed", "fastboot",
+                AdbDeviceList.Rows("R58M12345   fastboot").Count == 1
+                    ? AdbDeviceList.Rows("R58M12345   fastboot")[0].Value : null);
+            CheckEqual("devices: the adb -l row is parsed", "device",
+                AdbDeviceList.Rows("R58M12345              device usb:1-1 product:onyx").Count == 1
+                    ? AdbDeviceList.Rows("R58M12345              device usb:1-1 product:onyx")[0].Value : null);
+            Check("devices: the adb header is not a row",
+                AdbDeviceList.Rows("List of devices attached\r\n\r\n").Count == 0);
+            Check("devices: two fastboot phones are counted",
+                AdbDeviceList.CountState("A\tfastboot\r\nB\tfastboot\r\n", "fastboot") == 2);
+            Check("devices: a row with no permissions is not a phone",
+                AdbDeviceList.Rows("R58M12345\tno permissions (user in plugdev group)").Count == 0);
+
+            var flashSource = Source("SRFlasher/Services/FlashService.cs");
+            Check("fastboot: the service uses the shared row parser",
+                flashSource != null && flashSource.Contains("AdbDeviceList.Rows("));
+            Check("fastboot: the service refuses more than one fastboot phone",
+                flashSource != null && flashSource.Contains("CheckSingleFastbootTargetAsync"));
+
+            // B4 / B5: a reboot reads the exit code, and a timeout is a failure.
+            Check("reboot: adb reads the detailed process result",
+                flashSource != null && flashSource.Contains("RunToolDetailedAsync(AdbPath, args, ct, timeout: TimeSpan.FromSeconds(30))"));
+            Check("reboot: a timed-out fastboot reboot is not reported as rebooted",
+                flashSource != null && flashSource.Contains("was not confirmed: fastboot did not answer"));
+            Check("reboot: the recovery boot reads the detailed result",
+                flashSource != null && flashSource.Contains("was not confirmed: fastboot did not answer within 60 seconds"));
+
+            // B7: 100% means the phone took the package.
+            if (flashSource != null)
+            {
+                var delivered = flashSource.IndexOf("SideloadOutcome.Delivered", StringComparison.Ordinal);
+                var fullBar = flashSource.IndexOf("ReportProgress(100, \"Sideload\"", StringComparison.Ordinal);
+                Check("sideload: the full bar comes after the delivered verdict",
+                    delivered >= 0 && fullBar > delivered);
+            }
+            else Check("sideload: the source is readable", false);
+
+            // B13: the size is read before the first byte.
+            CheckEqual("fit: a hex partition size is parsed", "67108864",
+                PartitionFitRules.ParsePartitionSize("partition-size:boot_a: 0x4000000")?.ToString());
+            CheckEqual("fit: the bootloader prefix is accepted", "4096",
+                PartitionFitRules.ParsePartitionSize("(bootloader) partition-size:dtbo: 4096")?.ToString());
+            Check("fit: a tool that does not answer gives no size",
+                PartitionFitRules.ParsePartitionSize("FAILED (remote: 'GetVar Variable Not found')") == null);
+            Check("fit: an image larger than the partition is refused",
+                PartitionFitRules.Evaluate(2000, 1000, false) == PartitionFitRules.Verdict.TooSmall);
+            Check("fit: an image that fits passes",
+                PartitionFitRules.Evaluate(1000, 1000, false) == PartitionFitRules.Verdict.Fits);
+            Check("fit: a sparse image is skipped",
+                PartitionFitRules.Evaluate(2000, 1000, true) == PartitionFitRules.Verdict.Unknown);
+            Check("fit: an unknown partition size is skipped",
+                PartitionFitRules.Evaluate(2000, null, false) == PartitionFitRules.Verdict.Unknown);
+            Check("fit: the message names the partition and both sizes",
+                PartitionFitRules.TooSmallMessage("boot", 200 * 1024 * 1024, 100 * 1024 * 1024)
+                    .Contains("boot") &&
+                PartitionFitRules.TooSmallMessage("boot", 200 * 1024 * 1024, 100 * 1024 * 1024)
+                    .Contains("200"));
+            Check("fit: the check runs in the write path",
+                flashSource != null && flashSource.Contains("CheckPartitionFitAsync"));
+
+            // B14: a clean wipe saves the boot chain first, ON by default.
+            Check("backup before wipe: the context carries the switch",
+                flashSource != null && flashSource.Contains("BackupBeforeWipe"));
+            Check("backup before wipe: a failed backup stops the wipe",
+                flashSource != null && flashSource.Contains("The wipe was stopped"));
+            var settingsText = Source("SRFlasher/Properties/Settings.settings");
+            var settingAt = settingsText == null ? -1 : settingsText.IndexOf("BackupBeforeCleanFlash", StringComparison.Ordinal);
+            Check("backup before wipe: the setting is on by default",
+                settingAt >= 0 && settingsText.IndexOf(">True</Value>", settingAt, StringComparison.Ordinal) > settingAt);
+            var designerText = Source("SRFlasher/Properties/Settings.Designer.cs");
+            Check("backup before wipe: the code default is True",
+                designerText != null && designerText.Contains("DefaultSettingValueAttribute(\"True\")") &&
+                designerText.Contains("BackupBeforeCleanFlash"));
+            var backupSource = Source("SRFlasher/ViewModels/MainWindowViewModel.Backup.cs");
+            Check("backup before wipe: the boot chain is the source",
+                backupSource != null && backupSource.Contains("BackupBootChainBeforeWipeAsync"));
+            Check("backup before wipe: the SETTINGS switch exists",
+                (Source("SRFlasher/MainWindow.xaml") ?? "").Contains("BackupBeforeCleanFlash"));
+
+            // B18: the twrp format verdict.
+            Check("twrp format: no output is not confirmed", !TwrpFormatOutcome.Confirmed(""));
+            Check("twrp format: whitespace only is not confirmed", !TwrpFormatOutcome.Confirmed(" \r\n "));
+            Check("twrp format: a clean answer is confirmed",
+                TwrpFormatOutcome.Confirmed("Formatting data...done"));
+            Check("twrp format: 'failed' is a failure", !TwrpFormatOutcome.Confirmed("E:failed to format"));
+            Check("twrp format: an error is a failure", !TwrpFormatOutcome.Confirmed("error: cannot mount"));
+
+            // B19: only the boot chain is written without a typed confirm.
+            foreach (var allowed in new[] { "boot", "init_boot", "vendor_boot", "dtbo", "recovery", "vbmeta" })
+                Check("additional files: " + allowed + " needs no typed confirm",
+                    AdditionalFilePartitionRules.IsAllowlisted(allowed) &&
+                    !AdditionalFilePartitionRules.NeedsTypedConfirm(allowed));
+            foreach (var risky in new[] { "persist", "super", "bootloader", "modem", "system" })
+                Check("additional files: " + risky + " needs a typed confirm",
+                    AdditionalFilePartitionRules.NeedsTypedConfirm(risky));
+            CheckEqual("additional files: the typed word is the partition", "persist",
+                AdditionalFilePartitionRules.ConfirmWord(new[] { "persist" }));
+            CheckEqual("additional files: two partitions make one word", "persist,modem",
+                AdditionalFilePartitionRules.ConfirmWord(new[] { "persist", "modem" }));
+            Check("additional files: the message names the partition and the risk",
+                AdditionalFilePartitionRules.ConfirmMessage(new[] { "persist" }).Contains("persist") &&
+                AdditionalFilePartitionRules.ConfirmMessage(new[] { "persist" }).Contains("unbootable"));
+            var vmSource = Source("SRFlasher/ViewModels/MainWindowViewModel.cs");
+            Check("additional files: the write path asks for the typed word",
+                vmSource != null && vmSource.Contains("AdditionalFilePartitionRules.ConfirmWord"));
+
+            // B24: the queued clean install asks for the typed word too.
+            Check("queue: the clean-install confirm uses the typed WIPE word",
+                vmSource != null && vmSource.Contains("requireText: Utilities.WipeConfirmation.Word") &&
+                vmSource.Contains("CLEAN INSTALL IN THE QUEUE"));
+
+            // B29: an erase needs the bootloader's OKAY.
+            Check("erase: an OKAY erase is confirmed",
+                SRFlasher.ViewModels.MainWindowViewModel.FastbootEraseConfirmed("Erasing 'frp'  OKAY [ 0.1s]"));
+            Check("erase: empty output is not confirmed",
+                !SRFlasher.ViewModels.MainWindowViewModel.FastbootEraseConfirmed(""));
+            Check("erase: a FAILED erase is not confirmed",
+                !SRFlasher.ViewModels.MainWindowViewModel.FastbootEraseConfirmed("FAILED (remote: 'not allowed')"));
+            Check("erase: an unknown partition is not confirmed",
+                !SRFlasher.ViewModels.MainWindowViewModel.FastbootEraseConfirmed("FAILED (remote: 'unknown partition')"));
+
+            // B33: a metadata entry is read up to a cap.
+            var bytes = new byte[SRFlasher.Services.RomValidator.MaximumMetadataTextBytes + 4096];
+            for (var i = 0; i < bytes.Length; i++) bytes[i] = (byte)'a';
+            using (var stream = new System.IO.MemoryStream(bytes))
+            {
+                var text = SRFlasher.Services.RomValidator.ReadTextCapped(
+                    stream, SRFlasher.Services.RomValidator.MaximumMetadataTextBytes);
+                Check("metadata: a huge entry is cut at the cap",
+                    text.Length == SRFlasher.Services.RomValidator.MaximumMetadataTextBytes);
+            }
         }
 
         private static void ToolVersionTests()

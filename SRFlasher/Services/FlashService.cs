@@ -31,6 +31,16 @@ namespace SRFlasher.Services
         public bool WipeData { get; set; }
 
         /// <summary>
+        /// Save the boot chain before a clean wipe. On by default (SETTINGS can
+        /// turn it off): the wipe erases userdata and nothing else is saved
+        /// first, so a failed ROM leaves no way back.
+        /// </summary>
+        public bool BackupBeforeWipe { get; set; }
+
+        /// <summary>The backup the caller supplies. Read-only; the wipe is skipped when it fails.</summary>
+        public Func<CancellationToken, Task<FlashResult>> BeforeWipeBackup { get; set; }
+
+        /// <summary>
         /// What the caller wants logged on success. A boot-chain write must not
         /// be reported as a ROM install, so the caller owns the wording.
         /// </summary>
@@ -426,16 +436,11 @@ namespace SRFlasher.Services
             if (output == null)
                 return false;
 
-            // Parse rows like "serial\tfastboot". Some fastboot builds pad the
-            // state column ("serial\t fastboot"), so the state must be trimmed —
-            // a raw Contains("\tfastboot") misses those and the flash aborts
-            // claiming the device is not in fastboot mode.
-            foreach (var line in output.Split(new[] { "\r\n", "\r", "\n" },
-                         StringSplitOptions.RemoveEmptyEntries))
+            // One row parser for adb and fastboot: a TAB or SPACES between the
+            // serial and the state, trimmed either way.
+            foreach (var row in Utilities.AdbDeviceList.Rows(output))
             {
-                var parts = line.Trim().Split(new[] { '\t' }, 2);
-                if (parts.Length == 2 &&
-                    parts[1].Trim().Equals("fastboot", StringComparison.OrdinalIgnoreCase))
+                if (row.Value.Equals("fastboot", StringComparison.OrdinalIgnoreCase))
                     return true;
             }
 
@@ -723,9 +728,12 @@ namespace SRFlasher.Services
                     errorInfo);
             }
 
-            ReportProgress(100, "Sideload", null, "Transfer finished.");
             if (outcome == Utilities.DeviceStateRules.SideloadOutcome.Delivered)
             {
+                // 100% means the phone took the whole package. A rejected or
+                // unconfirmed transfer must not leave a full bar behind.
+                ReportProgress(100, "Sideload", null, "Transfer finished.");
+
                 // adb reports the TRANSFER, not the install. update_engine runs
                 // its post-install steps on the phone afterwards and can still
                 // abort — two Clover installs printed a full transfer here and
@@ -736,6 +744,7 @@ namespace SRFlasher.Services
                     "The package reached the phone (adb reported a full transfer). The installer finishes on the " +
                     "device; the app watches what the phone does next and reports the result it sees.");
             }
+
 
             Log("[Sideload] adb ended with exit code " + run.ExitCode + " and no 'Total xfer' line — the transfer is " +
                 "unconfirmed. The installer on the phone decides.");
@@ -816,15 +825,22 @@ namespace SRFlasher.Services
             var args = string.IsNullOrWhiteSpace(serial)
                 ? targetArg
                 : $"{Fb(serial)}{targetArg}";
-            var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(30));
-            if (output == null)
+            var run = await RunToolDetailedAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(30));
+            if (run.Cancelled)
                 return FlashResult.Fail($"Reboot to {target} was cancelled.");
+            if (run.TimedOut)
+                return FlashResult.Fail(
+                    $"Reboot to {target} was not confirmed: fastboot did not answer within 30 seconds.",
+                    "The command was stopped. Check the phone's screen before you unplug it.");
+
+            var output = CombineOutput(run);
 
             // fastboot writes OKAY/FAILED to stderr — a silent "success" with
             // an error inside is exactly how REBOOT TO SYSTEM used to do
             // nothing while claiming victory.
             var lowerOut = (output ?? "").ToLowerInvariant();
-            var failed = lowerOut.Contains("unknown reboot target") ||
+            var failed = run.ExitCode != 0 ||
+                         lowerOut.Contains("unknown reboot target") ||
                          lowerOut.Contains("usage:") ||
                          lowerOut.Contains("failed") ||
                          lowerOut.Contains("error:");
@@ -859,9 +875,31 @@ namespace SRFlasher.Services
             var args = string.IsNullOrWhiteSpace(serial)
                 ? $"reboot {target}"
                 : $"-s \"{serial}\" reboot {target}";
-            var output = await RunToolAsync(AdbPath, args, ct, timeout: TimeSpan.FromSeconds(30));
-            if (output == null)
+            var run = await RunToolDetailedAsync(AdbPath, args, ct, timeout: TimeSpan.FromSeconds(30));
+            if (run.Cancelled)
                 return FlashResult.Fail($"Reboot to {target} was cancelled.");
+            if (run.TimedOut)
+                return FlashResult.Fail(
+                    $"Reboot to {target} was not confirmed: adb did not answer within 30 seconds.",
+                    "The command was stopped. Check the phone's screen before you unplug it.");
+
+            var output = CombineOutput(run);
+            var lower = output.ToLowerInvariant();
+            var failed = run.ExitCode != 0 ||
+                         lower.Contains("error:") ||
+                         lower.Contains("failed") ||
+                         lower.Contains("not found") ||
+                         lower.Contains("no devices") ||
+                         lower.Contains("closed") ||
+                         lower.Contains("unauthorized");
+            if (failed)
+            {
+                var details = string.IsNullOrWhiteSpace(output) ? "adb printed nothing and exited with " +
+                    run.ExitCode + "." : output.Trim();
+                Log($"[ERROR] adb reboot to {target} failed: {details}");
+                return FlashResult.Fail($"Reboot to {target} failed.", details,
+                    _errorTranslator.TranslateAdbError(output));
+            }
 
             ReportProgress(100, step, null, $"Rebooted to {target}.");
             return FlashResult.Ok($"Device rebooted to {target} via ADB.");
@@ -933,6 +971,62 @@ namespace SRFlasher.Services
         #region Partition flashing
 
         /// <summary>
+        /// A wireless or empty serial is dropped from every fastboot command, so
+        /// the command addresses whatever phone answers first. Refuse when more
+        /// than one phone is in fastboot.
+        /// </summary>
+        private async Task<FlashResult> CheckSingleFastbootTargetAsync(string serial, CancellationToken ct)
+        {
+            if (!FastbootCommandBuilder.DropsSerial(serial)) return null;
+            var output = await RunToolAsync(FastbootPath, "devices", ct,
+                timeout: TimeSpan.FromSeconds(10), verbose: false);
+            var count = Utilities.AdbDeviceList.CountState(output, "fastboot");
+            if (count <= 1) return null;
+
+            var message = count + " phones are in fastboot and this command has no serial, so it would write " +
+                          "to whichever phone answers first. Connect one phone only and try again.";
+            Log("[ERROR] " + message);
+            return FlashResult.Fail(message,
+                "Reconnect the phone you want to flash with a USB cable, so fastboot can address it by its own serial.");
+        }
+
+        /// <summary>
+        /// Read the partition size and compare it with the image before the
+        /// first byte is written. fastboot only says FAILED after it has begun.
+        /// A sparse image is skipped: its header size is not the written size.
+        /// </summary>
+        private async Task<FlashResult> CheckPartitionFitAsync(string serial, string targetPartition,
+            string imagePath, CancellationToken ct)
+        {
+            long imageBytes;
+            try { imageBytes = new FileInfo(imagePath).Length; }
+            catch { return null; }
+            if (imageBytes <= 0) return null;
+            if (Utilities.PartitionFitRules.IsSparse(imagePath)) return null;
+
+            var args = FastbootCommandBuilder.GetVar(serial, "partition-size:" + targetPartition);
+            var output = await RunToolAsync(FastbootPath, args, ct,
+                timeout: TimeSpan.FromSeconds(15), verbose: false);
+            var size = Utilities.PartitionFitRules.ParsePartitionSize(output);
+            var verdict = Utilities.PartitionFitRules.Evaluate(imageBytes, size, false);
+            if (verdict == Utilities.PartitionFitRules.Verdict.Unknown)
+            {
+                Log("[Fit] Could not read the size of '" + targetPartition +
+                    "' — the write runs without the size check.");
+                return null;
+            }
+            if (verdict == Utilities.PartitionFitRules.Verdict.TooSmall)
+            {
+                var message = Utilities.PartitionFitRules.TooSmallMessage(targetPartition, imageBytes, size.Value);
+                Log("[ERROR] " + message);
+                return FlashResult.Fail(message,
+                    "The check ran before the write, so the partition is unchanged.");
+            }
+            Log("[Fit] '" + targetPartition + "' fits: image " + imageBytes + " bytes, partition " + size.Value + " bytes.");
+            return null;
+        }
+
+        /// <summary>
         /// Flash a single image to a partition. Handles A/B slot suffixing automatically.
         /// </summary>
         public async Task<FlashResult> FlashPartitionAsync(string serial, string partition,
@@ -948,6 +1042,9 @@ namespace SRFlasher.Services
             if (!File.Exists(imagePath))
                 return FlashResult.Fail($"Image file not found: {imagePath}");
 
+            var singleTarget = await CheckSingleFastbootTargetAsync(serial, ct);
+            if (singleTarget != null) return singleTarget;
+
             // NOTE: no ReportProgress(0) here — callers own the percent step
             // (per-partition counting); a zero event would yank the bar back
             // to the start of its slice on every image.
@@ -957,6 +1054,10 @@ namespace SRFlasher.Services
             // uppercase (boot_A) reports "partition size: 0" and fails with
             // remote 'Error flashing partition'.
             var targetPartition = TargetPartition(partition, slot);
+
+            var fit = await CheckPartitionFitAsync(serial, targetPartition, imagePath, ct);
+            if (fit != null) return fit;
+
             var args = FastbootCommandBuilder.Flash(serial, partition, imagePath, slot);
 
             var timeout = TimeoutForImage(imagePath, TimeSpan.FromMinutes(5));
@@ -1064,12 +1165,18 @@ namespace SRFlasher.Services
                 ? $"boot \"{imagePath}\""
                 : $"{Fb(serial)}boot \"{imagePath}\"";
 
-            var output = await RunToolAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(60));
-            if (output == null)
+            var run = await RunToolDetailedAsync(FastbootPath, args, ct, timeout: TimeSpan.FromSeconds(60));
+            if (run.Cancelled)
                 return FlashResult.Fail("Boot recovery was cancelled.");
+            if (run.TimedOut)
+                return FlashResult.Fail(
+                    "Boot recovery was not confirmed: fastboot did not answer within 60 seconds.",
+                    "The command was stopped. The phone may be booting the recovery anyway — look at its screen.");
 
+            var output = CombineOutput(run);
             var lower = output.ToLowerInvariant();
-            if (lower.Contains("failed") || lower.Contains("error") || lower.Contains("unknown command"))
+            if (run.ExitCode != 0 || lower.Contains("failed") || lower.Contains("error") ||
+                lower.Contains("unknown command"))
             {
                 return TranslateFastbootFailure(output, "boot recovery");
             }
@@ -1127,6 +1234,9 @@ namespace SRFlasher.Services
                     _errorTranslator.TranslateFastbootError("device not found"));
             }
 
+            var singleTarget = await CheckSingleFastbootTargetAsync(serial, ct);
+            if (singleTarget != null) return singleTarget;
+
             Log("[WIPE] Performing factory wipe (fastboot -w): userdata + cache will be ERASED.");
             ReportProgress(10, "Factory wipe", null, "Erasing userdata and cache...");
 
@@ -1152,7 +1262,12 @@ namespace SRFlasher.Services
             var lower = output.ToLowerInvariant();
             if (lower.Contains("partition not found: cache"))
                 Log("[WIPE] This A/B device has no cache partition — the 'not found: cache' line below is expected, not a failure.");
-            if (!WipeOutcome.Completed(output, run.TimedOut))
+
+            // The benign cache line carries the word "failed", so it is dropped
+            // before the verdict — otherwise a finished wipe is refused after
+            // userdata is already gone.
+            var judged = WipeOutcome.WithoutBenignLines(output);
+            if (!WipeOutcome.Completed(judged, run.TimedOut))
             {
                 // 'fastboot -w' is two steps: erase userdata, then recreate its
                 // filesystem by running make_f2fs/mke2fs from next to
@@ -2008,6 +2123,38 @@ namespace SRFlasher.Services
                 // it is found out.
                 if (context.WipeData)
                 {
+                    // Nothing has been saved before this point. A clean flash
+                    // replaces the boot chain and userdata, so the caller's
+                    // boot-chain backup runs first (ON by default). A failed
+                    // backup stops the wipe: data is not lost for nothing.
+                    if (context.BackupBeforeWipe && context.BeforeWipeBackup != null)
+                    {
+                        Log("[Wipe] Saving the boot chain before the wipe...");
+                        ReportProgress(18, "Backup before wipe", null, "Saving the boot chain before the wipe...");
+                        FlashResult backup;
+                        try
+                        {
+                            backup = await context.BeforeWipeBackup(token);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex)
+                        {
+                            backup = FlashResult.Fail("The backup before the wipe failed: " + ex.Message);
+                        }
+                        if (backup == null || !backup.Success)
+                        {
+                            var why = backup == null ? "The backup did not run." : backup.Message;
+                            Log("[ERROR] The wipe was stopped: " + why);
+                            return backup != null && !string.IsNullOrWhiteSpace(backup.TechnicalDetails)
+                                ? FlashResult.Fail(why, backup.TechnicalDetails)
+                                : FlashResult.Fail(why + " Nothing was erased.");
+                        }
+                        Log("[Backup] " + backup.Message);
+                    }
+
                     Log("[Wipe] CLEAN FLASH requested — the package is unpacked and complete; erasing userdata and cache now...");
                     ReportProgress(19, "Factory wipe", null, "Erasing userdata and cache (clean flash)...");
                     var wipeRes = await FactoryWipeAsync(serial, token);
@@ -2155,16 +2302,11 @@ namespace SRFlasher.Services
             }
             else LastAdbServerFault = false;
 
-            // Same robust row parsing as the fastboot check above: state column
-            // split, then trimmed, so padding in any adb/fastboot build is fine.
-            foreach (var line in adbOutput.Split(new[] { "\r\n", "\r", "\n" },
-                         StringSplitOptions.RemoveEmptyEntries))
+            // Same robust row parser as the fastboot check above: one shared
+            // method, so padding in any adb/fastboot build is fine.
+            foreach (var row in Utilities.AdbDeviceList.Rows(adbOutput))
             {
-                var parts = line.Trim().Split(new[] { '\t' }, 2);
-                if (parts.Length != 2)
-                    continue;
-
-                var state = parts[1].Trim();
+                var state = row.Value;
                 if (state.Equals("device", StringComparison.OrdinalIgnoreCase))
                 {
                     // A recovery's adbd reports "device" exactly like a booted
