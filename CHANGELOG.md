@@ -12,6 +12,39 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
   Each release publishes `SHA256SUMS.txt`; check the download with
   `certutil -hashfile <file> SHA256` before you run it.
 
+### Audit pass, 13 December 2026
+
+#### Added
+- History page lists the saved reports and opens one.
+- Profiles save, load and delete a named set of choices.
+- A pasted SHA-256 is checked against the picked file.
+- A support report button writes one text file and opens the folder.
+- A read-only page lists each partition, its size and its purpose.
+- A dry-run box shows the commands and writes nothing.
+- A snapshot box saves the boot chain before the first write.
+- A log line can copy the command it ran.
+- A completion notice is offered when a long flash ends.
+- The bundled tools can be extracted again.
+
+#### Changed
+- The step trail wraps on a narrow window.
+- The sideload limit follows the package size.
+- The update download can be stopped.
+- The log keeps one writer open instead of one open per line.
+
+#### Fixed
+- A clean flash no longer refuses after userdata is erased.
+- ADDITIONAL FILES writes only the approved partitions.
+- A wireless serial no longer drops the phone choice.
+- The in-app update saves an exe, not a zip, under the exe name.
+- Erase FRP, metadata and misc need a real `OKAY`.
+- A saved report redacts the serial.
+- Manager versions compare by number, not by text.
+- Temp folders of a second running window are kept.
+
+#### Security
+- Dependabot and a NuGet audit are on, and the actions are pinned.
+
 ## [1.3.1] — 2026-12-10
 
 ### Added

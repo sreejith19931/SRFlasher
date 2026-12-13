@@ -1782,6 +1782,27 @@ namespace SRFlasher.Tests
                 ui.Contains("ItemsSource=\"{Binding PartitionRows}\"") &&
                 ui.Contains("Nothing on this page writes to the phone"));
 
+            Check("ui fix U1: the step trail wraps",
+                ui.Contains("x:Name=\"StepTrailHost\"") &&
+                ui.Contains("<WrapPanel Orientation=\"Horizontal\"/>"));
+            Check("ui fix U2: the disabled reason is readable",
+                ui.Contains("{Binding FlashReason, Mode=OneWay}") &&
+                ui.Contains("TextAlignment=\"Center\""));
+            Check("ui fix U6: the log list is not a live region",
+                ui.Contains("No LiveSetting here"));
+            Check("ui fix U8: the caption drops bare .tar",
+                ui.Contains("Accepts .zip, .tar.gz and .tgz"));
+            Check("ui fix U11: the manager dialog uses theme tokens",
+                !(Source("SRFlasher/Dialogs/ManagerPickDialog.xaml") ?? "").Contains("#20FFFFFF"));
+            Check("ui fix U12: the backup dialog uses DialogButton",
+                (Source("SRFlasher/Dialogs/BackupPickDialog.xaml") ?? "").Contains("DialogButton"));
+            Check("ui fix U14: the LOGS buttons can grow",
+                ui.Contains("MinWidth=\"70\"") && ui.Contains("Padding=\"10,0\""));
+            Check("ui fix U16: the battery bar carries its value",
+                ui.Contains("AutomationProperties.HelpText=\"{Binding DeviceBatteryDisplay}\""));
+            Check("ui fix U19: the type-scale note is current",
+                ui.Contains("10 / 11 / 12 / 13 / 14 / 16 / 18 / 22 px"));
+
             // F2 / F12: the code exists and says it needs a phone.
             var features = Source("SRFlasher/ViewModels/MainWindowViewModel.Features.cs") ?? "";
             Check("resume: the saved plan is read and trimmed",
