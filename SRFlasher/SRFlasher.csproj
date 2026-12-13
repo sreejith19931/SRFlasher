@@ -62,9 +62,6 @@
     <Reference Include="System.Buffers, Version=4.0.2.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
       <HintPath>..\packages\System.Buffers.4.6.1\lib\netstandard2.0\System.Buffers.dll</HintPath>
     </Reference>
-    <Reference Include="System.Memory, Version=4.0.1.2, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
-      <HintPath>..\packages\System.Memory.4.5.5\lib\net461\System.Memory.dll</HintPath>
-    </Reference>
     <Reference Include="SharpCompress, Version=0.50.12.0, Culture=neutral, PublicKeyToken=afb0a02973931d96, processorArchitecture=MSIL">
       <HintPath>..\packages\SharpCompress.0.50.12\lib\net48\SharpCompress.dll</HintPath>
     </Reference>
@@ -76,6 +73,14 @@
     <Reference Include="System.Data" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Memory, Version=4.0.5.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51">
+      <HintPath>..\packages\System.Memory.4.6.3\lib\net462\System.Memory.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Numerics.Vectors, Version=4.1.6.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
+      <HintPath>..\packages\System.Numerics.Vectors.4.6.1\lib\net462\System.Numerics.Vectors.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
     <Reference Include="System.Runtime.CompilerServices.Unsafe, Version=6.0.3.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
       <HintPath>..\packages\System.Runtime.CompilerServices.Unsafe.6.1.2\lib\net462\System.Runtime.CompilerServices.Unsafe.dll</HintPath>
     </Reference>
@@ -286,7 +291,6 @@
        self-extracted to %LOCALAPPDATA%\SRFlasher\Bundled on first launch
        (Utilities/BundledTools.cs) — users download ONE file and run it. -->
   <UsingTask TaskName="ILRepack" AssemblyFile="$(MSBuildThisFileDirectory)..\packages\ILRepack.Lib.MSBuild.Task.2.0.48\build\ILRepack.Lib.MSBuild.Task.dll" />
-
   <Target Name="AllInOneRepack" BeforeTargets="ZipReleaseBundle" Condition="'$(Configuration)' == 'Release'">
     <!-- Merge into a temp file and replace the exe only on success. The old
          OutputFile was the exe that was also an input, and any stray dll in
@@ -303,13 +307,10 @@
       <MergedExe>$(MergeFolder)$(TargetName)$(TargetExt)</MergedExe>
     </PropertyGroup>
     <Message Importance="High" Text="[Release Engine] Merging the referenced dlls into one exe..." />
-    <ILRepack Parallel="true" DebugInfo="true" InputAssemblies="@(MergeAsm)"
-              TargetKind="SameAsPrimaryAssembly"
-              OutputFile="$(MergedExe)" />
+    <ILRepack Parallel="true" DebugInfo="true" InputAssemblies="@(MergeAsm)" TargetKind="SameAsPrimaryAssembly" OutputFile="$(MergedExe)" />
     <Copy SourceFiles="$(MergedExe)" DestinationFiles="$(TargetDir)$(TargetName)$(TargetExt)" />
     <RemoveDir Directories="$(MergeFolder)" />
   </Target>
-
   <Target Name="ZipReleaseBundle" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Release'">
     <PropertyGroup>
       <StagingFolder>$(TargetDir)StagingOut\</StagingFolder>
