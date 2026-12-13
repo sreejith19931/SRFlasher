@@ -1832,6 +1832,17 @@ namespace SRFlasher.Tests
                 light.Contains("DangerTintBorder") && light.Contains("#33E0244A"));
             Check("U15: the primary buttons carry access keys",
                 ui.Contains("Content=\"_ABORT\"") && ui.Contains("Content=\"_SKIP\""));
+            // Without RecognizesAccessKey the underscore shows as a character
+            // before the word instead of underlining the key letter.
+            var barePresenter = System.Text.RegularExpressions.Regex
+                .Matches(ui + (Source("SRFlasher/App.xaml") ?? "") +
+                         (Source("SRFlasher/Dialogs/ManagerPickDialog.xaml") ?? "") +
+                         (Source("SRFlasher/Dialogs/ConfirmDialog.xaml") ?? ""),
+                    "<ContentPresenter[^>]*Margin=\"\\{TemplateBinding Padding\\}\"[^>]*/>")
+                .Cast<System.Text.RegularExpressions.Match>()
+                .Count(m => !m.Value.Contains("RecognizesAccessKey=\"True\""));
+            Check("U15: no button draws the underscore of its access key (" + barePresenter + " bare)",
+                barePresenter == 0);
             Check("U18: every page uses the one page margin",
                 ui.Contains("<Thickness x:Key=\"PageMargin\">24,20,24,20</Thickness>") &&
                 ui.Split('\n').Count(l => l.Contains("Margin=\"{StaticResource PageMargin}\"")) >= 5);

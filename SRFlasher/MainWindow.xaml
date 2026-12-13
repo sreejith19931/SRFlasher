@@ -300,7 +300,7 @@
                             <!-- Focus ring is TextPrimary, not AccentRed: this button's
                                  fill is already red, so a red ring would be invisible. -->
                             <Border x:Name="FocusRing" BorderBrush="{DynamicResource TextPrimary}" BorderThickness="2" CornerRadius="9" Opacity="0"/>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -354,7 +354,7 @@
                             <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="10"/>
                             <Border x:Name="HoverVeil" Background="{DynamicResource HoverVeilStrong}" CornerRadius="10" Opacity="0"/>
                             <Border x:Name="FocusRing" BorderBrush="{DynamicResource TextPrimary}" BorderThickness="2" CornerRadius="10" Opacity="0"/>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">

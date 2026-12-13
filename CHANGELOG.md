@@ -35,6 +35,8 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 - The log keeps one writer open instead of one open per line.
 
 #### Fixed
+- A button shows its access key as an underline under the letter,
+  not as an underscore before the word (SKIP, ABORT).
 - The window opens again. A motion trigger held a binding a
   `MultiTrigger` cannot take, so the window threw before it showed.
 - The Reduce motion switch now takes effect at once.
