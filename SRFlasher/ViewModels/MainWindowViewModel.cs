@@ -4755,7 +4755,7 @@ namespace SRFlasher.ViewModels
                 "No cable handy? CONNECT OVER WI-FI on the DEVICE tab pairs the PC with " +
                 "the phone's wireless debugging using a code from the phone's screen.",
 
-            "On the FLASH tab choose DIRTY or CLEAN and press FLASH. The app: backs up the " +
+            "On the ROM tab choose DIRTY or CLEAN and press INSTALL ROM. The app: backs up the " +
                 "stock boot chain, drives Stage 1, hands off to recovery, and walks you " +
                 "through the sideload step with on-screen instructions.\n\n" +
                 "The overlay stays up the whole time — when it says WAITING FOR RECOVERY, " +

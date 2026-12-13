@@ -63,6 +63,9 @@ namespace SRFlasher
 
             InitializeComponent();
 
+            // System colours win when Windows High Contrast is on.
+            ApplyHighContrastTheme();
+
             // Restore saved window size/position before the window is shown.
             _viewModel = new MainWindowViewModel();
             DataContext = _viewModel;
@@ -208,17 +211,41 @@ namespace SRFlasher
         //   log lines, F5 -> refresh devices.
         private async void Window_KeyDown(object sender, KeyEventArgs e)
         {
-            // F1 toggles the shortcuts overlay (G5).
+            // Access keys. The XAML has no AccessText, so there was no Alt+letter
+            // route to any primary action. Alt+I installs, Alt+B browses,
+            // Alt+W wipes data, Alt+A aborts, Alt+S skips the welcome page.
+            if ((Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt)
+            {
+                var altKey = e.SystemKey == Key.None ? e.Key : e.SystemKey;
+                switch (altKey)
+                {
+                    case Key.I: BtnFlash_Click(sender, e); e.Handled = true; return;
+                    case Key.B: BtnBrowse_Click(sender, e); e.Handled = true; return;
+                    case Key.W: BtnWipeData_Click(sender, e); e.Handled = true; return;
+                    case Key.A: BtnAbort_Click(sender, e); e.Handled = true; return;
+                    case Key.S: WelcomeBtnSkip_Click(sender, e); e.Handled = true; return;
+                }
+            }
+
+            // F1 toggles the shortcuts overlay (G5). While it is up, focus moves
+            // into it and Tab cycles inside, as the tour overlay does — before
+            // this, Tab and a screen reader reached the page underneath.
             if (e.Key == Key.F1)
             {
-                ShortcutsOverlay.Visibility = ShortcutsOverlay.Visibility == Visibility.Visible
-                    ? Visibility.Collapsed : Visibility.Visible;
+                var showing = ShortcutsOverlay.Visibility != Visibility.Visible;
+                ShortcutsOverlay.Visibility = showing ? Visibility.Visible : Visibility.Collapsed;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (showing) BtnCloseShortcuts.Focus();
+                    else BtnFlash.Focus();
+                }));
                 e.Handled = true;
                 return;
             }
             if (e.Key == Key.Escape && ShortcutsOverlay.Visibility == Visibility.Visible)
             {
                 ShortcutsOverlay.Visibility = Visibility.Collapsed;
+                BtnFlash.Focus();
                 e.Handled = true;
                 return;
             }
@@ -678,8 +705,71 @@ namespace SRFlasher
                 (int)fitted.Width, (int)fitted.Height, 0x0014); // no z-order change, no activation
         }
 
+        /// <summary>
+        /// Every colour in the theme files is a fixed hex, so Windows High
+        /// Contrast mode was ignored completely. The brushes are DynamicResource,
+        /// so replacing them at start-up gives High Contrast users readable
+        /// system colours.
+        /// </summary>
+        private void ApplyHighContrastTheme()
+        {
+            if (!SystemParameters.HighContrast) return;
+            var map = new System.Collections.Generic.Dictionary<string, Brush>
+            {
+                { "WindowBackground", SystemColors.WindowBrush },
+                { "PanelBackground", SystemColors.WindowBrush },
+                { "ControlInputBg", SystemColors.WindowBrush },
+                { "TextPrimary", SystemColors.WindowTextBrush },
+                { "TextSecondary", SystemColors.WindowTextBrush },
+                { "BorderMedium", SystemColors.ControlDarkBrush },
+                { "AccentRed", SystemColors.HighlightBrush },
+                { "AccentRed2", SystemColors.HighlightBrush },
+                { "SuccessGreen", SystemColors.WindowTextBrush },
+                { "SuccessMint", SystemColors.WindowTextBrush },
+                { "WarningAmber", SystemColors.WindowTextBrush },
+                { "DangerRed", SystemColors.WindowTextBrush },
+                { "DangerFg", SystemColors.WindowTextBrush },
+                { "BtnDisabledBg", SystemColors.ControlBrush },
+                { "BtnDisabledFg", SystemColors.GrayTextBrush },
+                { "SuccessTintBg", SystemColors.WindowBrush },
+                { "SuccessTintBorder", SystemColors.ControlDarkBrush },
+                { "DangerTintBg", SystemColors.WindowBrush },
+                { "DangerTintBorder", SystemColors.ControlDarkBrush },
+                { "HoverVeilSoft", SystemColors.ControlBrush },
+                { "HoverVeilStrong", SystemColors.ControlBrush },
+                { "InstructionBoxBg", SystemColors.WindowBrush }
+            };
+            foreach (var pair in map) Resources[pair.Key] = pair.Value;
+            _viewModel.Log("[UI] Windows High Contrast is on — system colours are used for the window.");
+        }
+
+        /// <summary>
+        /// Stop the decorative forever storyboards when Reduce motion is on.
+        /// The pulse and shine animations are declared in XAML and run on their
+        /// own, so clearing the animated properties is how code stops them.
+        /// </summary>
+        private static void StopForeverMotion(DependencyObject root)
+        {
+            if (root == null) return;
+            var element = root as UIElement;
+            if (element != null)
+            {
+                element.BeginAnimation(UIElement.OpacityProperty, null);
+                element.Opacity = 1;
+            }
+            var transform = root as TranslateTransform;
+            if (transform != null) transform.BeginAnimation(TranslateTransform.XProperty, null);
+
+            var count = VisualTreeHelper.GetChildrenCount(root);
+            for (var i = 0; i < count; i++)
+                StopForeverMotion(VisualTreeHelper.GetChild(root, i));
+        }
+
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            if (Utilities.Motion.ReduceMotion)
+                StopForeverMotion(this);
+
             // Gentle fade-in on startup.
             BeginAnimation(Window.OpacityProperty,
                 new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(250)));

@@ -7,6 +7,38 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource WindowBackground}"
         FontFamily="Segoe UI" UseLayoutRounding="True">
+    <Window.Resources>
+        <!-- The same theme-aware button the SideloadGuideDialog defines, so
+             CANCEL and RESTORE are not left with the default WPF chrome. -->
+        <Style x:Key="DialogButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="FontFamily" Value="Segoe UI Semibold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="104"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Bg" Background="{DynamicResource ControlInputBg}"
+                                    BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1" CornerRadius="9"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentRed}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentRed}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Border BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
         <StackPanel Margin="20,16,20,14">
             <TextBlock Text="CHOOSE A BACKUP" Foreground="{DynamicResource TextPrimary}"
@@ -17,9 +49,9 @@
             <ListBox x:Name="BackupList" Height="150" DisplayMemberPath="."
                      AutomationProperties.Name="SRF-boot backups on the phone"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-                <Button Content="Cancel" MinWidth="96" Height="32" Margin="0,0,8,0"
+                <Button Content="Cancel" Style="{StaticResource DialogButton}" MinWidth="96" Height="32" Margin="0,0,8,0"
                         IsCancel="True" Click="Cancel_Click"/>
-                <Button Content="RESTORE" MinWidth="110" Height="32" IsDefault="True"
+                <Button Content="RESTORE" Style="{StaticResource DialogButton}" MinWidth="110" Height="32" IsDefault="True"
                         Click="Ok_Click" AutomationProperties.Name="Restore the selected backup"/>
             </StackPanel>
         </StackPanel>

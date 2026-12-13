@@ -17,6 +17,8 @@
 
     <!-- S1 design tokens: crimson accent + semantic green/red -->
     <SolidColorBrush x:Key="AccentRed" Color="#E0244A"/>
+    <Color x:Key="AccentRedColor">#E0244A</Color>
+    <Color x:Key="AccentRed2Color">#FF6B81</Color>
     <!-- Active-tab underline default (falls back to the theme red;
          each tab may override in its own Resources) -->
     <SolidColorBrush x:Key="TabAccentBrush" Color="#E0244A"/>

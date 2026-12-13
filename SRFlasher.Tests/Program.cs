@@ -379,6 +379,7 @@ namespace SRFlasher.Tests
             group(WipeConfirmTests);
             group(DataSafetyBatchTests);
             group(BackendBatchTests);
+            group(UiBatchTests);
             group(ToolVersionTests);
             group(AdbDeviceListTests);
             group(AppVersionTests);
@@ -1324,6 +1325,83 @@ namespace SRFlasher.Tests
             Check("dashboard: fastboot reads use the wireless rule",
                 details.Contains("FastbootArgs(serial,") &&
                 !details.Contains("RunAsync(FastbootPath, Args(serial,"));
+        }
+
+        // Batch 3 of the 2026-12-13 audit: the UI fixes. The app was not run,
+        // so these lock the XAML and code shape: each check names the problem
+        // the fix removes.
+        private static void UiBatchTests()
+        {
+            Console.WriteLine("--- UI batch ---");
+            var xaml = Source("SRFlasher/MainWindow.xaml") ?? "";
+            var code = Source("SRFlasher/MainWindow.xaml.cs") ?? "";
+            var vm = Source("SRFlasher/ViewModels/MainWindowViewModel.cs") ?? "";
+            var backupDialog = Source("SRFlasher/Dialogs/BackupPickDialog.xaml") ?? "";
+            var managerDialog = Source("SRFlasher/Dialogs/ManagerPickDialog.xaml") ?? "";
+            var light = Source("SRFlasher/Themes/LightTheme.xaml") ?? "";
+            var dark = Source("SRFlasher/Themes/DarkTheme.xaml") ?? "";
+            var oled = Source("SRFlasher/Themes/OledTheme.xaml") ?? "";
+
+            Check("trail: the six steps wrap instead of being cut off",
+                xaml.Contains("<WrapPanel Orientation=\"Horizontal\"/>"));
+            Check("flash reason: drawn in TextSecondary, not the disabled colour",
+                xaml.Contains("Text=\"{Binding FlashReason, Mode=OneWay}\" FontSize=\"11\"") &&
+                !xaml.Contains("Binding FlashReason, Mode=OneWay}\" FontSize=\"11\" TextAlignment=\"Center\"\r\n                                                           TextWrapping=\"Wrap\" MaxWidth=\"360\" Margin=\"0,3,0,0\" Foreground=\"{DynamicResource BtnDisabledFg}\""));
+            Check("welcome: the page scrolls",
+                xaml.Contains("<ScrollViewer x:Name=\"WelcomeScroll\"") && xaml.Contains("</ScrollViewer>"));
+            Check("toasts: docked above the sidebar RECENT card",
+                xaml.Contains("Margin=\"12,0,0,150\""));
+            Check("motion: Reduce motion stops the XAML forever storyboards",
+                code.Contains("StopForeverMotion(this)") && code.Contains("Utilities.Motion.ReduceMotion"));
+            Check("log: the list is not a live region",
+                !xaml.Contains("AutomationProperties.LiveSetting=\"Polite\"\r\n                                     Style=\"{StaticResource RoundedLogList}\"") &&
+                !xaml.Contains("<ListBox x:Name=\"LogList\" AutomationProperties.Name=\"Session log\"\r\n                                     AutomationProperties.LiveSetting"));
+            Check("log: the current step is announced instead",
+                xaml.Contains("AutomationProperties.Name=\"Current flash step\"") &&
+                xaml.Contains("AutomationProperties.LiveSetting=\"Polite\""));
+            Check("shortcuts: the overlay traps Tab",
+                xaml.Contains("KeyboardNavigation.TabNavigation=\"Cycle\"") && xaml.Contains("x:Name=\"BtnCloseShortcuts\""));
+            Check("shortcuts: focus moves to CLOSE when it opens",
+                code.Contains("BtnCloseShortcuts.Focus()"));
+            Check("drop zone: .tar is no longer offered",
+                !xaml.Contains("Accepts .zip, .tar, .tar.gz"));
+            Check("plan chips: the row wraps", xaml.Contains("<WrapPanel Orientation=\"Horizontal\" Margin=\"0,8,0,0\">"));
+            Check("chips: no double padding inside the badge border",
+                !xaml.Contains("FontWeight=\"Bold\" Padding=\"8,4\" VerticalAlignment=\"Center\""));
+            Check("manager picker: no fixed white veil", !managerDialog.Contains("#20FFFFFF"));
+            Check("backup picker: uses the themed dialog button",
+                backupDialog.Contains("x:Key=\"DialogButton\"") &&
+                backupDialog.Contains("Style=\"{StaticResource DialogButton}\""));
+            Check("colours: no dark-only hex in the progress area",
+                !xaml.Contains("#1A00B894") && !xaml.Contains("#5500B894") && !xaml.Contains("#C41E3F"));
+            Check("colours: the colour tokens exist in all three themes",
+                light.Contains("AccentRedColor") && dark.Contains("AccentRedColor") &&
+                oled.Contains("AccentRedColor"));
+            Check("colours: the danger tint is red, not green",
+                !light.Contains("DangerTintBorder\" Color=\"#330E9F6E\""));
+            Check("logs toolbar: buttons grow with their text",
+                xaml.Contains("Content=\"DIAGNOSTICS\"") && xaml.Contains("MinWidth=\"104\"") &&
+                !xaml.Contains("Content=\"DIAGNOSTICS\" Style=\"{StaticResource GhostButton}\" Width=\"100\""));
+            Check("access keys: Alt+I/B/W/A/S reach the primary actions",
+                code.Contains("case Key.I:") && code.Contains("case Key.W:") &&
+                code.Contains("ModifierKeys.Alt"));
+            Check("battery: the bar has a name and a value for a screen reader",
+                xaml.Contains("AutomationProperties.Name=\"Battery level\"") &&
+                xaml.Contains("AutomationProperties.HelpText=\"{Binding DeviceBatteryDisplay}\""));
+            Check("battery: the percentage is no longer cut at 72 px",
+                !xaml.Contains("MaxWidth=\"72\""));
+            Check("high contrast: system colours are applied",
+                code.Contains("ApplyHighContrastTheme()") && code.Contains("SystemParameters.HighContrast"));
+            Check("page width: DEVICE and SETTINGS fill like the ROM page",
+                !xaml.Contains("MaxWidth=\"640\"") && !xaml.Contains("MaxWidth=\"680\""));
+            Check("type scale: the half sizes are gone",
+                !xaml.Contains("FontSize=\"9\"") && !xaml.Contains("FontSize=\"10.5\"") &&
+                !xaml.Contains("FontSize=\"11.5\"") && !xaml.Contains("FontSize=\"12.5\""));
+            Check("type scale: the note names the sizes in use",
+                xaml.Contains("type     10 / 11 / 12 / 13"));
+            Check("tour: step 4 names the ROM tab and INSTALL ROM",
+                vm.Contains("On the ROM tab choose DIRTY or CLEAN and press INSTALL ROM") &&
+                !vm.Contains("On the FLASH tab choose DIRTY or CLEAN"));
         }
 
         private static void ToolVersionTests()

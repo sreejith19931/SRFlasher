@@ -13,7 +13,7 @@
     <Window.Resources>
         <!--
             Design tokens. Values across this file are normalised to:
-              type     10 / 11 / 12 / 13 / 16 px  (badge, caption, body, section, page title)
+              type     10 / 11 / 12 / 13 / 14 / 16 / 18 / 22 px  (badge, caption, body, section, title, page title, hero)
               spacing  4 / 8 / 12 / 16 / 20 / 24 / 32 px  (all Margins and Padding)
               icons    Segoe MDL2 Assets glyphs only — no emoji or mixed symbol fonts
               radius   6 px controls, 10 px panels (pill chips stay fully rounded)
@@ -282,7 +282,7 @@
             <Setter Property="Background" Value="{DynamicResource AccentRedGrad}"/>
             <Setter Property="Effect">
                 <Setter.Value>
-                    <DropShadowEffect Color="#E0244A" BlurRadius="18" ShadowDepth="0" Opacity="0.40"/>
+                    <DropShadowEffect Color="{DynamicResource AccentRedColor}" BlurRadius="18" ShadowDepth="0" Opacity="0.40"/>
                 </Setter.Value>
             </Setter>
             <Setter Property="Template">
@@ -950,7 +950,7 @@
                                         <TextBlock Text="BOOTLOADER" Width="92" Foreground="{DynamicResource TextSecondary}" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"/>
                                         <Grid>
                                             <Border CornerRadius="10" Background="{Binding DeviceBootloaderBrush}" Opacity="0.16" Padding="8,4"/>
-                                            <TextBlock Text="{Binding DeviceBootloaderState}" Foreground="{Binding DeviceBootloaderBrush}" FontSize="11" FontWeight="Bold" Padding="8,4" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding DeviceBootloaderState}" Foreground="{Binding DeviceBootloaderBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
                                     </Grid>
                                     </StackPanel>
 
@@ -972,11 +972,15 @@
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                         <TextBlock Text="BATTERY" Width="92" Foreground="{DynamicResource TextSecondary}" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"/>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <!-- The bar alone is silent to a screen reader, and
+                                                 the text is the value it must read. -->
                                             <ProgressBar Width="44" Height="6" Minimum="0" Maximum="100" Value="{Binding DeviceBatteryLevel, Mode=OneWay}"
                                                          Background="{DynamicResource BorderMedium}" BorderThickness="0" Foreground="{Binding DeviceBatteryBarBrush}"
-                                                         Visibility="{Binding DeviceBatteryBarVisibility}" VerticalAlignment="Center"/>
+                                                         Visibility="{Binding DeviceBatteryBarVisibility}" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Battery level"
+                                                         AutomationProperties.HelpText="{Binding DeviceBatteryDisplay}"/>
                                             <TextBlock Text="{Binding DeviceBatteryDisplay}" Margin="8,0,0,0" Foreground="{Binding DeviceBatteryBrush}" FontSize="11" FontWeight="Bold"
-                                                       VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="72"/>
+                                                       VerticalAlignment="Center" TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </StackPanel>
 
@@ -984,7 +988,7 @@
                                         <TextBlock Text="ACTIVE SLOT" Width="92" Foreground="{DynamicResource TextSecondary}" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"/>
                                         <Grid>
                                             <Border CornerRadius="10" Background="{DynamicResource BorderMedium}" Opacity="0.55" Padding="8,4"/>
-                                            <TextBlock Text="{Binding DeviceSlotDisplay}" Foreground="{DynamicResource TextPrimary}" FontSize="11" FontWeight="Bold" Padding="8,4" VerticalAlignment="Center"
+                                            <TextBlock Text="{Binding DeviceSlotDisplay}" Foreground="{DynamicResource TextPrimary}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"
                                                        MaxWidth="110" TextTrimming="CharacterEllipsis"/>
                                     </Grid>
                                     </StackPanel>
@@ -1007,7 +1011,7 @@
                                         <TextBlock Text="ANTI-ROLLBACK" Width="92" Foreground="{DynamicResource TextSecondary}" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"/>
                                         <Grid>
                                             <Border CornerRadius="10" Background="{DynamicResource DangerTintBg}" Padding="8,4"/>
-                                            <TextBlock Text="{Binding DeviceAntiDisplay}" Foreground="{Binding DeviceAntiBrush}" FontSize="11" FontWeight="Bold" Padding="8,4" VerticalAlignment="Center"
+                                            <TextBlock Text="{Binding DeviceAntiDisplay}" Foreground="{Binding DeviceAntiBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"
                                                        MaxWidth="110" TextTrimming="CharacterEllipsis"
                                                        ToolTip="Flashing firmware older than this anti version may permanently brick the device"/>
                                     </Grid>
@@ -1108,10 +1112,13 @@
                     BorderBrush="{DynamicResource BorderMedium}" BorderThickness="0,0,0,1"
                     Padding="16,9,16,8">
                 <StackPanel>
+                    <!-- Wraps to a second line on a narrow window: six steps
+                         plus five 36 px connectors need more than the 648 px
+                         content column at the 940 px minimum width. -->
                     <ItemsControl x:Name="StepTrailHost" ItemsSource="{Binding StepTrailSteps}" Focusable="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal"/>
+                                <WrapPanel Orientation="Horizontal"/>
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
@@ -1185,7 +1192,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Text="{Binding StepTrailHint, Mode=OneWay}" FontSize="11.5"
+                    <TextBlock Text="{Binding StepTrailHint, Mode=OneWay}" FontSize="12"
                                Foreground="{DynamicResource TextSecondary}" Margin="0,5,0,0"
                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
@@ -1231,7 +1238,7 @@
                                     <!-- ADVANCED toggle: Simple mode is the default; this chip
                                          unlocks the expert controls on this tab -->
                                     <ToggleButton Grid.Column="1" VerticalAlignment="Top"
-                                                  Content="ADVANCED" Height="24" FontSize="9" Padding="10,0"
+                                                  Content="ADVANCED" Height="24" FontSize="10" Padding="10,0"
                                                   IsChecked="{Binding IsExpertMode, Mode=TwoWay}"
                                                   IsEnabled="{Binding IsNotFlashing}"
                                                   Style="{StaticResource ChipToggle}"
@@ -1272,7 +1279,9 @@
                                             <TextBlock Text="{Binding RomPlanSummary}"
                                                        Foreground="{DynamicResource TextPrimary}" FontSize="12"
                                                        TextWrapping="Wrap" Margin="0,4,0,0"/>
-                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <!-- Wraps: one long partition chip used to push
+                                                 SLOT, DATA and AFTER out of the card. -->
+                                            <WrapPanel Orientation="Horizontal" Margin="0,8,0,0">
                                                 <Border CornerRadius="10" Background="{DynamicResource ControlInputBg}" BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1"
                                                         Padding="8,3" Margin="0,0,6,0" Visibility="{Binding RomPlanPartitionsVisibility}">
                                                     <TextBlock Text="{Binding RomPlanPartitionsChip}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/>
@@ -1289,7 +1298,7 @@
                                                         Padding="8,3">
                                                     <TextBlock Text="{Binding RomPlanAfterChip}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/>
                                                 </Border>
-                                            </StackPanel>
+                                            </WrapPanel>
                                         </StackPanel>
                                         </Grid>
                                     </Border>
@@ -1332,7 +1341,9 @@
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock Text="DRAG &amp; DROP A ROM PACKAGE"
                                                            Foreground="{DynamicResource TextPrimary}" FontSize="14" FontWeight="Bold"/>
-                                                <TextBlock Style="{StaticResource TextCaption}" Text="...or use Browse. Accepts .zip, .tar, .tar.gz and .tgz." Margin="0,4,0,0"/>
+                                                <!-- .tar alone is not supported by the validator, so it
+                                                     is not offered here. -->
+                                                <TextBlock Style="{StaticResource TextCaption}" Text="...or use Browse. Accepts .zip, .tar.gz and .tgz." Margin="0,4,0,0"/>
                                                 <!-- AllowDrop=False so a file dropped on the path still
                                                      reaches the zone instead of the text box's own drag-drop. -->
                                                 <TextBox x:Name="PathText" IsReadOnly="True" AllowDrop="False"
@@ -1475,7 +1486,7 @@
                                         </StackPanel>
                                         <!-- Dirty only works as an in-family update; say so while DIRTY is picked. -->
                                         <TextBlock Text="{Binding RomWipeCaution}" Visibility="{Binding RomWipeCautionVisibility}"
-                                                   Foreground="{DynamicResource WarningAmber}" FontSize="11.5"
+                                                   Foreground="{DynamicResource WarningAmber}" FontSize="12"
                                                    TextWrapping="Wrap" MaxWidth="620" Margin="0,10,0,0"/>
                                     </StackPanel>
                                     </StackPanel>
@@ -1495,8 +1506,11 @@
                                                 <TextBlock HorizontalAlignment="Center">
                                                     <Run Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="14"/><Run Text="   "/><Run Text="{Binding FlashActionLabel, Mode=OneWay}"/>
                                                 </TextBlock>
-                                                <TextBlock Text="{Binding FlashReason, Mode=OneWay}" FontSize="9.5" TextAlignment="Center"
-                                                           TextWrapping="Wrap" MaxWidth="360" Margin="0,3,0,0" Foreground="{DynamicResource BtnDisabledFg}"
+                                                <!-- The sentence that says WHY the button is off is
+                                                     the most important text here, so it is not drawn
+                                                     in the lowest-contrast colour pair. -->
+                                                <TextBlock Text="{Binding FlashReason, Mode=OneWay}" FontSize="11" TextAlignment="Center"
+                                                           TextWrapping="Wrap" MaxWidth="360" Margin="0,3,0,0" Foreground="{DynamicResource TextSecondary}"
                                                            Visibility="Collapsed">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
@@ -1562,7 +1576,7 @@
                                             <TextBlock x:Name="RomInstructionText"
                                                        Text="{Binding RomStepText}" Foreground="{DynamicResource TextSecondary}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
                                                        AutomationProperties.Name="Current flash step"
-                                                       AutomationProperties.LiveSetting="Assertive"/>
+                                                       AutomationProperties.LiveSetting="Polite"/>
                                     <!-- 4.4: loose boot images inside the package (Magisk patching) -->
                                     <StackPanel Orientation="Horizontal" Margin="12,8,0,0"
                                                 Visibility="{Binding RomLooseBootVisibility}">
@@ -1808,7 +1822,7 @@
                                                         ToolTip="{Binding UnrootReason}"/>
                                                 <Expander Margin="0,10,0,0">
                                                     <Expander.Header>
-                                                        <TextBlock Text="THE FIVE STEPS, IN DETAIL" FontSize="10.5" FontWeight="Bold"
+                                                        <TextBlock Text="THE FIVE STEPS, IN DETAIL" FontSize="11" FontWeight="Bold"
                                                                    Foreground="{DynamicResource TextSecondary}"/>
                                                     </Expander.Header>
                                                     <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}"
@@ -1838,7 +1852,7 @@
                                      is staged — FLASH IMAGE then IS the task. -->
                                 <Expander Margin="0,14,0,0" Visibility="{Binding StagedFileActionsVisibility}">
                                     <Expander.Header>
-                                        <TextBlock Text="ADVANCED — FLASH OR INSTALL THE STAGED FILE MYSELF" FontSize="10.5" FontWeight="Bold"
+                                        <TextBlock Text="ADVANCED — FLASH OR INSTALL THE STAGED FILE MYSELF" FontSize="11" FontWeight="Bold"
                                                    Foreground="{DynamicResource TextSecondary}"/>
                                     </Expander.Header>
                                     <Expander.Style>
@@ -1931,7 +1945,7 @@
                                         CornerRadius="6" Padding="10,8"
                                         Background="{DynamicResource SuccessTintBg}"
                                         BorderBrush="{DynamicResource SuccessTintBorder}" BorderThickness="1">
-                                    <TextBlock Text="{Binding VerifyRootResultText}" FontSize="10.5"
+                                    <TextBlock Text="{Binding VerifyRootResultText}" FontSize="11"
                                                Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
                                 </Border>
 
@@ -1942,7 +1956,7 @@
                                      TWRP CLI tools — grouped, collapsed by default. -->
                                 <Expander Margin="0,10,0,0" Visibility="{Binding RecoveryToolsVisibility}">
                                     <Expander.Header>
-                                        <TextBlock Text="RECOVERY SAFETY NET — BACKUPS, RESTORE, TWRP TOOLS" FontSize="10.5" FontWeight="Bold"
+                                        <TextBlock Text="RECOVERY SAFETY NET — BACKUPS, RESTORE, TWRP TOOLS" FontSize="11" FontWeight="Bold"
                                                    Foreground="{DynamicResource TextSecondary}"/>
                                     </Expander.Header>
                                     <StackPanel Margin="0,8,0,0">
@@ -2251,7 +2265,7 @@
                                        VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="380"/>
                         </StackPanel>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                            <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+                            <StackPanel HorizontalAlignment="Left">
                             <!-- Phone not seen: the most common first-run failure.
                                  Give the per-mode checklist and a driver link. -->
                             <Expander Margin="0,0,0,10" Foreground="{DynamicResource TextSecondary}">
@@ -2287,7 +2301,7 @@
                                  it was previously buried in it, so with a single phone
                                  attached the button never rendered. Always visible now. -->
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                <Button x:Name="BtnWirelessPair" Style="{StaticResource GhostButton}" Height="30" FontSize="10.5"
+                                <Button x:Name="BtnWirelessPair" Style="{StaticResource GhostButton}" Height="30" FontSize="11"
                                         Padding="12,0" VerticalAlignment="Center"
                                         Content="CONNECT OVER WI-FI"
                                         Click="BtnWirelessPair_Click"
@@ -2300,7 +2314,7 @@
                                  tested on real hardware, and by whom. -->
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,10"
                                         Visibility="{Binding VerifiedDevicesVisibility}">
-                                <TextBlock Text="VERIFIED DEVICES" FontSize="10.5" FontWeight="Bold"
+                                <TextBlock Text="VERIFIED DEVICES" FontSize="11" FontWeight="Bold"
                                            Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <ItemsControl ItemsSource="{Binding VerifiedDeviceChips}" VerticalAlignment="Center">
                                     <ItemsControl.ItemsPanel>
@@ -2315,11 +2329,11 @@
                                                     CornerRadius="12" Padding="10,4" Margin="0,0,8,0"
                                                     ToolTip="{Binding Note}">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Status}" FontSize="9.5" FontWeight="Bold"
+                                                    <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="Bold"
                                                                Foreground="{DynamicResource AccentRed}" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{Binding Text}" FontSize="10.5" FontWeight="Bold"
+                                                    <TextBlock Text="{Binding Text}" FontSize="11" FontWeight="Bold"
                                                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                                    <TextBlock Text="{Binding MatchText}" FontSize="9.5" FontWeight="Bold"
+                                                    <TextBlock Text="{Binding MatchText}" FontSize="11" FontWeight="Bold"
                                                                Foreground="{DynamicResource AccentRed}" VerticalAlignment="Center" Margin="8,0,0,0"
                                                                Visibility="{Binding MatchVisibility}"/>
                                                 </StackPanel>
@@ -2500,15 +2514,18 @@
                                                       Style="{StaticResource ChipToggle}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                        <Button Content="COPY ALL" Style="{StaticResource GhostButton}" Width="88" Height="26" FontSize="10" Padding="0" Margin="0,0,8,0"
+                                        <!-- MinWidth, not Width: at 125-150% display scaling
+                                             DIAGNOSTICS and COPY REPORT clipped inside a
+                                             fixed 100 px button. -->
+                                        <Button Content="COPY ALL" Style="{StaticResource GhostButton}" MinWidth="88" Height="26" FontSize="10" Padding="10,0" Margin="0,0,8,0"
                                                 Click="MenuCopyAll_Click" ToolTip="Copy the whole log to the clipboard"/>
-                                        <Button Content="OPEN FILE" Style="{StaticResource GhostButton}" Width="94" Height="26" FontSize="10" Padding="0" Margin="0,0,8,0"
+                                        <Button Content="OPEN FILE" Style="{StaticResource GhostButton}" MinWidth="94" Height="26" FontSize="10" Padding="10,0" Margin="0,0,8,0"
                                                 Click="BtnOpenLogs_Click" ToolTip="Open the current log file in Explorer"/>
-                                        <Button Content="DIAGNOSTICS" Style="{StaticResource GhostButton}" Width="100" Height="26" FontSize="10" Padding="0" Margin="0,0,8,0"
+                                        <Button Content="DIAGNOSTICS" Style="{StaticResource GhostButton}" MinWidth="104" Height="26" FontSize="10" Padding="10,0" Margin="0,0,8,0"
                                                 Click="BtnCopyDiagnostics_Click" ToolTip="Copy a support bundle: app version, device state, backups and the log tail"/>
-                                        <Button Content="COPY REPORT" Style="{StaticResource GhostButton}" Width="100" Height="26" FontSize="10" Padding="0" Margin="0,0,8,0"
+                                        <Button Content="COPY REPORT" Style="{StaticResource GhostButton}" MinWidth="104" Height="26" FontSize="10" Padding="10,0" Margin="0,0,8,0"
                                                 Click="BtnCopyMarkdownReport_Click" ToolTip="Copy a forum-ready Markdown report: device state, errors, warnings and the recent log"/>
-                                        <Button Content="CLEAR" Style="{StaticResource GhostButton}" Width="70" Height="26" FontSize="10" Padding="0"
+                                        <Button Content="CLEAR" Style="{StaticResource GhostButton}" MinWidth="70" Height="26" FontSize="10" Padding="10,0"
                                                 Click="BtnClearLogs_Click" ToolTip="Clear the log view"/>
                                     </StackPanel>
                                 </WrapPanel>
@@ -2520,8 +2537,11 @@
                         </Grid>
 
                         <Grid Grid.Row="1">
+                            <!-- No LiveSetting here: a polite live region on a list
+                                 that gains lines many times a second made a screen
+                                 reader read the whole flash. RomStepText announces
+                                 the step instead. -->
                             <ListBox x:Name="LogList" AutomationProperties.Name="Session log"
-                                     AutomationProperties.LiveSetting="Polite"
                                      Style="{StaticResource RoundedLogList}" ItemsSource="{Binding FilteredLogs}" Background="{DynamicResource ControlInputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{StaticResource SectionAccentViolet}" BorderThickness="3,0,0,0" FontFamily="Consolas, Cascadia Code" FontSize="12" Padding="8"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                                      ScrollViewer.HorizontalScrollBarVisibility="Auto"
@@ -2587,7 +2607,7 @@
                         </StackPanel>
                     </TabItem.Header>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel MaxWidth="680" HorizontalAlignment="Left" Margin="24,20,24,28">
+                        <StackPanel HorizontalAlignment="Left" Margin="24,20,24,28">
 
                             <!-- TOOLS: honest status of the three bundled binaries -->
                             <TextBlock Text="TOOLS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,8"/>
@@ -2837,7 +2857,7 @@
                                                 Click="BtnOpenReleases_Click"
                                                 ToolTip="Opens the GitHub releases page where the portable zip is published"/>
                                     </StackPanel>
-                                    <TextBlock Text="{Binding UpdateStatusText}" FontSize="10.5"
+                                    <TextBlock Text="{Binding UpdateStatusText}" FontSize="11"
                                                Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                 </StackPanel>
                             </Border>
@@ -2866,7 +2886,7 @@
                     <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource BorderMedium}"
                             BorderThickness="1" CornerRadius="10" Padding="22,16" Margin="0,16,0,0">
                         <TextBlock Text="{Binding TourBody}" Foreground="{DynamicResource TextSecondary}"
-                                   FontSize="12.5" LineHeight="19" TextWrapping="Wrap" MaxWidth="410"/>
+                                   FontSize="13" LineHeight="19" TextWrapping="Wrap" MaxWidth="410"/>
                     </Border>
                     <!-- Easy Flow trail dots: the active step fills red, like
                          the website trail lighting up -->
@@ -2972,7 +2992,7 @@
                                             Height="{Binding ProgressValue, Converter={StaticResource PhoneFill}}">
                                         <Border.Background>
                                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                                <GradientStop Color="#E0244A" Offset="0"/>
+                                                <GradientStop Color="{DynamicResource AccentRedColor}" Offset="0"/>
                                                 <GradientStop Color="#FF6B81" Offset="1"/>
                                             </LinearGradientBrush>
                                         </Border.Background>
@@ -3093,13 +3113,13 @@
                                                 </DataTrigger.EnterActions>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding FlashPhaseChecks}" Value="Done">
-                                                <Setter Property="Background" Value="#1A00B894"/>
-                                                <Setter Property="BorderBrush" Value="#5500B894"/>
+                                                <Setter Property="Background" Value="{DynamicResource SuccessTintBg}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource SuccessTintBorder}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                <TextBlock Text="CHECKS" FontSize="9" FontWeight="Bold" TextAlignment="Center">
+                                <TextBlock Text="CHECKS" FontSize="10" FontWeight="Bold" TextAlignment="Center">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
@@ -3141,13 +3161,13 @@
                                                 </DataTrigger.EnterActions>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding FlashPhaseWrite}" Value="Done">
-                                                <Setter Property="Background" Value="#1A00B894"/>
-                                                <Setter Property="BorderBrush" Value="#5500B894"/>
+                                                <Setter Property="Background" Value="{DynamicResource SuccessTintBg}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource SuccessTintBorder}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                <TextBlock Text="{Binding FlashPhaseWriteLabel}" FontSize="9" FontWeight="Bold" TextAlignment="Center">
+                                <TextBlock Text="{Binding FlashPhaseWriteLabel}" FontSize="10" FontWeight="Bold" TextAlignment="Center">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
@@ -3189,13 +3209,13 @@
                                                 </DataTrigger.EnterActions>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding FlashPhaseVerify}" Value="Done">
-                                                <Setter Property="Background" Value="#1A00B894"/>
-                                                <Setter Property="BorderBrush" Value="#5500B894"/>
+                                                <Setter Property="Background" Value="{DynamicResource SuccessTintBg}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource SuccessTintBorder}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                <TextBlock Text="VERIFY" FontSize="9" FontWeight="Bold" TextAlignment="Center">
+                                <TextBlock Text="VERIFY" FontSize="10" FontWeight="Bold" TextAlignment="Center">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
@@ -3237,13 +3257,13 @@
                                                 </DataTrigger.EnterActions>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding FlashPhaseReboot}" Value="Done">
-                                                <Setter Property="Background" Value="#1A00B894"/>
-                                                <Setter Property="BorderBrush" Value="#5500B894"/>
+                                                <Setter Property="Background" Value="{DynamicResource SuccessTintBg}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource SuccessTintBorder}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                <TextBlock Text="REBOOT" FontSize="9" FontWeight="Bold" TextAlignment="Center">
+                                <TextBlock Text="REBOOT" FontSize="10" FontWeight="Bold" TextAlignment="Center">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
@@ -3268,8 +3288,8 @@
                                      IsIndeterminate="{Binding FlashBarIndeterminate, Mode=OneWay}">
                             <ProgressBar.Foreground>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                    <GradientStop Color="#E0244A" Offset="0.0"/>
-                                    <GradientStop Color="#C41E3F" Offset="1.0"/>
+                                    <GradientStop Color="{DynamicResource AccentRedColor}" Offset="0.0"/>
+                                    <GradientStop Color="{DynamicResource AccentRed2Color}" Offset="1.0"/>
                                 </LinearGradientBrush>
                             </ProgressBar.Foreground>
                             <ProgressBar.Template>
@@ -3325,9 +3345,9 @@
                                             <Setter TargetName="PART_Indicator" Property="Background">
                                                 <Setter.Value>
                                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                                        <GradientStop Color="#E0244A" Offset="0.0"/>
+                                                        <GradientStop Color="{DynamicResource AccentRedColor}" Offset="0.0"/>
                                                         <GradientStop Color="#FF6B81" Offset="0.5"/>
-                                                        <GradientStop Color="#E0244A" Offset="1.0"/>
+                                                        <GradientStop Color="{DynamicResource AccentRedColor}" Offset="1.0"/>
                                                     </LinearGradientBrush>
                                                 </Setter.Value>
                                             </Setter>
@@ -3356,7 +3376,7 @@
             <!-- Bottom-left, over the sidebar: the top-right corner covered the
                  first card's header (WHAT THE LAST FLASH WROTE). -->
             <ItemsControl x:Name="ToastHost" Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0" Width="236"
-                          Margin="12,0,0,16" VerticalAlignment="Bottom" HorizontalAlignment="Left"
+                          Margin="12,0,0,150" VerticalAlignment="Bottom" HorizontalAlignment="Left"
                           IsHitTestVisible="True" Panel.ZIndex="50"
                           Visibility="{Binding ToastsVisibility}"
                           ItemsSource="{Binding Toasts}"
@@ -3386,7 +3406,7 @@
                                             <Setter Property="BorderBrush" Value="{DynamicResource AccentRed}"/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Kind}" Value="Success">
-                                            <Setter Property="BorderBrush" Value="#5500B894"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource SuccessTintBorder}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -3432,7 +3452,8 @@
             </ItemsControl>
 
             <!-- KEYBOARD SHORTCUTS OVERLAY (G5): toggled with F1 or "?" -->
-            <Grid x:Name="ShortcutsOverlay" Grid.Row="0" Grid.ColumnSpan="3" Visibility="Collapsed" Background="#C8000000">
+            <Grid x:Name="ShortcutsOverlay" Grid.Row="0" Grid.ColumnSpan="3" Visibility="Collapsed" Background="#C8000000"
+                  Focusable="True" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle">
                 <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Margin="24"
                         Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource BorderMedium}"
                         BorderThickness="1" Padding="24" CornerRadius="10">
@@ -3452,7 +3473,7 @@
                             <LineBreak/>
                             <Run Text="Double-click path" FontWeight="Bold"/><Run Text="   Copy the ROM path"/>
                         </TextBlock>
-                        <Button Content="CLOSE" Style="{StaticResource GhostButton}" Width="120" Height="32"
+                        <Button x:Name="BtnCloseShortcuts" Content="CLOSE" Style="{StaticResource GhostButton}" Width="120" Height="32"
                                 HorizontalAlignment="Center" Margin="0,16,0,0" Click="BtnCloseShortcuts_Click"
                                 AutomationProperties.Name="Close the shortcuts overlay"/>
                         </StackPanel>
@@ -3467,9 +3488,13 @@
              status. When a device connects it asks what to do today; picking
              FLASH A ROM / FLASH FILES morphs the page into the expanded
              sidebar and reveals the matching tab. -->
-        <Grid x:Name="WelcomePage" Grid.ColumnSpan="2" Panel.ZIndex="60"
-              Background="{DynamicResource WindowBackground}"
-              Visibility="{Binding WelcomeVisibility}">
+        <!-- Scrolls: at the 620 px minimum height with DEVICE DETAILS open the
+             choice buttons and the SKIP row used to go off screen. -->
+        <ScrollViewer x:Name="WelcomeScroll" Grid.ColumnSpan="2" Panel.ZIndex="60"
+                      Background="{DynamicResource WindowBackground}"
+                      Visibility="{Binding WelcomeVisibility}"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid x:Name="WelcomePage" MinHeight="560" Width="Auto">
             <Grid.RowDefinitions>
                 <RowDefinition Height="0.9*"/>
                 <RowDefinition Height="Auto"/>
@@ -3559,7 +3584,7 @@
                             <TextBlock Text="BOOTLOADER" Width="92" Foreground="{DynamicResource TextSecondary}" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"/>
                             <Grid>
                                 <Border CornerRadius="10" Background="{Binding DeviceBootloaderBrush}" Opacity="0.16" Padding="8,4"/>
-                                <TextBlock Text="{Binding DeviceBootloaderState}" Foreground="{Binding DeviceBootloaderBrush}" FontSize="11" FontWeight="Bold" Padding="8,4" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding DeviceBootloaderState}" Foreground="{Binding DeviceBootloaderBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
                         </Grid>
                         </StackPanel>
 
@@ -3583,9 +3608,11 @@
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <ProgressBar Width="44" Height="6" Minimum="0" Maximum="100" Value="{Binding DeviceBatteryLevel, Mode=OneWay}"
                                                      Background="{DynamicResource BorderMedium}" BorderThickness="0" Foreground="{Binding DeviceBatteryBarBrush}"
-                                                     Visibility="{Binding DeviceBatteryBarVisibility}" VerticalAlignment="Center"/>
+                                                     Visibility="{Binding DeviceBatteryBarVisibility}" VerticalAlignment="Center"
+                                                     AutomationProperties.Name="Battery level"
+                                                     AutomationProperties.HelpText="{Binding DeviceBatteryDisplay}"/>
                                         <TextBlock Text="{Binding DeviceBatteryDisplay}" Margin="8,0,0,0" Foreground="{Binding DeviceBatteryBrush}" FontSize="11" FontWeight="Bold"
-                                                   VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="72"/>
+                                                   VerticalAlignment="Center" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </StackPanel>
 
@@ -3593,7 +3620,7 @@
                                     <TextBlock Text="ACTIVE SLOT" Width="92" Foreground="{DynamicResource TextSecondary}" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"/>
                                     <Grid>
                                         <Border CornerRadius="10" Background="{DynamicResource BorderMedium}" Opacity="0.55" Padding="8,4"/>
-                                        <TextBlock Text="{Binding DeviceSlotDisplay}" Foreground="{DynamicResource TextPrimary}" FontSize="11" FontWeight="Bold" Padding="8,4" VerticalAlignment="Center"
+                                        <TextBlock Text="{Binding DeviceSlotDisplay}" Foreground="{DynamicResource TextPrimary}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"
                                                    MaxWidth="110" TextTrimming="CharacterEllipsis"/>
                                 </Grid>
                                 </StackPanel>
@@ -3616,7 +3643,7 @@
                                     <TextBlock Text="ANTI-ROLLBACK" Width="92" Foreground="{DynamicResource TextSecondary}" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"/>
                                     <Grid>
                                         <Border CornerRadius="10" Background="{DynamicResource DangerTintBg}" Padding="8,4"/>
-                                        <TextBlock Text="{Binding DeviceAntiDisplay}" Foreground="{Binding DeviceAntiBrush}" FontSize="11" FontWeight="Bold" Padding="8,4" VerticalAlignment="Center"
+                                        <TextBlock Text="{Binding DeviceAntiDisplay}" Foreground="{Binding DeviceAntiBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"
                                                    MaxWidth="110" TextTrimming="CharacterEllipsis"
                                                    ToolTip="Flashing firmware older than this anti version may permanently brick the device"/>
                                 </Grid>
@@ -3661,5 +3688,6 @@
 
 
             </Grid>
+        </ScrollViewer>
         </Grid>
 </Window>

@@ -79,7 +79,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Border Width="38" Height="38" CornerRadius="8" Background="#20FFFFFF"
+                        <Border Width="38" Height="38" CornerRadius="8" Background="{DynamicResource HoverVeilSoft}"
                                 BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
                             <Image Source="/SRFlasher;component/Assets/Managers/kernelsunext.png" Width="30" Height="30"
                                    RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -104,7 +104,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Border Width="38" Height="38" CornerRadius="8" Background="#20FFFFFF"
+                        <Border Width="38" Height="38" CornerRadius="8" Background="{DynamicResource HoverVeilSoft}"
                                 BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
                             <!-- Official BakaSU artwork (Baka-SU/BakaSU docs) as vector paths -->
                             <Viewbox Width="32" Height="32">
@@ -141,7 +141,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Border Width="38" Height="38" CornerRadius="8" Background="#20FFFFFF"
+                        <Border Width="38" Height="38" CornerRadius="8" Background="{DynamicResource HoverVeilSoft}"
                                 BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
                             <Image Source="/SRFlasher;component/Assets/Managers/magisk.png" Width="30" Height="30" Stretch="Uniform"
                                    RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -166,7 +166,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Border Width="38" Height="38" CornerRadius="8" Background="#20FFFFFF"
+                        <Border Width="38" Height="38" CornerRadius="8" Background="{DynamicResource HoverVeilSoft}"
                                 BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
                             <Border CornerRadius="6" ClipToBounds="True">
                                 <Image Source="/SRFlasher;component/Assets/Managers/apatch.png" Width="38" Height="38" Stretch="UniformToFill"

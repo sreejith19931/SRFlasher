@@ -17,6 +17,9 @@
 
     <!-- S1 design tokens: crimson accent + semantic green/red (light theme) -->
     <SolidColorBrush x:Key="AccentRed" Color="#D01935"/>
+    <!-- Color (not brush) forms, for GradientStop and DropShadowEffect -->
+    <Color x:Key="AccentRedColor">#D01935</Color>
+    <Color x:Key="AccentRed2Color">#C0234A</Color>
     <!-- Active-tab underline default (falls back to the theme red;
          each tab may override in its own Resources) -->
     <SolidColorBrush x:Key="TabAccentBrush" Color="#D01935"/>
@@ -34,7 +37,7 @@
     <SolidColorBrush x:Key="SuccessTintBg" Color="#140A7D50"/>
     <SolidColorBrush x:Key="SuccessTintBorder" Color="#330A7D50"/>
     <SolidColorBrush x:Key="DangerTintBg" Color="#14E0244A"/>
-    <SolidColorBrush x:Key="DangerTintBorder" Color="#330E9F6E"/>
+    <SolidColorBrush x:Key="DangerTintBorder" Color="#33E0244A"/>
     <SolidColorBrush x:Key="SuccessGreen2" Color="#3DD68C"/>
     <!-- Success button fill carries white text, so both stops stay dark
          enough to clear 4.5:1 (the old mint gradient was ~1.9:1). -->
