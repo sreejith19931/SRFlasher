@@ -20,6 +20,15 @@ namespace SRFlasher
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            // --selftest: load the embedded tools and exit. CI runs this on the
+            // merged Release exe, so a broken ILRepack merge fails before a tag.
+            if (e.Args != null && e.Args.Any(a =>
+                    string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase)))
+            {
+                Shutdown(SelfTest.Run() ? 0 : 1);
+                return;
+            }
+
             // Carry user settings over from the pre-rename app once, before
             // anything reads them (theme, window bounds, recents, batch queue).
             SettingsMigration.Run();

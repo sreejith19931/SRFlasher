@@ -15,6 +15,7 @@ Platform tools version: **37.0.0-14910828** (Android SDK Platform-Tools).
 | `payload-dumper-go.exe` | payload-dumper-go (see notices) | `cd017857a28d029e80b0830531bcc960be5bbd4b8c937b122024285197012cd7` |
 | `make_f2fs.exe` | e2fsprogs 1.47 (GPL-2.0) | `01a711f897a2bba5098e166eda714d6beb162902e34f9743796f31f1c7168b9b` |
 | `mke2fs.exe` | e2fsprogs 1.47 (GPL-2.0) | `555e63c35a7b4df426aebb69a09d9c30648379bd800f94d4009ccc1f0429f10b` |
+| `mke2fs.conf` | e2fsprogs 1.47 (GPL-2.0) | `ad58a58dcdd24d85055814ca9cac67db89d4e67c434e96774bdce0d0a007d067` |
 
 To check a downloaded release on Windows, compare each file with
 `certutil -hashfile adb.exe SHA256`.

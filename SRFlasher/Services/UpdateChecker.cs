@@ -272,20 +272,35 @@ namespace SRFlasher.Services
                         using (var reader = new StreamReader(stream, Encoding.UTF8))
                         {
                             var text = await reader.ReadToEndAsync().ConfigureAwait(false);
-                            foreach (var line in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-                            {
-                                var parts = line.Trim().Split(new[] { ' ', '\t' }, 2, StringSplitOptions.RemoveEmptyEntries);
-                                if (parts.Length != 2) continue;
-                                var name = parts[1].TrimStart('*').Trim();
-                                if (string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase))
-                                    return parts[0].Trim();
-                            }
+                            var hash = ParseSha256Sums(text, fileName);
+                            if (hash != null) return hash;
                         }
                     }
                     catch { /* try the next asset name */ }
                 }
             }
             catch { }
+            return null;
+        }
+
+        /// <summary>
+        /// The hash for one file in a SHA256SUMS file. Handles CRLF, extra
+        /// spaces, the binary-mode '*' prefix and a missing entry. The checksum
+        /// that guards a self-update is worth its own test.
+        /// </summary>
+        internal static string ParseSha256Sums(string text, string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(fileName)) return null;
+            foreach (var raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+                var parts = line.Split(new[] { ' ', '\t' }, 2, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 2) continue;
+                var name = parts[1].TrimStart('*').Trim();
+                if (string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase))
+                    return parts[0].Trim().ToLowerInvariant();
+            }
             return null;
         }
 

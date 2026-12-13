@@ -19,6 +19,7 @@ namespace SRFlasher.Tests
     {
         private static int _pass;
         private static int _fail;
+        private static int _skip;
         private static readonly List<string> Failures = new List<string>();
 
         // adb's serial is the USB serial ("304018ed") or, on wireless
@@ -78,20 +79,30 @@ namespace SRFlasher.Tests
             }
             else
             {
-                Console.WriteLine();
-                Console.WriteLine("ROM packages not found under " +
-                                  (string.IsNullOrWhiteSpace(RomDir) ? "(no folder set)" : RomDir) +
-                                  " — the ROM checks are SKIPPED.");
-                Console.WriteLine("Set SRFLASHER_TEST_ROMS or pass --roms=<folder> to run them.");
+                Skip("ROM validation and payload extraction",
+                    "no ROM folder: set SRFLASHER_TEST_ROMS or pass --roms=<folder>");
             }
             Managers();
             Updates();
 
             Console.WriteLine();
             Console.WriteLine("================ LIVE RESULT ================");
-            Console.WriteLine(_pass + " passed, " + _fail + " failed");
+            Console.WriteLine(_pass + " passed, " + _fail + " failed, " + _skip + " skipped");
             foreach (var f in Failures) Console.WriteLine("  FAIL  " + f);
+            // A skipped precondition is not a pass: a live run that proves
+            // nothing must not report success.
+            if (_skip > 0)
+            {
+                Console.WriteLine(_skip + " check group(s) were SKIPPED — this run is incomplete.");
+                return 1;
+            }
             return _fail == 0 ? 0 : 1;
+        }
+
+        private static void Skip(string name, string why)
+        {
+            _skip++;
+            Console.WriteLine("SKIP  " + name + "   [" + why + "]");
         }
 
         private static void Check(string name, bool ok, string detail = "")

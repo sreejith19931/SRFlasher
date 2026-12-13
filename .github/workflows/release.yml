@@ -7,6 +7,12 @@ on:
   push:
     tags:
       - 'v*'
+  # Recovery: rebuild an existing tag without creating a new one.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build (for example v1.3.2)'
+        required: true
 
 permissions:
   contents: write
@@ -26,15 +32,17 @@ jobs:
       - name: Restore packages
         run: msbuild SRFlasher.slnx -t:Restore -p:RestorePackagesConfig=true -nologo -v:q
 
-      - name: Check tag matches the assembly version
+      - name: Check out the requested tag
+        if: github.event_name == 'workflow_dispatch'
+        run: git fetch --tags && git checkout ${{ inputs.tag }}
+
+      - name: Check the version strings
         shell: pwsh
         run: |
-          $tag = $env:GITHUB_REF_NAME -replace '^v', ''
-          $info = Get-Content SRFlasher/Properties/AssemblyInfo.cs -Raw
-          if ($info -notmatch ('AssemblyFileVersion\("' + [regex]::Escape($tag) + '"\)')) {
-            throw "Tag $env:GITHUB_REF_NAME does not match the assembly version $tag. Bump AssemblyInfo and CHANGELOG first."
-          }
-          "ASSET_VERSION=$tag" >> $env:GITHUB_ENV
+          $tag = if ('${{ inputs.tag }}') { '${{ inputs.tag }}' } else { $env:GITHUB_REF_NAME }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-release.ps1 -Version $tag
+          if ($LASTEXITCODE -ne 0) { throw "The release check failed for $tag." }
+          "ASSET_VERSION=$($tag -replace '^v', '')" >> $env:GITHUB_ENV
 
       - name: Build app (Release — also assembles the portable zip)
         run: msbuild SRFlasher/SRFlasher.csproj -p:Configuration=Release -p:AssetVersion=$env:ASSET_VERSION -nologo -v:m

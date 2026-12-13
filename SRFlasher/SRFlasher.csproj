@@ -141,6 +141,7 @@
     <Compile Include="Utilities\AdbDeviceList.cs" />
     <Compile Include="Utilities\AdditionalFilePartitionRules.cs" />
     <Compile Include="Utilities\PartitionFitRules.cs" />
+    <Compile Include="Services\SelfTest.cs" />
     <Compile Include="Utilities\AppVersionText.cs" />
     <Compile Include="ViewModels\MainWindowViewModel.cs" />
     <Compile Include="ViewModels\MainWindowViewModel.Backup.cs" />
@@ -289,14 +290,22 @@
   <UsingTask TaskName="ILRepack" AssemblyFile="$(MSBuildThisFileDirectory)..\packages\ILRepack.Lib.MSBuild.Task.2.0.48\build\ILRepack.Lib.MSBuild.Task.dll" />
 
   <Target Name="AllInOneRepack" BeforeTargets="ZipReleaseBundle" Condition="'$(Configuration)' == 'Release'">
+    <!-- Merge into a temp file and replace the exe only on success. The old
+         OutputFile was the exe that was also an input, and any stray dll in
+         bin\Release was merged in. -->
     <ItemGroup>
       <MergeAsm Include="$(TargetDir)$(TargetName)$(TargetExt)" />
-      <MergeAsm Include="$(TargetDir)*.dll" />
+      <MergeAsm Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
     </ItemGroup>
-    <Message Importance="High" Text="[Release Engine] Merging all dlls into one exe..." />
+    <PropertyGroup>
+      <MergedExe>$(TargetDir)$(TargetName)_merged$(TargetExt)</MergedExe>
+    </PropertyGroup>
+    <Message Importance="High" Text="[Release Engine] Merging the referenced dlls into one exe..." />
     <ILRepack Parallel="true" DebugInfo="true" InputAssemblies="@(MergeAsm)"
               TargetKind="SameAsPrimaryAssembly"
-              OutputFile="$(TargetDir)$(TargetName)$(TargetExt)" />
+              OutputFile="$(MergedExe)" />
+    <Copy SourceFiles="$(MergedExe)" DestinationFiles="$(TargetDir)$(TargetName)$(TargetExt)" />
+    <Delete Files="$(MergedExe)" />
   </Target>
 
   <Target Name="ZipReleaseBundle" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Release'">

@@ -93,17 +93,46 @@ namespace SRFlasher.Services
                 // Write to debug output
                 System.Diagnostics.Debug.WriteLine(logEntry);
 
-                // Write to file if enabled
+                // Write to file if enabled. One open writer per log file: a
+                // flash writes hundreds of lines, and an open/close per line
+                // ran on the UI thread.
                 if (_enableFileLogging)
-                {
-                    try
-                    {
-                        File.AppendAllText(_logFilePath, logEntry + Environment.NewLine);
-                    }
-                    catch { /* Ignore file write errors */ }
-                }
+                    AppendToFile(logEntry);
             }
             catch { /* Silently fail */ }
+        }
+
+        private StreamWriter _writer;
+        private string _writerPath;
+        private readonly object _writerLock = new object();
+
+        private void AppendToFile(string line)
+        {
+            lock (_writerLock)
+            {
+                try
+                {
+                    var path = _logFilePath;
+                    if (_writer == null || !string.Equals(_writerPath, path, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { _writer?.Dispose(); } catch { }
+                        var dir = Path.GetDirectoryName(path);
+                        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                        var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                        _writer = new StreamWriter(stream, System.Text.Encoding.UTF8) { AutoFlush = true };
+                        _writerPath = path;
+                    }
+                    _writer.WriteLine(line);
+                }
+                catch
+                {
+                    // A failed write must not lose the log for good: drop the
+                    // writer and try again on the next line.
+                    try { _writer?.Dispose(); } catch { }
+                    _writer = null;
+                    _writerPath = null;
+                }
+            }
         }
 
         /// <summary>

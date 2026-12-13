@@ -336,6 +336,19 @@ namespace SRFlasher.Tests
                 return LiveTests.Run(args);
             }
 
+            // The gate must not read or write the user's real folders. Point the
+            // app's per-user root at a temp folder and make a fresh one each run,
+            // so a leftover log, queue or extracted tool cannot change a result.
+            try
+            {
+                var gateRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+                    "srf-gate-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                System.IO.Directory.CreateDirectory(gateRoot);
+                Environment.SetEnvironmentVariable("LOCALAPPDATA", gateRoot);
+                Environment.SetEnvironmentVariable("APPDATA", gateRoot);
+            }
+            catch { /* isolation is best effort; it must not stop the gate */ }
+
             // One crashed group must not hide the result of the rest.
             Action<Action> group = fn =>
             {
@@ -1489,6 +1502,124 @@ namespace SRFlasher.Tests
             Check("ci: the gate total is compared with the docs",
                 ci.Contains("GATE_TOTAL") && ci.Contains("The docs say"));
 
+            // I2: a live run that skips a group is not a pass.
+            var live = Source("SRFlasher.Tests/LiveTests.cs") ?? "";
+            Check("live: the run prints a skip count",
+                live.Contains(" skipped\"") && live.Contains("private static int _skip"));
+            Check("live: a skipped precondition exits non-zero",
+                live.Contains("were SKIPPED") && live.Contains("return 1;"));
+
+            // I3: the merged exe is built and started in CI.
+            Check("ci: the Release exe is built and self-tested",
+                ci.Contains("--selftest") && ci.Contains("-p:Configuration=Release"));
+            var selfTest = Source("SRFlasher/Services/SelfTest.cs") ?? "";
+            Check("selftest: every tool is resolved", selfTest.Contains("ToolPathResolver.GetToolPath"));
+            Check("selftest: the embedded tools are named",
+                selfTest.Contains("SRFlasher.tools.adb.exe") && selfTest.Contains("mke2fs.conf"));
+
+            // I4: the XAML is well formed and every Binding names a real member.
+            var problems = new List<string>();
+            var xamlPath = "SRFlasher/MainWindow.xaml";
+            var full = Source(xamlPath);
+            Check("ui: MainWindow.xaml is readable", full != null);
+            if (full != null)
+            {
+                try
+                {
+
+                    var bindings = System.Text.RegularExpressions.Regex.Matches(
+                        full, @"\{Binding\s+([A-Za-z_][A-Za-z0-9_]*)($|[,\} ])");
+                    // Any public member of any app type counts: templates bind to
+                    // item types, not only to the window view model.
+                    var known = new List<string>();
+                    foreach (var appType in typeof(SRFlasher.ViewModels.MainWindowViewModel).Assembly.GetTypes())
+                    {
+
+                        foreach (var p in appType.GetProperties()) known.Add(p.Name);
+                        foreach (var f in appType.GetFields()) known.Add(f.Name);
+                    }
+                    foreach (System.Text.RegularExpressions.Match m in bindings)
+                    {
+                        var name = m.Groups[1].Value;
+                        if (name == "IsEnabled" || name == "Content" || name == "Text" ||
+                            name == "IsDropDownOpen" || name == "SelectionBoxItem") continue;
+                        if (!known.Contains(name)) problems.Add(name);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    problems.Add("parse: " + ex.Message);
+                }
+            }
+            Check("ui: every Binding names a member of the view model" +
+                  (problems.Count > 0 ? " (missing: " + string.Join(", ", problems.Distinct().Take(5)) + ")" : ""),
+                problems.Count == 0);
+
+            // I7: every bundled tool matches the hash in VERSIONS.md.
+            var versions = Source("SRFlasher/tools/VERSIONS.md") ?? "";
+            var mismatched = new List<string>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                         versions, @"\|\s*`([^`]+)`\s*\|[^|]*\|\s*`([0-9a-fA-F]{64})`"))
+            {
+                var file = m.Groups[1].Value;
+                var expected = m.Groups[2].Value.ToLowerInvariant();
+                var path = System.IO.Path.Combine(RepoRoot(), "SRFlasher", "tools", file);
+                if (!System.IO.File.Exists(path)) { mismatched.Add(file + " missing"); continue; }
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var fs = System.IO.File.OpenRead(path))
+                {
+                    var actual = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                    if (actual != expected) mismatched.Add(file);
+                }
+            }
+            Check("tools: every binary matches VERSIONS.md" +
+                  (mismatched.Count > 0 ? " (" + string.Join(", ", mismatched) + ")" : ""),
+                mismatched.Count == 0);
+            Check("tools: VERSIONS.md lists mke2fs.conf", versions.Contains("mke2fs.conf"));
+
+            // I9: the checksum parser.
+            const string sums = "# sums\r\naaaa  SRFlasher_AllInOne.exe\r\nbbbb *SRFlasher_v1_Portable.zip\r\n";
+            CheckEqual("sums: a plain entry is read", "aaaa",
+                SRFlasher.Services.UpdateChecker.ParseSha256Sums(sums, "SRFlasher_AllInOne.exe"));
+            CheckEqual("sums: the binary-mode star is dropped", "bbbb",
+                SRFlasher.Services.UpdateChecker.ParseSha256Sums(sums, "SRFlasher_v1_Portable.zip"));
+            Check("sums: a missing entry is null",
+                SRFlasher.Services.UpdateChecker.ParseSha256Sums(sums, "nope.zip") == null);
+            Check("sums: empty text is null",
+                SRFlasher.Services.UpdateChecker.ParseSha256Sums("", "SRFlasher_AllInOne.exe") == null);
+
+            // I12: the three version strings agree, and the CHANGELOG has a section.
+            var assembly = System.Text.RegularExpressions.Regex.Match(
+                Source("SRFlasher/Properties/AssemblyInfo.cs") ?? "",
+                @"AssemblyFileVersion[(]([^)]+)[)]").Groups[1].Value.Trim((char)34);
+            var project = Source("SRFlasher/SRFlasher.csproj") ?? "";
+            var asset = System.Text.RegularExpressions.Regex.Match(project,
+                @"<AssetVersion Condition=[^>]*>([^<]+)</AssetVersion>").Groups[1].Value;
+            var changelog = Source("CHANGELOG.md") ?? "";
+            Check("version: the assembly and the asset default agree",
+                assembly.Length > 0 && assembly == asset);
+            Check("version: the CHANGELOG has a section for it",
+                assembly.Length > 0 && changelog.Contains("## [" + assembly + "]"));
+
+            // I13: the release can be rebuilt, and its checks are scripted.
+            Check("release: a manual dispatch exists", (Source(".github/workflows/release.yml") ?? "").Contains("workflow_dispatch"));
+            Check("release: the version check is a script", (Source(".github/workflows/release.yml") ?? "").Contains("check-release.ps1"));
+            Check("release: the changelog is the notes source", (Source(".github/workflows/release.yml") ?? "").Contains("generate_release_notes"));
+
+            // I14 / I15 / I17 / I19 / I20: the shape of the remaining fixes.
+            Check("release: the steps are written down",
+                (Source("docs/releasing.md") ?? "").Contains("check-release.ps1"));
+            Check("release: the build script prints the hash",
+                (Source("scripts/build-release.ps1") ?? "").Contains("Get-FileHash"));
+            Check("merge: the exe is replaced only after the merge",
+                project.Contains("_merged$(TargetExt)") && project.Contains("<Delete Files=\"$(MergedExe)\" />"));
+            Check("merge: only referenced dlls are merged",
+                project.Contains("@(ReferenceCopyLocalPaths)") && !project.Contains("$(TargetDir)*.dll"));
+            var logging = Source("SRFlasher/Services/LoggingService.cs") ?? "";
+            Check("log: one writer, not one open per line",
+                logging.Contains("private StreamWriter _writer") &&
+                !logging.Contains("File.AppendAllText(_logFilePath"));
+
             // The unsigned notice is the release's own words.
             var release = Source(".github/workflows/release.yml") ?? "";
             Check("release: the notes say the exe is unsigned",
@@ -1558,6 +1689,18 @@ namespace SRFlasher.Tests
         /// Read a source file from the repo: a few rules live in code-behind
         /// (dialog wording), so these checks guard the file, not a copy of it.
         /// </summary>
+        /// <summary>The repository root, found by walking up from the test exe.</summary>
+        private static string RepoRoot()
+        {
+            var dir = new System.IO.DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+            for (int i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
+            {
+                if (System.IO.File.Exists(System.IO.Path.Combine(dir.FullName, "SRFlasher.slnx")))
+                    return dir.FullName;
+            }
+            return AppDomain.CurrentDomain.BaseDirectory;
+        }
+
         private static string Source(string relativePath)
         {
             try

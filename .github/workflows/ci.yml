@@ -36,6 +36,16 @@ jobs:
       - name: Build (Debug)
         run: msbuild SRFlasher.slnx -p:Configuration=Debug -nologo -v:m
 
+      # The merge and the embedded tools used to be built for the first time at
+      # tag time, so a broken merge could ship on a green history.
+      - name: Build (Release) and run the merged exe's self-test
+        shell: pwsh
+        run: |
+          msbuild SRFlasher/SRFlasher.csproj -p:Configuration=Release -nologo -v:m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\SRFlasher\bin\Release\SRFlasher.exe --selftest
+          if ($LASTEXITCODE -ne 0) { throw "The merged exe failed --selftest." }
+
       - name: Run offline regression gate
         shell: pwsh
         id: gate
