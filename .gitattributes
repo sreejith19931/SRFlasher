@@ -23,3 +23,8 @@
 *.ico binary
 *.jpg binary
 *.zip binary
+
+# The bundled tool bytes must be identical on every machine: VERSIONS.md
+# records their SHA-256, and a checkout that changes line endings fails the
+# gate hash check.
+SRFlasher/tools/** -text
