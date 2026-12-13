@@ -54,7 +54,7 @@ The payoff: the risky part stays manual — *deciding what to flash* — while t
 - **Progress that survives reboots.** Most tools' progress bars die the moment the device leaves fastboot. Here the whole two-stage install — including the recovery/sideload stretches — stays on screen under one progress contract.
 - **Honest about limits.** Where a device can't be helped (EDL 9008, unsupported `fastboot fetch`), the app says so plainly and takes the safe alternative (e.g. in-recovery `dd` readback verification) instead of pretending.
 - **Repair with a safety net.** When a custom recovery doesn't stick, the repair path backs up the current recovery partition first — you're never one bad write away from no recovery at all.
-- **Small and auditable.** A focused codebase with a 421-check offline regression suite, no installer, no background services, no telemetry — clone it, read it, build it.
+- **Small and auditable.** A focused codebase with a 447-check offline regression suite, no installer, no background services, no telemetry — clone it, read it, build it.
 
 ## Features
 
@@ -85,13 +85,32 @@ The payoff: the risky part stays manual — *deciding what to flash* — while t
 ```bat
 git clone https://github.com/sreejith19931/SRFlasher.git
 cd SRFlasher
-:: restore the (small) NuGet dependencies, then build + run the 421 offline checks
+:: restore the (small) NuGet dependencies, then build + run the 447 offline checks
 msbuild SRFlasher.slnx -t:Restore -p:RestorePackagesConfig=true
 msbuild SRFlasher.slnx -p:Configuration=Debug
 SRFlasher.Tests\bin\Debug\SRFlasher.Tests.exe
 ```
 
 The solution is `.slnx`, so the build needs **Visual Studio 2022 17.13 or newer**, or Build Tools of the same version.
+
+### The exe is unsigned
+
+SR Flasher has no code-signing certificate, so the exe is **unsigned**. On the
+first run Windows may show a SmartScreen warning ("Windows protected your PC").
+If you downloaded the file from this repository's Releases page, choose **More
+info → Run anyway**.
+
+Before you run the file, check it against the `SHA256SUMS.txt` published with
+each release. The SHA-256 sum is how you confirm that the file is the one this
+project built and that nobody changed it on the way:
+
+```bat
+certutil -hashfile SRFlasher_AllInOne.exe SHA256
+```
+
+Compare the result with the line for that file in `SHA256SUMS.txt`. If the two
+do not match, delete the file and download it again. A hash proves the file, not
+the builder — there is no signature to check.
 
 A **Release** build also produces the all-in-one exe and portable zip automatically at `SRFlasher\bin\Release\Dist\`.
 

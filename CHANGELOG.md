@@ -4,6 +4,14 @@ All notable changes to SR Flasher are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 
+## Unreleased
+
+### Notes
+- **The exe is unsigned.** There is no code-signing certificate, so Windows may
+  show a SmartScreen warning on the first run (choose More info → Run anyway).
+  Each release publishes `SHA256SUMS.txt`; check the download with
+  `certutil -hashfile <file> SHA256` before you run it.
+
 ## [1.3.1] — 2026-12-10
 
 ### Added
