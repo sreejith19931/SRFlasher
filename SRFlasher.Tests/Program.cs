@@ -1803,6 +1803,42 @@ namespace SRFlasher.Tests
             Check("ui fix U19: the type-scale note is current",
                 ui.Contains("10 / 11 / 12 / 13 / 14 / 16 / 18 / 22 px"));
 
+            // The eleven items that were open after the audit.
+            var flashService = Source("SRFlasher/Services/FlashService.cs") ?? "";
+            Check("B14: the backup-before-wipe step exists and starts off",
+                flashService.Contains("public bool BackupBeforeWipe") &&
+                flashService.Contains("context.BackupBeforeWipe && context.BeforeWipeBackup != null") &&
+                !flashService.Contains("BackupBeforeWipe = true"));
+            var extra = "SRFlasher/Utilities/AdditionalFilePartitionRules.cs";
+            var extraSrc = Source(extra) ?? "";
+            Check("B19: the partition allowlist accepts the boot chain",
+                extraSrc.Length > 0 &&
+                SRFlasher.Utilities.AdditionalFilePartitionRules.IsAllowlisted("boot") &&
+                SRFlasher.Utilities.AdditionalFilePartitionRules.IsAllowlisted("vbmeta") &&
+                !SRFlasher.Utilities.AdditionalFilePartitionRules.IsAllowlisted("persist") &&
+                !SRFlasher.Utilities.AdditionalFilePartitionRules.IsAllowlisted("super"));
+            var validator = Source("SRFlasher/Services/RomValidator.cs") ?? "";
+            Check("B31: a large .tgz package is accepted with a warning",
+                validator.Contains("MaximumFastbootPackageSize") &&
+                validator.Contains("var sizeLimit = isFastbootPackage ? MaximumFastbootPackageSize : MaximumRomSize;") &&
+                validator.Contains("extraction needs about "));
+            Check("U4: the toasts sit over the content, not the sidebar",
+                ui.Contains("x:Name=\"ToastHost\" Grid.Column=\"1\"") &&
+                !ui.Contains("ToastHost\" Grid.Column=\"0\" Grid.ColumnSpan=\"2\""));
+            Check("U10: no chip draws its text twice-padded",
+                !ui.Split('\n').Any(l => l.Contains("<TextBlock") && l.Contains("Padding=\"8,4\"")));
+            var light = Source("SRFlasher/Themes/LightTheme.xaml") ?? "";
+            Check("U13: the Light danger tint is red, not green",
+                light.Contains("DangerTintBorder") && light.Contains("#33E0244A"));
+            Check("U15: the primary buttons carry access keys",
+                ui.Contains("Content=\"_ABORT\"") && ui.Contains("Content=\"_SKIP\""));
+            Check("U18: every page uses the one page margin",
+                ui.Contains("<Thickness x:Key=\"PageMargin\">24,20,24,20</Thickness>") &&
+                ui.Split('\n').Count(l => l.Contains("Margin=\"{StaticResource PageMargin}\"")) >= 5);
+            var featureResx = Source("SRFlasher/Properties/Resources.resx") ?? "";
+            Check("F14: the resource file has the feature strings",
+                featureResx.Split('\n').Count(l => l.Contains("<data name=\"Feature_")) >= 18);
+
             // F2 / F12: the code exists and says it needs a phone.
             var features = Source("SRFlasher/ViewModels/MainWindowViewModel.Features.cs") ?? "";
             Check("resume: the saved plan is read and trimmed",
@@ -1816,12 +1852,12 @@ namespace SRFlasher.Tests
                 code.Contains("BtnReExtractTools_Click") && code.Contains("MenuCopyCommand_Click"));
 
             // F14: the strings live in the resource file.
-            var resx = Source("SRFlasher/Properties/Resources.resx") ?? "";
+            var existingResx = Source("SRFlasher/Properties/Resources.resx") ?? "";
             var missingStrings = new[]
             {
                 "Feature_Simulate", "Feature_History", "Feature_Profile", "Feature_PastedHash",
                 "Feature_SupportReport", "Feature_CopyCommand", "Feature_PartitionMap", "Feature_ToolRepair"
-            }.Where(n => !resx.Contains("\"" + n + "\"")).ToList();
+            }.Where(n => !existingResx.Contains("\"" + n + "\"")).ToList();
             Check("resx: the feature strings are named" +
                   (missingStrings.Count > 0 ? " (" + string.Join(", ", missingStrings) + ")" : ""),
                 missingStrings.Count == 0);

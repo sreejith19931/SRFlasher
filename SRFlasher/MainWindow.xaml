@@ -11,6 +11,8 @@
         Icon="Assets/flasher-icon-256.png">
 
     <Window.Resources>
+        <!-- U18: every page keeps one width and one margin. -->
+        <Thickness x:Key="PageMargin">24,20,24,20</Thickness>
         <!--
             Design tokens. Values across this file are normalised to:
               type     10 / 11 / 12 / 13 / 14 / 16 / 18 / 22 px  (badge, caption, body, section, title, page title, hero)
@@ -1646,7 +1648,7 @@
                     <!-- ScrollViewer: at short window heights the cards clip —
                          everything below the fold must stay reachable. -->
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <Grid Margin="24,20,24,20" x:Name="PostFlashLayoutGrid" SizeChanged="PostFlashLayoutGrid_SizeChanged">
+                    <Grid Margin="{StaticResource PageMargin}" x:Name="PostFlashLayoutGrid" SizeChanged="PostFlashLayoutGrid_SizeChanged">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -2290,7 +2292,7 @@
                             <TextBlock Text="DEVICE" VerticalAlignment="Center"/>
                         </StackPanel>
                     </TabItem.Header>
-                    <Grid Margin="24,20,24,20">
+                    <Grid Margin="{StaticResource PageMargin}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -2517,7 +2519,7 @@
                             <TextBlock Text="LOGS" VerticalAlignment="Center"/>
                         </StackPanel>
                     </TabItem.Header>
-                    <Grid Margin="24,20,24,20">
+                    <Grid Margin="{StaticResource PageMargin}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -2943,7 +2945,7 @@
                             <TextBlock Text="HISTORY" VerticalAlignment="Center"/>
                         </StackPanel>
                     </TabItem.Header>
-                    <Grid Margin="24,20,24,20">
+                    <Grid Margin="{StaticResource PageMargin}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -3024,7 +3026,7 @@
                             <TextBlock Text="PARTITIONS" VerticalAlignment="Center"/>
                         </StackPanel>
                     </TabItem.Header>
-                    <Grid Margin="24,20,24,20">
+                    <Grid Margin="{StaticResource PageMargin}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -3100,7 +3102,7 @@
                         <Ellipse Width="8" Height="8" Margin="4,0" Fill="{DynamicResource AccentRed}" Opacity="{Binding TourDot4}"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
-                        <Button x:Name="BtnTourSkip" Content="SKIP" Style="{StaticResource GhostButton}" Width="88" Height="34" FontSize="12"
+                        <Button x:Name="BtnTourSkip" Content="_SKIP" Style="{StaticResource GhostButton}" Width="88" Height="34" FontSize="12"
                                 Click="BtnTourSkip_Click" ToolTip="Close the tour — it never shows again"/>
                         <Button x:Name="BtnTourShowMe" Content="SHOW ME" Style="{StaticResource GhostButton}" Width="96" Height="34" FontSize="12"
                                 Margin="10,0,0,0" Click="BtnTourShowMe_Click" Visibility="{Binding TourShowMeVisibility}"
@@ -3216,7 +3218,7 @@
                     <TextBlock Text="Do not unplug the device. The footer below shows live progress."
                                Foreground="{DynamicResource TextSecondary}" FontSize="12" Margin="0,12,0,0"
                                TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
-                    <Button Content="ABORT" Style="{StaticResource DangerButton}"
+                    <Button Content="_ABORT" Style="{StaticResource DangerButton}"
                             Height="28" FontSize="11" Padding="18,0" Margin="0,16,0,0"
                             HorizontalAlignment="Center" Click="BtnAbort_Click"
                             IsEnabled="{Binding FooterAbortEnabled}"
@@ -3274,7 +3276,7 @@
                                        Foreground="{DynamicResource TextPrimary}" FontSize="13"
                                        FontWeight="Bold"
                                        Margin="10,0,12,0" VerticalAlignment="Center"/>
-                            <Button Grid.Column="2" x:Name="FooterAbort" Content="ABORT" Style="{StaticResource DangerButton}"
+                            <Button Grid.Column="2" x:Name="FooterAbort" Content="_ABORT" Style="{StaticResource DangerButton}"
                                     Height="26" FontSize="10" Padding="14,0" Click="BtnAbort_Click"
                                     IsEnabled="{Binding FooterAbortEnabled}" VerticalAlignment="Center"
                                     ToolTip="Cancel the running operation"
@@ -3577,7 +3579,7 @@
                  Overlays the content column so a toast never re-flows it. -->
             <!-- Bottom-left, over the sidebar: the top-right corner covered the
                  first card's header (WHAT THE LAST FLASH WROTE). -->
-            <ItemsControl x:Name="ToastHost" Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0" Width="236"
+            <ItemsControl x:Name="ToastHost" Grid.Column="1" Grid.Row="0" Width="236"
                           Margin="12,0,0,150" VerticalAlignment="Bottom" HorizontalAlignment="Left"
                           IsHitTestVisible="True" Panel.ZIndex="50"
                           Visibility="{Binding ToastsVisibility}"
@@ -3882,7 +3884,7 @@
                 <TextBlock Text="Everything runs locally through fastboot and adb — nothing is uploaded."
                            Foreground="{DynamicResource TextSecondary}" FontSize="10" Opacity="0.7"
                            HorizontalAlignment="Center" Margin="0,0,0,8"/>
-                <Button x:Name="WelcomeBtnSkip" Content="SKIP" Height="30" FontSize="11" Padding="22,0"
+                <Button x:Name="WelcomeBtnSkip" Content="_SKIP" Height="30" FontSize="11" Padding="22,0"
                         Style="{StaticResource GhostButton}" HorizontalAlignment="Center"
                         Click="WelcomeBtnSkip_Click" AutomationProperties.Name="Skip and open the full app"
                         ToolTip="Open the full app without a device connected"/>

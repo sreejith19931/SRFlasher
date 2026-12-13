@@ -144,4 +144,28 @@
   <data name="Feature_ToolRepair" xml:space="preserve">
     <value>Re-extract the bundled tools</value>
   </data>
+  <data name="Feature_Snapshot" xml:space="preserve">
+    <value>Save the boot chain to the PC before the first write.</value>
+  </data>
+  <data name="Feature_CompletionNotice" xml:space="preserve">
+    <value>Show a Windows notice when a long flash ends.</value>
+  </data>
+  <data name="Feature_ProfileSaved" xml:space="preserve">
+    <value>Profile saved.</value>
+  </data>
+  <data name="Feature_ProfileDeleted" xml:space="preserve">
+    <value>Profile deleted.</value>
+  </data>
+  <data name="Feature_HashPass" xml:space="preserve">
+    <value>PASS - the file matches the published hash.</value>
+  </data>
+  <data name="Feature_HashFail" xml:space="preserve">
+    <value>FAIL - this file is not the one the hash belongs to. Do not flash it.</value>
+  </data>
+  <data name="Feature_PartitionMapReadOnly" xml:space="preserve">
+    <value>Read only. Nothing on this page writes to the phone.</value>
+  </data>
+  <data name="Feature_ResumeOffer" xml:space="preserve">
+    <value>A saved plan is here. Continue from the partition that failed?</value>
+  </data>
 </root>
