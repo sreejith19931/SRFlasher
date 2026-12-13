@@ -1759,6 +1759,38 @@ namespace SRFlasher.Tests
                 ui.Contains("x:Name=\"MenuCopyCommand\"") &&
                 ui.Contains("Click=\"MenuCopyCommand_Click\""));
             var code = Source("SRFlasher/MainWindow.xaml.cs") ?? "";
+            Check("screen: F3 history page with a list",
+                ui.Contains("x:Name=\"TabHistory\"") &&
+                ui.Contains("ItemsSource=\"{Binding SessionHistory}\""));
+            Check("screen: F3 a report opens from the list",
+                ui.Contains("Click=\"HistoryOpen_Click\""));
+            Check("screen: F4 profile name, list, save, load and delete",
+                ui.Contains("x:Name=\"TxtProfileName\"") &&
+                ui.Contains("x:Name=\"BtnSaveProfile\"") &&
+                ui.Contains("x:Name=\"BtnLoadProfile\"") &&
+                ui.Contains("x:Name=\"BtnDeleteProfile\"") &&
+                ui.Contains("ItemsSource=\"{Binding Profiles}\""));
+            Check("screen: F5 pasted hash field and result line",
+                ui.Contains("x:Name=\"TxtPastedHash\"") &&
+                ui.Contains("{Binding PastedHashText") &&
+                ui.Contains("{Binding HashCheckResult}"));
+            Check("screen: F6 support report button",
+                ui.Contains("x:Name=\"BtnSupportReport\"") &&
+                ui.Contains("Click=\"BtnSupportReport_Click\""));
+            Check("screen: F11 partition page is read only",
+                ui.Contains("x:Name=\"TabPartitionMap\"") &&
+                ui.Contains("ItemsSource=\"{Binding PartitionRows}\"") &&
+                ui.Contains("Nothing on this page writes to the phone"));
+
+            // F2 / F12: the code exists and says it needs a phone.
+            var features = Source("SRFlasher/ViewModels/MainWindowViewModel.Features.cs") ?? "";
+            Check("resume: the saved plan is read and trimmed",
+                features.Contains("LastUnfinishedPlan()") &&
+                features.Contains("ResumePlan.Remaining(plan, landed)"));
+            Check("read back: the partition is fetched and judged",
+                features.Contains("\"fetch \" + partition") &&
+                features.Contains("ReadBackVerify.Judge("));
+
             Check("screen: both new handlers keep their confirm",
                 code.Contains("BtnReExtractTools_Click") && code.Contains("MenuCopyCommand_Click"));
 

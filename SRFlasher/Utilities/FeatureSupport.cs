@@ -36,20 +36,20 @@ namespace SRFlasher.Utilities
     }
 
     /// <summary>F4 — a named partition set the user can load again.</summary>
-    internal sealed class FlashProfile
+    public sealed class FlashProfile
     {
-        internal string Name { get; set; }
-        internal List<string> Partitions { get; set; }
-        internal bool WipeData { get; set; }
-        internal string Vbmeta { get; set; }
+        public string Name { get; set; }
+        public List<string> Partitions { get; set; }
+        public bool WipeData { get; set; }
+        public string Vbmeta { get; set; }
 
-        internal string ToLine()
+        public string ToLine()
         {
             var parts = string.Join(",", Partitions ?? new List<string>());
             return string.Join("|", new[] { Name ?? "", parts, WipeData ? "wipe" : "keep", Vbmeta ?? "" });
         }
 
-        internal static FlashProfile Parse(string line)
+        public static FlashProfile Parse(string line)
         {
             if (string.IsNullOrWhiteSpace(line)) return null;
             var f = line.Split('|');
@@ -250,6 +250,42 @@ namespace SRFlasher.Utilities
         }
     }
 
+    /// <summary>F11 — one line of the read-only partition map.</summary>
+    public sealed class PartitionRow
+    {
+        public string Name { get; set; }
+        public string Size { get; set; }
+        public string Purpose { get; set; }
+    }
+
+    /// <summary>
+    /// F11 — what each boot-chain partition is for. The sizes come from the
+    /// phone; this list is the part a person needs to read the table.
+    /// </summary>
+    internal static class PartitionNotes
+    {
+        internal static readonly (string Name, string Purpose)[] Known =
+        {
+            ("boot", "Kernel and ramdisk of the current slot."),
+            ("init_boot", "The generic ramdisk (Android 13 and newer)."),
+            ("vendor_boot", "Vendor ramdisk and device tree pieces."),
+            ("dtbo", "Device tree overlay for the panel and hardware."),
+            ("recovery", "Recovery mode image, on phones without a boot ramdisk."),
+            ("vbmeta", "Verified boot metadata. A wrong one stops the boot."),
+            ("vbmeta_system", "Verified boot metadata for the system partitions."),
+            ("userdata", "Your apps, photos and settings. Wiping erases it."),
+            ("metadata", "Encryption and rollback metadata."),
+        };
+
+        internal static string PurposeOf(string name)
+        {
+            foreach (var note in Known)
+                if (string.Equals(note.Name, name, StringComparison.OrdinalIgnoreCase))
+                    return note.Purpose;
+            return "Not part of the boot chain this app writes.";
+        }
+    }
+
     /// <summary>F3 and F6 — the text a saved report and a support report share.</summary>
     internal static class ReportText
     {
@@ -290,12 +326,14 @@ namespace SRFlasher.Utilities
 
     public sealed class SessionRow
     {
-        internal string Date { get; set; }
-        internal string Device { get; set; }
-        internal string Rom { get; set; }
-        internal string Outcome { get; set; }
-        internal string Duration { get; set; }
-        internal string File { get; set; }
+        public string Date { get; set; }
+        public string Device { get; set; }
+        public string Rom { get; set; }
+        public string Outcome { get; set; }
+        public string Duration { get; set; }
+        public string File { get; set; }
+
+        public string SummaryText => Summary();
 
         internal string Summary()
         {

@@ -1499,6 +1499,7 @@
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <!-- F1: a dry run does every check and shows the
                                              commands; nothing is written. -->
@@ -1509,11 +1510,31 @@
                                                   AutomationProperties.Name="Dry run only"/>
                                         <TextBlock Grid.Row="0" Text="The plan and the exact fastboot commands are listed; the phone is not touched."
                                                    Style="{StaticResource TextCaption}" Margin="24,22,0,0"/>
+                                        <!-- F5: the hash a ROM author publishes, checked
+                                             against the file that is picked. -->
+                                        <StackPanel Grid.Row="1" Margin="0,0,0,12">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBox x:Name="TxtPastedHash" Width="430" Height="28"
+                                                         VerticalContentAlignment="Center"
+                                                         FontFamily="Consolas, Cascadia Code" FontSize="11"
+                                                         Text="{Binding PastedHashText, UpdateSourceTrigger=PropertyChanged}"
+                                                         ToolTip="Paste the SHA-256 the ROM author published"
+                                                         AutomationProperties.Name="Published SHA-256"/>
+                                                <Button x:Name="BtnCheckHash" Content="CHECK HASH"
+                                                        Style="{StaticResource GhostButton}" Height="28" MinWidth="120"
+                                                        Margin="8,0,0,0" Click="BtnCheckHash_Click"
+                                                        AutomationProperties.Name="Compare the pasted hash with the file"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding HashCheckResult}" Margin="2,6,0,0"
+                                                       FontSize="11" TextWrapping="Wrap" MaxWidth="620"
+                                                       Foreground="{DynamicResource TextSecondary}"
+                                                       AutomationProperties.Name="Hash check result"/>
+                                        </StackPanel>
                                         <!-- One-click install: a single primary action. Manual
                                              bootloader reboots live on ADDITIONAL FILES (BOOTLOADER
                                              chip → FINISH &amp; REBOOT). While disabled it is
                                              greyed out and states WHY on the button itself. -->
-                                        <Button x:Name="BtnFlash" Grid.Row="1" Style="{StaticResource InstallButton}" IsEnabled="{Binding FlashEnabled}" Click="BtnFlash_Click"
+                                        <Button x:Name="BtnFlash" Grid.Row="2" Style="{StaticResource InstallButton}" IsEnabled="{Binding FlashEnabled}" Click="BtnFlash_Click"
                                                 AutomationProperties.Name="Flash the selected ROM">
                                             <StackPanel>
                                                 <TextBlock HorizontalAlignment="Center">
@@ -2281,6 +2302,13 @@
                                     Click="BtnRefreshDashboard_Click"
                                     IsEnabled="{Binding DeviceDashboardRefreshEnabled}"
                                     ToolTip="{Binding DeviceDashboardRefreshReason}"/>
+                            <!-- F6: one file with the app version, the tools, the
+                                 settings and the last log, shown in Explorer. -->
+                            <Button x:Name="BtnSupportReport" Style="{StaticResource GhostButton}" Height="32" MinWidth="130"
+                                    FontSize="11" Margin="8,0,0,0" Content="SUPPORT REPORT"
+                                    Click="BtnSupportReport_Click"
+                                    ToolTip="Write one text file for a bug report and show it in Explorer"
+                                    AutomationProperties.Name="Write a support report"/>
                             <TextBlock Text="{Binding DeviceDashboardRefreshReason}" Style="{StaticResource TextCaption}"
                                        VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="380"/>
                         </StackPanel>
@@ -2901,6 +2929,143 @@
 
                         </StackPanel>
                     </ScrollViewer>
+                </TabItem>
+
+                <!-- F3: the saved reports, newest first. F4 lives here too. -->
+                <TabItem x:Name="TabHistory" Style="{StaticResource IndustrialTabItem}">
+                <TabItem.Resources>
+                    <SolidColorBrush x:Key="TabAccentBrush" Color="#F5A524"/>
+                    <Color x:Key="TabAccentColor">#F5A524</Color>
+                </TabItem.Resources>
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                            <TextBlock Text="HISTORY" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </TabItem.Header>
+                    <Grid Margin="24,20,24,20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+                            <TextBlock Text="SESSION HISTORY" Style="{StaticResource TextPageTitle}" VerticalAlignment="Center"/>
+                            <Button x:Name="BtnRefreshHistory" Content="REFRESH" Style="{StaticResource GhostButton}"
+                                    Height="30" MinWidth="100" Margin="16,0,0,0" Click="BtnRefreshHistory_Click"
+                                    AutomationProperties.Name="Refresh the session list"/>
+                        </WrapPanel>
+                        <Grid Grid.Row="1">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <ListBox x:Name="HistoryList" Grid.Row="0" ItemsSource="{Binding SessionHistory}"
+                                     Background="{DynamicResource ControlInputBg}"
+                                     BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1"
+                                     AutomationProperties.Name="Saved flash sessions">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding SummaryText}" TextWrapping="NoWrap"
+                                                       FontFamily="Consolas, Cascadia Code" FontSize="11"
+                                                       Foreground="{DynamicResource TextPrimary}"/>
+                                            <Button Grid.Column="1" Content="OPEN" Style="{StaticResource MiniGhostButton}"
+                                                    Tag="{Binding File}" Click="HistoryOpen_Click"
+                                                    AutomationProperties.Name="Open this report"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <!-- F4: save, load and delete a named set of choices. -->
+                            <Border Grid.Row="1" Margin="0,12,0,0" CornerRadius="8" Padding="12,10"
+                                    Background="{DynamicResource PanelBackground}"
+                                    BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="PROFILES" FontSize="10" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextSecondary}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBox x:Name="TxtProfileName" Width="220" Height="28"
+                                                 VerticalContentAlignment="Center"
+                                                 Text="{Binding ProfileName, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="A name for this set of choices"
+                                                 AutomationProperties.Name="Profile name"/>
+                                        <Button x:Name="BtnSaveProfile" Content="SAVE" Style="{StaticResource GhostButton}"
+                                                Height="28" MinWidth="90" Margin="8,0,0,0" Click="BtnSaveProfile_Click"
+                                                AutomationProperties.Name="Save the profile"/>
+                                        <ComboBox x:Name="ProfileList" Width="220" Height="28" Margin="12,0,0,0"
+                                                  ItemsSource="{Binding Profiles}" DisplayMemberPath="Name"
+                                                  AutomationProperties.Name="Saved profiles"/>
+                                        <Button x:Name="BtnLoadProfile" Content="LOAD" Style="{StaticResource GhostButton}"
+                                                Height="28" MinWidth="90" Margin="8,0,0,0" Click="BtnLoadProfile_Click"
+                                                AutomationProperties.Name="Load the chosen profile"/>
+                                        <Button x:Name="BtnDeleteProfile" Content="DELETE" Style="{StaticResource DangerGhostButton}"
+                                                Height="28" MinWidth="90" Margin="8,0,0,0" Click="BtnDeleteProfile_Click"
+                                                AutomationProperties.Name="Delete the chosen profile"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </TabItem>
+
+                <!-- F11: read only. No control here writes anything. -->
+                <TabItem x:Name="TabPartitionMap" Style="{StaticResource IndustrialTabItem}">
+                <TabItem.Resources>
+                    <SolidColorBrush x:Key="TabAccentBrush" Color="#3ECF8E"/>
+                    <Color x:Key="TabAccentColor">#3ECF8E</Color>
+                </TabItem.Resources>
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                            <TextBlock Text="PARTITIONS" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </TabItem.Header>
+                    <Grid Margin="24,20,24,20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+                            <TextBlock Text="PARTITION MAP" Style="{StaticResource TextPageTitle}" VerticalAlignment="Center"/>
+                            <Button x:Name="BtnRefreshPartitions" Content="REFRESH SIZES" Style="{StaticResource GhostButton}"
+                                    Height="30" MinWidth="130" Margin="16,0,0,0"
+                                    Click="BtnRefreshPartitions_Click"
+                                    AutomationProperties.Name="Read the partition sizes from the phone"/>
+                        </WrapPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel HorizontalAlignment="Left">
+                                <TextBlock Text="Read only. Nothing on this page writes to the phone."
+                                           Style="{StaticResource TextCaption}" Margin="0,0,0,10"/>
+                                <TextBlock Text="{Binding PartitionMapText}" FontFamily="Consolas, Cascadia Code"
+                                           FontSize="10" Foreground="{DynamicResource TextSecondary}"
+                                           TextWrapping="Wrap" Margin="0,0,0,12"
+                                           AutomationProperties.Name="Partition sizes"/>
+                                <ItemsControl ItemsSource="{Binding PartitionRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="170"/>
+                                                    <ColumnDefinition Width="120"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontFamily="Consolas, Cascadia Code"
+                                                           FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="11"
+                                                           Foreground="{DynamicResource SuccessGreen}"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Purpose}" FontSize="11"
+                                                           TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
                 </TabItem>
             </TabControl>
 

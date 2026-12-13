@@ -163,6 +163,238 @@ namespace SRFlasher.ViewModels
             return LoggedCommand.Extract(line);
         }
 
+        // ---------------------------------------------------------------- F4
+
+        /// <summary>F4: the named partition sets the user saved.</summary>
+        public ObservableCollection<FlashProfile> Profiles { get; } =
+            new ObservableCollection<FlashProfile>();
+
+        private string _profileName = "";
+
+        /// <summary>F4: the name a profile is saved under.</summary>
+        public string ProfileName
+        {
+            get => _profileName;
+            set => SetField(ref _profileName, value);
+        }
+
+        private static string ProfilesFile =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "SRFlasher", "profiles.txt");
+
+        /// <summary>F4: read the saved profiles. Never throws.</summary>
+        internal void LoadProfiles()
+        {
+            try
+            {
+                Profiles.Clear();
+                if (!File.Exists(ProfilesFile)) return;
+                foreach (var line in File.ReadAllLines(ProfilesFile))
+                {
+                    var profile = FlashProfile.Parse(line);
+                    if (profile != null) Profiles.Add(profile);
+                }
+            }
+            catch (Exception ex) { Log("[Profile] Could not read the saved profiles: " + ex.Message); }
+        }
+
+        /// <summary>F4: write every profile back, one line each.</summary>
+        internal void SaveProfiles()
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(ProfilesFile);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllLines(ProfilesFile, Profiles.Select(p => p.ToLine()));
+            }
+            catch (Exception ex) { Log("[Profile] Could not save the profiles: " + ex.Message); }
+        }
+
+        /// <summary>F4: save the current choices under the typed name.</summary>
+        internal bool SaveProfile(string name, out string message)
+        {
+            var clean = (name ?? string.Empty).Trim();
+            if (clean.Length == 0) { message = "Type a name first."; return false; }
+            var existing = Profiles.FirstOrDefault(p =>
+                string.Equals(p.Name, clean, StringComparison.OrdinalIgnoreCase));
+            var profile = CurrentProfile(clean);
+            if (existing != null) Profiles.Remove(existing);
+            Profiles.Add(profile);
+            SaveProfiles();
+            message = "Profile '" + clean + "' saved.";
+            return true;
+        }
+
+        /// <summary>F4: put a saved profile's choices back on the screen.</summary>
+        internal void ApplyProfile(FlashProfile profile)
+        {
+            if (profile == null) return;
+            IsCleanFlash = profile.WipeData;
+            IsDirtyFlash = !profile.WipeData;
+            Log("[Profile] Loaded '" + profile.Name + "' (" +
+                (profile.WipeData ? "clean" : "dirty") + " flash).");
+        }
+
+        /// <summary>F4: remove a profile from the list and the file.</summary>
+        internal void DeleteProfile(FlashProfile profile)
+        {
+            if (profile == null) return;
+            Profiles.Remove(profile);
+            SaveProfiles();
+            Log("[Profile] Deleted '" + profile.Name + "'.");
+        }
+
+        // ---------------------------------------------------------------- F5
+
+        private string _pastedHashText = "";
+        private string _hashCheckResult = "";
+
+        /// <summary>F5: the SHA-256 the ROM author published.</summary>
+        public string PastedHashText
+        {
+            get => _pastedHashText;
+            set => SetField(ref _pastedHashText, value);
+        }
+
+        /// <summary>F5: a pass or a fail line a person can read.</summary>
+        public string HashCheckResult
+        {
+            get => _hashCheckResult;
+            private set => SetField(ref _hashCheckResult, value);
+        }
+
+        /// <summary>F5: compare the pasted hash with the picked file.</summary>
+        internal void CheckPastedHash()
+        {
+            try
+            {
+                var warning = PastedHash.WarningFor(PastedHash.Parse(PastedHashText));
+                if (warning != null) { HashCheckResult = warning; return; }
+                if (string.IsNullOrWhiteSpace(SelectedFilePath) || !File.Exists(SelectedFilePath))
+                {
+                    HashCheckResult = "Pick a ROM package first.";
+                    return;
+                }
+                string actual;
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var stream = File.OpenRead(SelectedFilePath))
+                    actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                HashCheckResult = PastedHash.Matches(PastedHashText, actual)
+                    ? "PASS - the file matches the published hash."
+                    : "FAIL - this file is not the one the hash belongs to. Do not flash it.";
+            }
+            catch (Exception ex)
+            {
+                HashCheckResult = "The check could not run: " + ex.Message;
+            }
+        }
+
+        // ---------------------------------------------------------------- F6
+
+        /// <summary>
+        /// F6: one text file with the app version, the tools, the settings and
+        /// the last log. Serial numbers are already redacted by ReportText.
+        /// </summary>
+        internal string WriteSupportReport()
+        {
+            try
+            {
+                Directory.CreateDirectory(ReportsFolder);
+                var file = Path.Combine(ReportsFolder,
+                    "support-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss") + ".txt");
+                var text = new System.Text.StringBuilder();
+                text.AppendLine("SR Flasher support report");
+                text.AppendLine("Date: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                text.AppendLine("App version: " + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version));
+                text.AppendLine("Device mode: " + DeviceModeDisplay);
+                text.AppendLine("Clean flash: " + IsCleanFlash);
+                text.AppendLine("Dry run: " + DryRunOnly);
+                text.AppendLine("Snapshot before flash: " + SnapshotBeforeFlash);
+                text.AppendLine("Completion notice: " + CompletionNoticeEnabled);
+                text.AppendLine();
+                text.AppendLine("Tools:");
+                foreach (var tool in new[] { "adb", "fastboot", "payload-dumper-go" })
+                {
+                    var path = ToolPathResolver.GetToolPath(tool);
+                    text.AppendLine("  " + tool + ": " + (string.IsNullOrWhiteSpace(path) ? "not found" : path));
+                }
+                text.AppendLine();
+                text.AppendLine("Last log:");
+                text.AppendLine(ReportText.Redact(
+                    string.Join(Environment.NewLine, LogMessages.Skip(Math.Max(0, LogMessages.Count - 120)))));
+                File.WriteAllText(file, text.ToString());
+                Log("[Support] Report written: " + file);
+                return file;
+            }
+            catch (Exception ex)
+            {
+                Log("[Support] The report could not be written: " + ex.Message);
+                return null;
+            }
+        }
+
+        // ---------------------------------------------------------------- F11
+
+        /// <summary>F11: one row per boot-chain partition, read only.</summary>
+        public ObservableCollection<PartitionRow> PartitionRows { get; } =
+            new ObservableCollection<PartitionRow>();
+
+        /// <summary>F11: the names and what they are for. Sizes come from the phone.</summary>
+        internal void LoadPartitionRows()
+        {
+            PartitionRows.Clear();
+            foreach (var note in PartitionNotes.Known)
+                PartitionRows.Add(new PartitionRow
+                {
+                    Name = note.Name,
+                    Size = "read with REFRESH",
+                    Purpose = note.Purpose,
+                });
+        }
+
+        // ---------------------------------------------------------------- F2
+
+        private static string SessionFile =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "SRFlasher", "last-session.txt");
+
+        /// <summary>
+        /// F2: the plan of a run that did not finish, or null. Needs a phone to
+        /// prove: the resume itself writes, so it is offered, never automatic.
+        /// </summary>
+        internal IReadOnlyList<string> LastUnfinishedPlan()
+        {
+            try
+            {
+                if (!File.Exists(SessionFile)) return null;
+                var plan = File.ReadAllLines(SessionFile)
+                    .Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+                return plan.Count == 0 ? null : plan;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>F2: what is left of a plan, given the partitions that landed.</summary>
+        internal IReadOnlyList<string> ResumeTargets(IEnumerable<string> landed)
+        {
+            var plan = LastUnfinishedPlan();
+            return plan == null ? null : ResumePlan.Remaining(plan, landed);
+        }
+
+        // ---------------------------------------------------------------- F12
+
+        /// <summary>
+        /// F12: read one partition back and compare its hash. Needs a phone: a
+        /// device that refuses 'fastboot fetch' answers CANNOT VERIFY.
+        /// </summary>
+        internal async Task<string> VerifyPartitionAsync(string partition, string expectedSha256)
+        {
+            var run = await GetCombinedToolOutputAsync(
+                ToolPathResolver.GetToolPath("fastboot"),
+                "fetch " + partition, TimeSpan.FromSeconds(60), AbortToken);
+            return partition + ": " + ReadBackVerify.Judge(expectedSha256, run.Text);
+        }
+
         /// <summary>F4: save the current plan under a name.</summary>
         internal FlashProfile CurrentProfile(string name)
         {

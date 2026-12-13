@@ -71,6 +71,19 @@ namespace SRFlasher
             DataContext = _viewModel;
             _viewModel.ApplySavedWindowBounds(this);
 
+            // F3 / F4 / F11: the two new pages start with their lists filled.
+            try
+            {
+                _viewModel.RefreshHistory();
+                _viewModel.LoadProfiles();
+                _viewModel.LoadPartitionRows();
+                _viewModel.RefreshToolCheck();
+            }
+            catch (Exception ex)
+            {
+                _viewModel.Log("[Start] A page list could not be filled: " + ex.Message);
+            }
+
             // The tour covers the window; move keyboard focus into it so Tab
             // cannot reach controls the user cannot see, and give focus back
             // when it closes.
@@ -1862,6 +1875,85 @@ namespace SRFlasher
             {
                 Services.LoggingService.Instance.Warning("Report copy failed: {Message}", ex.Message);
             }
+        }
+
+        /// <summary>F5: compare the pasted hash with the picked file.</summary>
+        private void BtnCheckHash_Click(object sender, RoutedEventArgs e)
+        {
+            _viewModel.CheckPastedHash();
+        }
+
+        /// <summary>F6: write the support report and show it in Explorer.</summary>
+        private void BtnSupportReport_Click(object sender, RoutedEventArgs e)
+        {
+            var file = _viewModel.WriteSupportReport();
+            if (string.IsNullOrEmpty(file))
+            {
+                _viewModel.ShowToast("Error", "No report written",
+                    "The report folder could not be written. Check the log.");
+                return;
+            }
+            try { Process.Start("explorer.exe", "/select,\"" + file + "\""); } catch { }
+            _viewModel.ShowToast("Info", "Support report written", Path.GetFileName(file));
+        }
+
+        /// <summary>F3: read the saved reports again.</summary>
+        private void BtnRefreshHistory_Click(object sender, RoutedEventArgs e)
+        {
+            _viewModel.RefreshHistory();
+        }
+
+        /// <summary>F3: open one saved report in its default app.</summary>
+        private void HistoryOpen_Click(object sender, RoutedEventArgs e)
+        {
+            var file = (sender as Button)?.Tag as string;
+            if (string.IsNullOrEmpty(file)) return;
+            var path = Path.Combine(SRFlasher.ViewModels.MainWindowViewModel.ReportsFolder, file);
+            try { Process.Start(path); }
+            catch { _viewModel.ShowToast("Error", "Could not open it", path); }
+        }
+
+        /// <summary>F4: save the current choices under the typed name.</summary>
+        private void BtnSaveProfile_Click(object sender, RoutedEventArgs e)
+        {
+            string message;
+            var ok = _viewModel.SaveProfile(_viewModel.ProfileName, out message);
+            _viewModel.ShowToast(ok ? "Info" : "Error", ok ? "Profile saved" : "Not saved", message);
+        }
+
+        /// <summary>F4: put a saved profile's choices back.</summary>
+        private void BtnLoadProfile_Click(object sender, RoutedEventArgs e)
+        {
+            var profile = ProfileList.SelectedItem as SRFlasher.Utilities.FlashProfile;
+            if (profile == null)
+            {
+                _viewModel.ShowToast("Info", "No profile picked", "Choose one in the list first.");
+                return;
+            }
+            _viewModel.ApplyProfile(profile);
+            _viewModel.ShowToast("Info", "Profile loaded", profile.Name);
+        }
+
+        /// <summary>F4: delete a profile. Deleting writes a file, so it asks.</summary>
+        private void BtnDeleteProfile_Click(object sender, RoutedEventArgs e)
+        {
+            var profile = ProfileList.SelectedItem as SRFlasher.Utilities.FlashProfile;
+            if (profile == null)
+            {
+                _viewModel.ShowToast("Info", "No profile picked", "Choose one in the list first.");
+                return;
+            }
+            if (!Confirm("Delete the profile '" + profile.Name + "'?\n\n" +
+                         "The phone and the ROM are not touched.", "Confirm Delete Profile"))
+                return;
+            _viewModel.DeleteProfile(profile);
+            _viewModel.ShowToast("Info", "Profile deleted", profile.Name);
+        }
+
+        /// <summary>F11: read the partition sizes. Read only.</summary>
+        private async void BtnRefreshPartitions_Click(object sender, RoutedEventArgs e)
+        {
+            await _viewModel.RefreshPartitionMapAsync();
         }
 
         /// <summary>F10: write the embedded tools again.</summary>
