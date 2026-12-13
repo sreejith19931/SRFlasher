@@ -35,6 +35,9 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 - The log keeps one writer open instead of one open per line.
 
 #### Fixed
+- The window opens again. A motion trigger held a binding a
+  `MultiTrigger` cannot take, so the window threw before it showed.
+- The Reduce motion switch now takes effect at once.
 - A clean flash no longer refuses after userdata is erased.
 - ADDITIONAL FILES writes only the approved partitions.
 - A wireless serial no longer drops the phone choice.

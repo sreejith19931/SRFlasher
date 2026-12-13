@@ -3555,10 +3555,14 @@
                                         </Grid>
                                     </Border>
                                     <ControlTemplate.Triggers>
+                                        <!-- A MultiTrigger takes Property conditions only. A
+                                             Binding condition here throws "Must have non-null
+                                             value for 'Property'" when the template seals, and
+                                             the window never opens. The look stays here; the
+                                             pulse moved to its own MultiDataTrigger below. -->
                                         <MultiTrigger>
                                         <MultiTrigger.Conditions>
                                             <Condition Property="IsIndeterminate" Value="True"/>
-                                            <Condition Binding="{Binding MotionAllowed}" Value="True"/>
                                         </MultiTrigger.Conditions>
                                             <Setter TargetName="PART_Indicator" Property="Width" Value="110"/>
                                             <Setter TargetName="PART_Indicator" Property="HorizontalAlignment" Value="Center"/>
@@ -3571,16 +3575,27 @@
                                                     </LinearGradientBrush>
                                                 </Setter.Value>
                                             </Setter>
-                                            <MultiTrigger.EnterActions>
-                                                <BeginStoryboard>
+                                        </MultiTrigger>
+                                        <!-- U5: the indeterminate pulse runs only when
+                                             motion is allowed. -->
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding FlashBarIndeterminate}" Value="True"/>
+                                                <Condition Binding="{Binding MotionAllowed}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <MultiDataTrigger.EnterActions>
+                                                <BeginStoryboard x:Name="IndeterminatePulse">
                                                     <Storyboard RepeatBehavior="Forever">
                                                         <DoubleAnimation Storyboard.TargetName="PART_Indicator"
                                                                          Storyboard.TargetProperty="Opacity"
                                                                          From="1" To="0.65" Duration="0:0:0.7" AutoReverse="True"/>
                                                     </Storyboard>
                                                 </BeginStoryboard>
-                                            </MultiTrigger.EnterActions>
-                                        </MultiTrigger>
+                                            </MultiDataTrigger.EnterActions>
+                                            <MultiDataTrigger.ExitActions>
+                                                <StopStoryboard BeginStoryboardName="IndeterminatePulse"/>
+                                            </MultiDataTrigger.ExitActions>
+                                        </MultiDataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </ProgressBar.Template>

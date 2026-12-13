@@ -1850,6 +1850,14 @@ namespace SRFlasher.Tests
                 vmMain.Contains("IsChecked=\"{Binding ReduceMotion") == false);
             Check("U5: the Reduce motion switch is on the settings page",
                 motionUi.Contains("IsChecked=\"{Binding ReduceMotion, Mode=TwoWay}\""));
+            // A MultiTrigger takes Property conditions only. A Binding in one
+            // throws at template seal, and the window never opens.
+            var badCondition = System.Text.RegularExpressions.Regex
+                .Matches(motionUi, "<MultiTrigger\\.Conditions>(.*?)</MultiTrigger\\.Conditions>",
+                    System.Text.RegularExpressions.RegexOptions.Singleline)
+                .Cast<System.Text.RegularExpressions.Match>()
+                .Any(m => m.Groups[1].Value.Contains("Binding="));
+            Check("U5: no MultiTrigger condition carries a Binding", !badCondition);
 
             // U17: a High Contrast set built only from Windows colours.
             var hc = Source("SRFlasher/Themes/HighContrastTheme.xaml") ?? "";

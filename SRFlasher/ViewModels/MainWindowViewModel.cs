@@ -4985,6 +4985,8 @@ namespace SRFlasher.ViewModels
             {
                 if (Utilities.Motion.ReduceMotion == value) return;
                 Utilities.Motion.ReduceMotion = value;
+                // U5: the XAML triggers read this one gate.
+                OnPropertyChanged(nameof(MotionAllowed));
                 try
                 {
                     Properties.Settings.Default.ReduceMotion = value;
