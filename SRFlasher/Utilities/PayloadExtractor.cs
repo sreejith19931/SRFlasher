@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using ZstdSharp;
 
 namespace SRFlasher.Utilities
 {
@@ -145,7 +144,18 @@ namespace SRFlasher.Utilities
                                 var got = 0;
                                 try
                                 {
-                                    got = new Decompressor().Unwrap(raw, 0, raw.Length, data, 0, (int)dstBytes);
+                                    // One decompressor library, not two: SharpCompress
+                                    // 0.48 and ZstdSharp each carry the same
+                                    // System.Numerics.BitOperations shim, and ILRepack
+                                    // cannot merge two copies of one type.
+                                    using (var zstd = new SharpCompress.Compressors.ZStandard.DecompressionStream(
+                                               new MemoryStream(raw)))
+                                    {
+                                        int n;
+                                        while (got < (int)dstBytes &&
+                                               (n = zstd.Read(data, got, (int)dstBytes - got)) > 0)
+                                            got += n;
+                                    }
                                 }
                                 catch (Exception ex)
                                 {

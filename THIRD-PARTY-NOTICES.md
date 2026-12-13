@@ -29,10 +29,10 @@ under licenses that permit redistribution; this file credits them.
 
 ### Microsoft.Bcl.AsyncInterfaces, System.Threading.Channels, System.Threading.Tasks.Extensions, System.Runtime.CompilerServices.Unsafe
 
-### Payload decompressors: ZstdSharp.Port (zstd), SharpCompress (xz, bzip2), System.Memory, System.Buffers
+### Payload decompressors: SharpCompress (zstd, xz, bzip2), System.Memory, System.Buffers
 
 Used by the in-app OTA payload extractor (ROM zip → stock init_boot).
-ZstdSharp.Port is licensed under the MIT license. SharpCompress is
+SharpCompress is
 licensed under the Apache License 2.0. System.Memory and System.Buffers
 are © .NET Foundation and contributors, MIT license.
 - Source: https://github.com/dotnet/runtime (and related .NET Foundation projects)

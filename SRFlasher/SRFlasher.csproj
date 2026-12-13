@@ -65,11 +65,8 @@
     <Reference Include="System.Memory, Version=4.0.1.2, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
       <HintPath>..\packages\System.Memory.4.5.5\lib\net461\System.Memory.dll</HintPath>
     </Reference>
-    <Reference Include="SharpCompress, Version=0.48.0.0, Culture=neutral, PublicKeyToken=afb0a02973931d96, processorArchitecture=MSIL">
-      <HintPath>..\packages\SharpCompress.0.48.0\lib\netstandard2.0\SharpCompress.dll</HintPath>
-    </Reference>
-    <Reference Include="ZstdSharp, Version=0.9.1.0, Culture=neutral, PublicKeyToken=8d151af33a4ad5cf, processorArchitecture=MSIL">
-      <HintPath>..\packages\ZstdSharp.Port.0.9.1\lib\net462\ZstdSharp.dll</HintPath>
+    <Reference Include="SharpCompress, Version=0.50.12.0, Culture=neutral, PublicKeyToken=afb0a02973931d96, processorArchitecture=MSIL">
+      <HintPath>..\packages\SharpCompress.0.50.12\lib\net48\SharpCompress.dll</HintPath>
     </Reference>
     <Reference Include="Microsoft.Bcl.AsyncInterfaces, Version=10.0.0.10, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
       <HintPath>..\packages\Microsoft.Bcl.AsyncInterfaces.10.0.10\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll</HintPath>
@@ -284,7 +281,7 @@
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- ===== All-in-one build =====
        After a Release build, merge every managed dll (SharpCompress,
-       ZstdSharp, System.Memory, ...) into SRFlasher.exe itself. The
+       System.Memory, ...) into SRFlasher.exe itself. The
        platform tools and brand logos are embedded in the exe too and are
        self-extracted to %LOCALAPPDATA%\SRFlasher\Bundled on first launch
        (Utilities/BundledTools.cs) — users download ONE file and run it. -->
