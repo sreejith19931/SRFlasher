@@ -1378,12 +1378,11 @@ namespace SRFlasher.ViewModels
             {
                 Log("[Recovery] Temporarily booting " + System.IO.Path.GetFileName(path) +
                     " — nothing is written to the device.");
-                var output = await GetCombinedToolOutputAsync(
+                var bootRun = await GetCombinedToolOutputAsync(
                     ToolPathResolver.GetToolPath("fastboot"),
                     "-s \"" + CurrentDeviceSerial + "\" boot \"" + path + "\"",
                     TimeSpan.FromSeconds(60), AbortToken);
-                var ok = !string.IsNullOrWhiteSpace(output) &&
-                    (output.Contains("OKAY") || output.ToLowerInvariant().Contains("booting"));
+                var ok = !bootRun.TimedOut && (bootRun.Says("OKAY") || bootRun.Says("booting"));
                 Log("[Recovery] " + (ok ? "Recovery is booting. The monitor picks it up as ADB (Recovery) in a few seconds."
                                         : "Temporary recovery boot failed — if the device loops back to the bootloader, flash a vbmeta with verity disabled and try again."));
                 ShowToast(ok ? "Info" : "Error", ok ? "Recovery booting (temporary)" : "Boot failed",
@@ -1506,7 +1505,7 @@ namespace SRFlasher.ViewModels
                 var devPath = "/dev/block/by-name/" + partition;
                 var remote = "/sdcard/srflasher-verify-" + partition + ".img";
                 Log("[Verify] Reading " + partition + " back via dd (" + devPath + ")...");
-                var dd = await GetCombinedToolOutputAsync(adb,
+                var dd = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell dd if=" + devPath + " of=" + remote,
                     TimeSpan.FromMinutes(5), AbortToken);
                 Log("[Verify] dd: " + (string.IsNullOrWhiteSpace(dd) ? "(done)" : dd.Trim().Split('\n').LastOrDefault()?.Trim()));
@@ -1515,7 +1514,7 @@ namespace SRFlasher.ViewModels
                 Directory.CreateDirectory(dir);
                 var local = System.IO.Path.Combine(dir, partition + "-readback-verify.img");
                 try { if (File.Exists(local)) File.Delete(local); } catch { }
-                var pull = await GetCombinedToolOutputAsync(adb,
+                var pull = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" pull \"" + remote + "\" \"" + local + "\"",
                     TimeSpan.FromMinutes(5), AbortToken);
                 // Clean the temp copy on the device either way.
@@ -1549,7 +1548,7 @@ namespace SRFlasher.ViewModels
             var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             var file = System.IO.Path.Combine(dir, partition + "-" + label + "-" + stamp + ".img");
             try { if (File.Exists(file)) File.Delete(file); } catch { }
-            var output = await GetCombinedToolOutputAsync(fastboot,
+            var output = await GetToolTextAsync(fastboot,
                 "-s \"" + CurrentDeviceSerial + "\" fetch " + partition + " \"" + file + "\"",
                 TimeSpan.FromMinutes(6), AbortToken);
             var exists = File.Exists(file) && new FileInfo(file).Length > 1024;
@@ -1799,7 +1798,7 @@ namespace SRFlasher.ViewModels
                 }
 
                 Log("[Recovery] Installing via the twrp CLI: twrp install " + dest);
-                var output = await GetCombinedToolOutputAsync(adb,
+                var output = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell twrp install \"" + dest + "\"",
                     TimeSpan.FromMinutes(20), AbortToken);
                 var o = (output ?? string.Empty);
@@ -1899,7 +1898,7 @@ namespace SRFlasher.ViewModels
                 }
 
                 Log("[Recovery] Flashing via the twrp CLI: twrp flash " + dest + " (partition: " + partition + ")");
-                var output = await GetCombinedToolOutputAsync(adb,
+                var output = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell twrp flash \"" + dest + "\"",
                     TimeSpan.FromMinutes(20), AbortToken);
                 var o = (output ?? string.Empty);
@@ -4621,7 +4620,7 @@ namespace SRFlasher.ViewModels
                         var serial = row.Key.Trim();
 
                         // Distinguish fastbootd (userspace) from the bootloader.
-                        var userspace = await GetCombinedToolOutputAsync(
+                        var userspace = await GetToolTextAsync(
                             ToolPathResolver.GetToolPath("fastboot"),
                             $"-s \"{serial}\" getvar is-userspace",
                             TimeSpan.FromSeconds(5));
@@ -4674,7 +4673,7 @@ namespace SRFlasher.ViewModels
                     }
                     else
                     {
-                        var pnp = await GetCombinedToolOutputAsync(pnputil, "/enum-devices /connected",
+                        var pnp = await GetToolTextAsync(pnputil, "/enum-devices /connected",
                             TimeSpan.FromSeconds(4));
                         if (string.IsNullOrWhiteSpace(pnp))
                         {
@@ -4703,12 +4702,12 @@ namespace SRFlasher.ViewModels
         /// fastboot writes getvar results and errors to stderr, so both
         /// streams must be considered.
         /// </summary>
-        private async Task<string> GetCombinedToolOutputAsync(string tool, string args, TimeSpan timeout,
+        private async Task<Utilities.ToolRun> GetCombinedToolOutputAsync(string tool, string args, TimeSpan timeout,
             CancellationToken ct = default)
         {
             var result = await _processManager.ExecuteAsync(tool, args, timeout, ct);
             if (result.TimedOut)
-                return "[TIMEOUT]";
+                return new Utilities.ToolRun(Utilities.ToolOutput.TimeoutMarker, true, result.ExitCode);
 
             var sb = new StringBuilder();
             if (!string.IsNullOrWhiteSpace(result.Output))
@@ -4719,7 +4718,19 @@ namespace SRFlasher.ViewModels
                     sb.AppendLine();
                 sb.Append(result.Error);
             }
-            return sb.ToString();
+            return new Utilities.ToolRun(sb.ToString(), false, result.ExitCode);
+        }
+
+        /// <summary>
+        /// The text of a tool run, for a caller that only prints it. A caller
+        /// that judges the answer uses GetCombinedToolOutputAsync and reads
+        /// TimedOut, so a timeout is 'unknown', not 'no'.
+        /// </summary>
+        private async Task<string> GetToolTextAsync(string tool, string args, TimeSpan timeout,
+            CancellationToken ct = default)
+        {
+            var run = await GetCombinedToolOutputAsync(tool, args, timeout, ct);
+            return run.Text;
         }
 
         // ==================== First-run guided tour ====================
@@ -6059,7 +6070,7 @@ namespace SRFlasher.ViewModels
                 var token = CancellationToken.None;
 
                 System.Func<string, System.Threading.Tasks.Task<string>> prop = async name =>
-                    (await GetCombinedToolOutputAsync(adb,
+                    (await GetToolTextAsync(adb,
                         "-s \"" + serial + "\" shell getprop " + name,
                         TimeSpan.FromSeconds(8), token))?.Trim();
 
@@ -6081,7 +6092,7 @@ namespace SRFlasher.ViewModels
                 AddDashboardRow(rows, "Encryption",
                     string.IsNullOrWhiteSpace(cryptoState) ? null : cryptoState + (string.IsNullOrWhiteSpace(cryptoType) ? "" : " / " + cryptoType));
 
-                var battery = await GetCombinedToolOutputAsync(adb,
+                var battery = await GetToolTextAsync(adb,
                     "-s \"" + serial + "\" shell dumpsys battery",
                     TimeSpan.FromSeconds(8), token);
                 if (!string.IsNullOrWhiteSpace(battery))
@@ -6101,7 +6112,7 @@ namespace SRFlasher.ViewModels
                     AddDashboardRow(rows, "Battery", level != null ? level + "%" + charging : null);
                 }
 
-                var df = await GetCombinedToolOutputAsync(adb,
+                var df = await GetToolTextAsync(adb,
                     "-s \"" + serial + "\" shell df -B1 /data",
                     TimeSpan.FromSeconds(8), token);
                 if (!string.IsNullOrWhiteSpace(df))
@@ -7496,7 +7507,7 @@ namespace SRFlasher.ViewModels
             try
             {
                 var adb = ToolPathResolver.GetToolPath("adb");
-                var output = await GetCombinedToolOutputAsync(adb,
+                var output = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell getprop sys.boot_completed",
                     TimeSpan.FromSeconds(10), AbortToken);
                 return (output ?? string.Empty).Trim().Contains("1");
@@ -8481,10 +8492,10 @@ namespace SRFlasher.ViewModels
                     // Two separate calls: '&&' is not a shell here, so adb would
                     // forward it as remote text and the dalvik wipe never ran.
                     var adbTool = ToolPathResolver.GetToolPath("adb");
-                    var cacheOut = await GetCombinedToolOutputAsync(adbTool,
+                    var cacheOut = await GetToolTextAsync(adbTool,
                         "-s \"" + CurrentDeviceSerial + "\" shell twrp wipe cache",
                         TimeSpan.FromMinutes(5), AbortToken);
-                    var dalvikOut = await GetCombinedToolOutputAsync(adbTool,
+                    var dalvikOut = await GetToolTextAsync(adbTool,
                         "-s \"" + CurrentDeviceSerial + "\" shell twrp wipe dalvik",
                         TimeSpan.FromMinutes(5), AbortToken);
                     var output = (cacheOut ?? "") + Environment.NewLine + (dalvikOut ?? "");
@@ -8545,7 +8556,7 @@ namespace SRFlasher.ViewModels
                 try
                 {
                     Log("[Finish] Rebooting to system via the twrp CLI...");
-                    var output = await GetCombinedToolOutputAsync(
+                    var output = await GetToolTextAsync(
                         ToolPathResolver.GetToolPath("adb"),
                         "-s \"" + CurrentDeviceSerial + "\" shell twrp reboot system",
                         TimeSpan.FromSeconds(30), AbortToken);
@@ -8660,7 +8671,7 @@ namespace SRFlasher.ViewModels
                 try
                 {
                     Log("[Wipe] twrp format data — erases userdata AND encryption keys / screen lock.");
-                    var output = await GetCombinedToolOutputAsync(
+                    var output = await GetToolTextAsync(
                         ToolPathResolver.GetToolPath("adb"),
                         "-s \"" + CurrentDeviceSerial + "\" shell twrp format data",
                         TimeSpan.FromMinutes(10), AbortToken);

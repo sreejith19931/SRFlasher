@@ -1620,6 +1620,134 @@ namespace SRFlasher.Tests
                 logging.Contains("private StreamWriter _writer") &&
                 !logging.Contains("File.AppendAllText(_logFilePath"));
 
+            // B26: one typed result, and a timeout is a third answer.
+            var timeoutRun = new SRFlasher.Utilities.ToolRun(ToolOutput.TimeoutMarker, true);
+            Check("tool run: a timeout is not a yes", !timeoutRun.Says("yes"));
+            Check("tool run: the text still reaches a string caller",
+                string.Equals((string)timeoutRun, ToolOutput.TimeoutMarker, StringComparison.Ordinal));
+            Check("tool run: a real answer is read",
+                new SRFlasher.Utilities.ToolRun("is-userspace: yes", false).Says("yes"));
+
+            // F1: the dry run names the commands and touches nothing.
+            var plan = DryRunPlan.Commands(new Dictionary<string, string>
+            {
+                { "boot", "C:\\out\\boot.img" },
+                { "dtbo", "C:\\out\\dtbo.img" },
+            });
+            CheckEqual("dry run: one command per partition", "2", plan.Count.ToString());
+            CheckEqual("dry run: the command is the real one",
+                "fastboot flash boot \"C:\\out\\boot.img\"", plan[0]);
+            Check("dry run: userdata is named as a wipe",
+                DryRunPlan.TouchesUserdata(new[] { "boot", "userdata" }));
+            Check("dry run: boot alone is not a wipe",
+                !DryRunPlan.TouchesUserdata(new[] { "boot", "dtbo" }));
+
+            // F4: a profile survives a save and a load.
+            var profile = new FlashProfile
+            {
+                Name = "Weekly",
+                Partitions = new List<string> { "boot", "dtbo" },
+                WipeData = true,
+                Vbmeta = "disabled",
+            };
+            var loaded = FlashProfile.Parse(profile.ToLine());
+            Check("profile: name, set, data mode and vbmeta survive",
+                loaded != null && loaded.Name == "Weekly" && loaded.WipeData &&
+                loaded.Vbmeta == "disabled" && loaded.Partitions.Count == 2);
+            Check("profile: a broken line is refused", FlashProfile.Parse("junk") == null);
+
+            // F5: a hash pasted from a post.
+            const string published =
+                "SHA-256: 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+            CheckEqual("hash: the value is taken out of the post",
+                "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+                PastedHash.Parse(published));
+            CheckEqual("hash: 64 characters is SHA-256", "SHA-256",
+                PastedHash.Algorithm(PastedHash.Parse(published)));
+            Check("hash: a match ignores case",
+                PastedHash.Matches(published, "2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824"));
+            Check("hash: a different file does not match",
+                !PastedHash.Matches(published, new string('0', 64)));
+            Check("hash: MD5 is called out",
+                PastedHash.WarningFor(new string('a', 32)).Contains("SHA-256"));
+            Check("hash: SHA-256 needs no warning",
+                PastedHash.WarningFor(new string('a', 64)) == null);
+
+            // F8: the command behind a log line.
+            CheckEqual("log: the command is copied from the line",
+                "fastboot flash boot boot.img",
+                LoggedCommand.Extract("12:00:01 [INFO] fastboot flash boot boot.img"));
+            Check("log: plain text gives no command",
+                LoggedCommand.Extract("12:00:01 [INFO] Wipe finished.") == null);
+
+            // F10: a damaged extraction is found.
+            Check("tools: a missing file needs repair",
+                ToolRepair.Damaged(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "nope-" + Guid.NewGuid().ToString("N")), new string('a', 64)));
+            var probe = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "srf-" + Guid.NewGuid().ToString("N") + ".bin");
+            System.IO.File.WriteAllText(probe, "abc");
+            string probeHash;
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            using (var fs = System.IO.File.OpenRead(probe))
+                probeHash = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+            Check("tools: a matching file needs no repair", !ToolRepair.Damaged(probe, probeHash));
+            Check("tools: a wrong file needs repair", ToolRepair.Damaged(probe, new string('b', 64)));
+            try { System.IO.File.Delete(probe); } catch { }
+
+            // F11: partition sizes from getvar.
+            var sizes = PartitionMap.Parse(
+                "partition-size:boot: 0x4000000\r\npartition-size:dtbo: 0x800000\r\nFAILED (remote: 'nope')\n");
+            CheckEqual("map: boot is read", "67108864", sizes["boot"].ToString());
+            CheckEqual("map: dtbo is read", "8388608", sizes["dtbo"].ToString());
+            CheckEqual("map: a size a person can read", "64 MB", PartitionMap.Human(0x4000000L));
+
+            // F2: resume from the first partition that did not land.
+            var left = ResumePlan.Remaining(new[] { "boot", "dtbo", "vendor_boot" }, new[] { "boot" });
+            Check("resume: the landed partition is skipped",
+                left != null && left.Count == 2 && left[0] == "dtbo");
+            Check("resume: nothing left means no resume",
+                ResumePlan.Remaining(new[] { "boot" }, new[] { "boot" }) == null);
+
+            // F12: a read-back verdict.
+            CheckEqual("read back: a match is a match", ReadBackVerify.Match,
+                ReadBackVerify.Judge(probeHash, probeHash));
+            CheckEqual("read back: a difference is a mismatch", ReadBackVerify.Mismatch,
+                ReadBackVerify.Judge(probeHash, new string('c', 64)));
+            CheckEqual("read back: no fetch support is not a mismatch", ReadBackVerify.Cannot,
+                ReadBackVerify.Judge(probeHash, "FAILED (remote: 'unknown command')"));
+            CheckEqual("read back: an empty answer cannot be checked", ReadBackVerify.Cannot,
+                ReadBackVerify.Judge(probeHash, ""));
+
+            // F9: the notice never says done for a failed run.
+            Check("notice: success names the end",
+                CompletionNotice.Text("SUCCESS", null).StartsWith("Flash finished"));
+            Check("notice: failure says failed",
+                CompletionNotice.Text("FAILED", "boot").StartsWith("Flash FAILED"));
+
+            // F3 / F6: a row and a redacted report.
+            var row = ReportText.Row("2026-12-01-onyx.txt",
+                "Date: 2026-12-01 20:00\r\nDevice: onyx\r\nROM: Neoteric 5.0\r\nResult: SUCCESS\r\nDuration: 6 min\r\n");
+            Check("history: a row carries date, device, rom and result",
+                row != null && row.Date.StartsWith("2026-12-01") && row.Device == "onyx" &&
+                row.Outcome == "SUCCESS" && row.Summary().Contains("Neoteric"));
+            Check("history: a file with no report gives no row",
+                ReportText.Row("x.txt", "hello") == null);
+            var redacted = ReportText.Redact(
+                "Serial: 304018ed call 987654321012345 and fastboot -s 304018ed flash boot");
+            Check("support: the serial and the long number are hidden",
+                redacted.Contains("Serial: ***") && !redacted.Contains("987654321012345") &&
+                !redacted.Contains("fastboot -s 304018ed"));
+
+            // F14: the strings live in the resource file.
+            var resx = Source("SRFlasher/Properties/Resources.resx") ?? "";
+            var missingStrings = new[]
+            {
+                "Feature_Simulate", "Feature_History", "Feature_Profile", "Feature_PastedHash",
+                "Feature_SupportReport", "Feature_CopyCommand", "Feature_PartitionMap", "Feature_ToolRepair"
+            }.Where(n => !resx.Contains("\"" + n + "\"")).ToList();
+            Check("resx: the feature strings are named" +
+                  (missingStrings.Count > 0 ? " (" + string.Join(", ", missingStrings) + ")" : ""),
+                missingStrings.Count == 0);
+
             // The unsigned notice is the release's own words.
             var release = Source(".github/workflows/release.yml") ?? "";
             Check("release: the notes say the exe is unsigned",

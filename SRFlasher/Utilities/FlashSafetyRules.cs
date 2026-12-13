@@ -11,6 +11,30 @@ namespace SRFlasher.Utilities
     /// answer: unknown and no are different answers, and a caller must not
     /// read one as the other.
     /// </summary>
+    /// <summary>
+    /// The result of one tool run. A timeout is a third answer, never a "no":
+    /// callers that judge output read <see cref="TimedOut"/> instead of
+    /// testing for a word in the text.
+    /// </summary>
+    internal sealed class ToolRun
+    {
+        internal string Text { get; }
+        internal bool TimedOut { get; }
+        internal int ExitCode { get; }
+
+        internal ToolRun(string text, bool timedOut, int exitCode = 0)
+        {
+            Text = text ?? string.Empty;
+            TimedOut = timedOut;
+            ExitCode = exitCode;
+        }
+
+        internal bool Says(string word) => !TimedOut && ToolOutput.Says(Text, word);
+
+        public static implicit operator string(ToolRun run) => run == null ? string.Empty : run.Text;
+        public override string ToString() => Text;
+    }
+
     internal static class ToolOutput
     {
         internal const string TimeoutMarker = "[TIMEOUT]";

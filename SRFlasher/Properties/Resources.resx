@@ -114,4 +114,34 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="Feature_Simulate" xml:space="preserve">
+    <value>Simulate this flash: every check, the full plan and the exact commands. Nothing is written.</value>
+  </data>
+  <data name="Feature_History" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="Feature_HistoryEmpty" xml:space="preserve">
+    <value>No saved reports yet. Each finished flash writes one.</value>
+  </data>
+  <data name="Feature_Profile" xml:space="preserve">
+    <value>Profile</value>
+  </data>
+  <data name="Feature_PastedHash" xml:space="preserve">
+    <value>Published hash (SHA-256)</value>
+  </data>
+  <data name="Feature_PastedHashBad" xml:space="preserve">
+    <value>That is not a hash. Paste the SHA-256 the ROM author published.</value>
+  </data>
+  <data name="Feature_SupportReport" xml:space="preserve">
+    <value>Build a support report</value>
+  </data>
+  <data name="Feature_CopyCommand" xml:space="preserve">
+    <value>Copy the command</value>
+  </data>
+  <data name="Feature_PartitionMap" xml:space="preserve">
+    <value>Partition map</value>
+  </data>
+  <data name="Feature_ToolRepair" xml:space="preserve">
+    <value>Re-extract the bundled tools</value>
+  </data>
 </root>

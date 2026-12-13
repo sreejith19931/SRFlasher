@@ -386,10 +386,12 @@ namespace SRFlasher.ViewModels
                 var slotTag = IsAbDevice && !string.IsNullOrEmpty(slot) ? "-" + slot : "";
                 var local = System.IO.Path.Combine(dir, part + "-backup-" + stamp + slotTag + ".img");
                 Log("[Backup] Reading " + part + suffix + " on the device ...");
-                var dd = await GetCombinedToolOutputAsync(adb,
+                var ddRun = await GetCombinedToolOutputAsync(adb,
                     "-s \"" + serial + "\" shell dd if=\"" + dev + "\" of=\"" + remote + "\" bs=4194304",
                     TimeSpan.FromMinutes(4), AbortToken);
-                var ddOk = !string.IsNullOrWhiteSpace(dd) &&
+                var dd = ddRun.Text;
+                // A timeout is not a failed copy: the phone may still be reading.
+                var ddOk = !ddRun.TimedOut && !string.IsNullOrWhiteSpace(dd) &&
                     (dd.Contains("records in") || dd.Contains("bytes copied") || dd.Contains("bytes transferred"));
                 if (!ddOk)
                 {
@@ -1139,7 +1141,7 @@ namespace SRFlasher.ViewModels
 
             var adb = ToolPathResolver.GetToolPath("adb");
             Log("[Root] Looking for a " + app.Name + " app on the phone (one full package scan)...");
-            var dump = await GetCombinedToolOutputAsync(adb,
+            var dump = await GetToolTextAsync(adb,
                 "-s \"" + CurrentDeviceSerial + "\" shell dumpsys package",
                 TimeSpan.FromSeconds(60), AbortToken);
             var hit = ManagerApps.FindManagerInDumpsys(app, dump, RememberedManagerPackage(app.Name));
@@ -1210,7 +1212,7 @@ namespace SRFlasher.ViewModels
             Log("[✓] APK downloaded to " + apkPath);
 
             Log("[Root] Installing on the phone (adb install)...");
-            var install = await GetCombinedToolOutputAsync(adb,
+            var install = await GetToolTextAsync(adb,
                 "-s \"" + CurrentDeviceSerial + "\" install -r \"" + apkPath + "\"",
                 TimeSpan.FromMinutes(4), AbortToken);
             var installOut = (install ?? "").Trim();
@@ -1218,7 +1220,7 @@ namespace SRFlasher.ViewModels
             {
                 // Re-scan: a spoofed build landed under a NEW random package
                 // name — the versionName's "spoofed" marker identifies it.
-                var afterDump = await GetCombinedToolOutputAsync(adb,
+                var afterDump = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell dumpsys package",
                     TimeSpan.FromSeconds(60), AbortToken);
                 var afterHit = ManagerApps.FindManagerInDumpsys(app, afterDump, RememberedManagerPackage(app.Name));
@@ -1253,7 +1255,7 @@ namespace SRFlasher.ViewModels
             if (IsFlashing) return;
             var adb = ToolPathResolver.GetToolPath("adb");
             Log("[Wi-Fi] Pairing with " + pairAddress + " ...");
-            var pairOut = (await GetCombinedToolOutputAsync(adb,
+            var pairOut = (await GetToolTextAsync(adb,
                 "pair \"" + pairAddress + "\" \"" + pairCode + "\"",
                 TimeSpan.FromSeconds(20), AbortToken) ?? "").Trim();
             if (pairOut.IndexOf("Successfully paired", StringComparison.OrdinalIgnoreCase) < 0 &&
@@ -1268,7 +1270,7 @@ namespace SRFlasher.ViewModels
             Log("[✓] Paired with the phone.");
 
             Log("[Wi-Fi] Connecting to " + connectAddress + " ...");
-            var connectOut = (await GetCombinedToolOutputAsync(adb,
+            var connectOut = (await GetToolTextAsync(adb,
                 "connect \"" + connectAddress + "\"",
                 TimeSpan.FromSeconds(20), AbortToken) ?? "").Trim();
             var connected = connectOut.IndexOf("connected to", StringComparison.OrdinalIgnoreCase) >= 0 &&
@@ -1433,9 +1435,9 @@ namespace SRFlasher.ViewModels
             var serial = CurrentDeviceSerial;
 
             // Root check: no uid=0, no readback.
-            var id = await GetCombinedToolOutputAsync(adb,
+            var idRun = await GetCombinedToolOutputAsync(adb,
                 "-s \"" + serial + "\" shell su -c id", TimeSpan.FromSeconds(15), AbortToken);
-            if (!id.Contains("uid=0"))
+            if (!idRun.Says("uid=0"))
             {
                 Log("[Root] The bootloader won't hand out partitions (no fetch support) and the phone has no usable root, " +
                     "so the image cannot be copied off the phone. Extract " + partition +
@@ -1449,7 +1451,7 @@ namespace SRFlasher.ViewModels
             if (slot == "a" || slot == "b") wanted.Add(partition + "_" + slot);
             wanted.Add(partition);
 
-            var ls = await GetCombinedToolOutputAsync(adb,
+            var ls = await GetToolTextAsync(adb,
                 "-s \"" + serial + "\" shell su -c 'ls /dev/block/bootdevice/by-name'",
                 TimeSpan.FromSeconds(20), AbortToken);
             var listed = (ls ?? "").Split(new[] { '\r', '\n', ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -1474,14 +1476,14 @@ namespace SRFlasher.ViewModels
 
             Log("[Root] The bootloader refuses 'fetch' — reading " + node +
                 " back with root instead (this is the image the phone boots today)...");
-            var dd = await GetCombinedToolOutputAsync(adb,
+            var dd = await GetToolTextAsync(adb,
                 "-s \"" + serial + "\" shell su -c 'dd if=/dev/block/bootdevice/by-name/" + node +
                 " of=" + tmp + "'", TimeSpan.FromMinutes(8), AbortToken);
             await GetCombinedToolOutputAsync(adb,
                 "-s \"" + serial + "\" shell su -c 'chmod 644 " + tmp + "'",
                 TimeSpan.FromSeconds(15), AbortToken);
 
-            var pull = await GetCombinedToolOutputAsync(adb,
+            var pull = await GetToolTextAsync(adb,
                 "-s \"" + serial + "\" pull " + tmp + " \"" + file + "\"",
                 TimeSpan.FromMinutes(8), AbortToken);
             await GetCombinedToolOutputAsync(adb,
@@ -1633,7 +1635,7 @@ namespace SRFlasher.ViewModels
             try
             {
                 var adb = ToolPathResolver.GetToolPath("adb");
-                var outp = await GetCombinedToolOutputAsync(adb,
+                var outp = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell uname -r",
                     TimeSpan.FromSeconds(15), AbortToken);
                 var raw = (outp ?? "").Trim()
@@ -1989,7 +1991,7 @@ namespace SRFlasher.ViewModels
             var app = ManagerApps.ByName(managerName);
             if (app == null) return null;
             var adb = ToolPathResolver.GetToolPath("adb");
-            var dump = await GetCombinedToolOutputAsync(adb,
+            var dump = await GetToolTextAsync(adb,
                 "-s \"" + CurrentDeviceSerial + "\" shell dumpsys package",
                 TimeSpan.FromSeconds(60), AbortToken);
             var pkg = ManagerApps.FindManagerInDumpsys(app, dump, RememberedManagerPackage(app.Name))?.Package;
@@ -2001,7 +2003,7 @@ namespace SRFlasher.ViewModels
                 return null;
             }
             Log("[Root] Opening " + app.Name + " on the phone (" + pkg + ")...");
-            var launch = await GetCombinedToolOutputAsync(adb,
+            var launch = await GetToolTextAsync(adb,
                 "-s \"" + CurrentDeviceSerial + "\" shell monkey -p " + pkg +
                 " -c android.intent.category.LAUNCHER 1",
                 TimeSpan.FromSeconds(30), AbortToken);
@@ -2027,7 +2029,7 @@ namespace SRFlasher.ViewModels
             var adb = ToolPathResolver.GetToolPath("adb");
             var remote = "/storage/emulated/0/Download/" + System.IO.Path.GetFileName(stock);
             Log("[Root] Pushing " + System.IO.Path.GetFileName(stock) + " to the phone's Download folder...");
-            var push = await GetCombinedToolOutputAsync(adb,
+            var push = await GetToolTextAsync(adb,
                 "-s \"" + CurrentDeviceSerial + "\" push \"" + stock + "\" \"" + remote + "\"",
                 TimeSpan.FromMinutes(4), AbortToken);
             if ((push ?? "").IndexOf("file pushed", StringComparison.OrdinalIgnoreCase) < 0 &&
@@ -2055,7 +2057,7 @@ namespace SRFlasher.ViewModels
             for (var attempt = 1; attempt <= 4 && remoteName == null; attempt++)
             {
                 if (attempt > 1) await System.Threading.Tasks.Task.Delay(3000, AbortToken);
-                var listing = await GetCombinedToolOutputAsync(adb,
+                var listing = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell ls -t /storage/emulated/0/Download",
                     TimeSpan.FromSeconds(30), AbortToken);
                 foreach (var rawLine in (listing ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
@@ -2086,7 +2088,7 @@ namespace SRFlasher.ViewModels
             Directory.CreateDirectory(localDir);
             var localPath = System.IO.Path.Combine(localDir, remoteName);
             Log("[Root] Found patched image: " + remoteName + " — pulling it to the PC...");
-            var pull = await GetCombinedToolOutputAsync(adb,
+            var pull = await GetToolTextAsync(adb,
                 "-s \"" + CurrentDeviceSerial + "\" pull \"/storage/emulated/0/Download/" + remoteName + "\" \"" + localPath + "\"",
                 TimeSpan.FromMinutes(4), AbortToken);
             if (!File.Exists(localPath) || new FileInfo(localPath).Length < 512)
@@ -2135,7 +2137,7 @@ namespace SRFlasher.ViewModels
             if (IsFlashing || !DeviceConnected || !IsModeAdb) return;
             Log("[Root] Checking root on the phone (su -> uid 0)...");
             var adb = ToolPathResolver.GetToolPath("adb");
-            var id = await GetCombinedToolOutputAsync(adb,
+            var id = await GetToolTextAsync(adb,
                 "-s \"" + CurrentDeviceSerial + "\" shell su -c id",
                 TimeSpan.FromSeconds(20), AbortToken);
             var idOut = (id ?? "").Trim();
@@ -2146,7 +2148,7 @@ namespace SRFlasher.ViewModels
                 // fully ACTIVE while `su` is missing from the shell. Before
                 // declaring failure, look for a root manager's package on the
                 // phone (exact, renamed or spoofed names all count).
-                var dump = await GetCombinedToolOutputAsync(adb,
+                var dump = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell dumpsys package",
                     TimeSpan.FromSeconds(60), AbortToken);
                 var managerHit = "";
@@ -2190,12 +2192,12 @@ namespace SRFlasher.ViewModels
             }
 
             // uid 0 confirmed — identify the manager for a friendlier answer.
-            var mgr = await GetCombinedToolOutputAsync(adb,
+            var mgr = await GetToolTextAsync(adb,
                 "-s \"" + CurrentDeviceSerial + "\" shell su -c magisk -v",
                 TimeSpan.FromSeconds(15), AbortToken);
             if (!(mgr ?? "").Trim().ToLowerInvariant().Contains("magisk"))
             {
-                mgr = await GetCombinedToolOutputAsync(adb,
+                mgr = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell su -c ksud -V",
                     TimeSpan.FromSeconds(15), AbortToken);
             }
@@ -2277,7 +2279,7 @@ namespace SRFlasher.ViewModels
             try
             {
                 Log("[Rescue] Rebooting to fastbootd (userspace fastboot for dynamic partitions)...");
-                var output = await GetCombinedToolOutputAsync(
+                var output = await GetToolTextAsync(
                     ToolPathResolver.GetToolPath("adb"),
                     "-s \"" + CurrentDeviceSerial + "\" reboot fastbootd",
                     TimeSpan.FromSeconds(30), AbortToken);
@@ -2324,13 +2326,13 @@ namespace SRFlasher.ViewModels
                 // chance to fail silently mid-write.
                 var bootDev = "/dev/block/by-name/boot" +
                     (_currentActiveSlot != null ? "_" + _currentActiveSlot.Trim().TrimStart('_').ToLowerInvariant() : "");
-                var sizeOut = await GetCombinedToolOutputAsync(
+                var sizeOut = await GetToolTextAsync(
                     ToolPathResolver.GetToolPath("adb"),
                     "-s \"" + CurrentDeviceSerial + "\" shell stat -c %s " + bootDev,
                     TimeSpan.FromSeconds(15), AbortToken);
                 long bootBytes = 0;
                 long.TryParse((sizeOut ?? "").Trim(), out bootBytes);
-                var dfOut = await GetCombinedToolOutputAsync(
+                var dfOut = await GetToolTextAsync(
                     ToolPathResolver.GetToolPath("adb"),
                     "-s \"" + CurrentDeviceSerial + "\" shell df -B1 /sdcard",
                     TimeSpan.FromSeconds(15), AbortToken);
@@ -2356,7 +2358,7 @@ namespace SRFlasher.ViewModels
                 }
 
                 Log("[Backup] twrp backup B " + name + " (boot image -> /sdcard)...");
-                var output = await GetCombinedToolOutputAsync(
+                var output = await GetToolTextAsync(
                     ToolPathResolver.GetToolPath("adb"),
                     "-s \"" + CurrentDeviceSerial + "\" shell twrp backup B " + name,
                     TimeSpan.FromMinutes(15), AbortToken);
@@ -2367,13 +2369,12 @@ namespace SRFlasher.ViewModels
                 {
                     // 2.4: verify the backup actually landed with real content
                     // (TWRP stores the boot image as boot.img.emmc.win).
-                    var verify = await GetCombinedToolOutputAsync(
+                    var verifyRun = await GetCombinedToolOutputAsync(
                         ToolPathResolver.GetToolPath("adb"),
                         "-s \"" + CurrentDeviceSerial + "\" shell ls -l /sdcard/TWRP/BACKUPS/*/SRF-boot-" +
                         name.Substring(9) + "/",
                         TimeSpan.FromSeconds(20), AbortToken);
-                    var verified = !string.IsNullOrWhiteSpace(verify) &&
-                        verify.Contains("boot.img.emmc.win");
+                    var verified = verifyRun.Says("boot.img.emmc.win") && !verifyRun.TimedOut;
                     if (verified)
                     {
                         Log("[✓] Boot backup '" + name + "' saved on the device and verified (TWRP/BACKUPS).");
@@ -2422,7 +2423,7 @@ namespace SRFlasher.ViewModels
             {
                 var adb = ToolPathResolver.GetToolPath("adb");
                 Log("[Backup] Looking for the newest SRF-boot backup on the device...");
-                var listing = await GetCombinedToolOutputAsync(adb,
+                var listing = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell ls /sdcard/TWRP/BACKUPS/*/",
                     TimeSpan.FromSeconds(20), AbortToken);
                 var candidates = (listing ?? "")
@@ -2447,7 +2448,7 @@ namespace SRFlasher.ViewModels
                     return;
                 }
                 Log("[Backup] Restoring '" + name + "' via the twrp CLI...");
-                var output = await GetCombinedToolOutputAsync(adb,
+                var output = await GetToolTextAsync(adb,
                     "-s \"" + CurrentDeviceSerial + "\" shell twrp restore " + name,
                     TimeSpan.FromMinutes(15), AbortToken);
                 var oLower = (output ?? "").ToLowerInvariant();
