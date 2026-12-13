@@ -1839,6 +1839,34 @@ namespace SRFlasher.Tests
             Check("F14: the resource file has the feature strings",
                 featureResx.Split('\n').Count(l => l.Contains("<data name=\"Feature_")) >= 18);
 
+            // U5: no motion when Windows or the switch says so.
+            var motionUi = (Source("SRFlasher/MainWindow.xaml") ?? "");
+            var vmMain = Source("SRFlasher/ViewModels/MainWindowViewModel.cs") ?? "";
+            Check("U5: toasts, page slide and progress obey one motion gate",
+                motionUi.Split('\n').Count(l => l.Contains("{Binding MotionAllowed}")) >= 3 &&
+                motionUi.Contains("public bool MotionAllowed") == false &&
+                (Source("SRFlasher/ViewModels/MainWindowViewModel.Features.cs") ?? "").Contains("public bool MotionAllowed => Motion.Enabled;") &&
+                vmMain.Contains("!System.Windows.SystemParameters.ClientAreaAnimation") &&
+                vmMain.Contains("IsChecked=\"{Binding ReduceMotion") == false);
+            Check("U5: the Reduce motion switch is on the settings page",
+                motionUi.Contains("IsChecked=\"{Binding ReduceMotion, Mode=TwoWay}\""));
+
+            // U17: a High Contrast set built only from Windows colours.
+            var hc = Source("SRFlasher/Themes/HighContrastTheme.xaml") ?? "";
+            var dark = Source("SRFlasher/Themes/DarkTheme.xaml") ?? "";
+            var themeCode = Source("SRFlasher/Services/ThemeManager.cs") ?? "";
+            Check("U17: High Contrast follows the Windows colours",
+                hc.Length > 0 && !hc.Contains("#") &&
+                hc.Contains("{x:Static SystemColors.") &&
+                themeCode.Contains("SystemParameters.HighContrast") &&
+                themeCode.Contains("Themes/HighContrastTheme.xaml") &&
+                motionUi.Contains("Tag=\"HighContrast\"") &&
+                motionUi.Contains("Content=\"HIGH CONTRAST\""));
+            Check("U17: every theme colour has a High Contrast value",
+                System.Text.RegularExpressions.Regex.Matches(dark, "x:Key=\"([^\"]+)\"")
+                    .Cast<System.Text.RegularExpressions.Match>()
+                    .All(m => hc.Contains("x:Key=\"" + m.Groups[1].Value + "\"")));
+
             // F2 / F12: the code exists and says it needs a phone.
             var features = Source("SRFlasher/ViewModels/MainWindowViewModel.Features.cs") ?? "";
             Check("resume: the saved plan is read and trimmed",

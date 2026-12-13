@@ -17,7 +17,8 @@ namespace SRFlasher.Services
             Auto,      // Follow system theme
             Light,
             Dark,
-            Oled       // True-black variant of Dark
+            Oled,      // True-black variant of Dark
+            HighContrast // Follows the Windows High Contrast colours
         }
 
         private ThemeMode _currentTheme = ThemeMode.Auto;
@@ -84,6 +85,10 @@ namespace SRFlasher.Services
                     effectiveTheme = GetSystemTheme();
                 }
 
+                // U17: High Contrast wins over every other choice.
+                if (SystemParameters.HighContrast)
+                    effectiveTheme = ThemeMode.HighContrast;
+
                 EffectiveTheme = effectiveTheme;
 
                 string themeUri;
@@ -91,6 +96,9 @@ namespace SRFlasher.Services
                 {
                     case ThemeMode.Light:
                         themeUri = "pack://application:,,,/Themes/LightTheme.xaml";
+                        break;
+                    case ThemeMode.HighContrast:
+                        themeUri = "pack://application:,,,/Themes/HighContrastTheme.xaml";
                         break;
                     case ThemeMode.Oled:
                         themeUri = "pack://application:,,,/Themes/OledTheme.xaml";
@@ -202,7 +210,8 @@ namespace SRFlasher.Services
             if (_currentTheme != ThemeMode.Auto)
                 return;
 
-            var systemTheme = GetSystemTheme();
+            // U17: a High Contrast switch must be seen at once.
+            var systemTheme = SystemParameters.HighContrast ? ThemeMode.HighContrast : GetSystemTheme();
             if (systemTheme == EffectiveTheme)
                 return;
 

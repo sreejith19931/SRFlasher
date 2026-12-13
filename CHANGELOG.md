@@ -15,6 +15,8 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 ### Audit pass, 13 December 2026
 
 #### Added
+- High Contrast theme built from the Windows colours, picked by itself.
+- Reduce motion switch on SETTINGS; Windows sets it first.
 - History page lists the saved reports and opens one.
 - Profiles save, load and delete a named set of choices.
 - A pasted SHA-256 is checked against the picked file.

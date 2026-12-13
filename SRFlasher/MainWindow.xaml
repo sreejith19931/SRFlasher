@@ -767,18 +767,23 @@
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding DeviceConnected}" Value="True">
-                    <DataTrigger.EnterActions>
+                <!-- U5: the LED blinks only when motion is allowed. -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding DeviceConnected}" Value="True"/>
+                        <Condition Binding="{Binding MotionAllowed}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <MultiDataTrigger.EnterActions>
                         <BeginStoryboard x:Name="LedBlink">
                             <Storyboard RepeatBehavior="Forever" AutoReverse="True">
                                 <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:1.2"/>
                             </Storyboard>
                         </BeginStoryboard>
-                    </DataTrigger.EnterActions>
-                    <DataTrigger.ExitActions>
+                    </MultiDataTrigger.EnterActions>
+                    <MultiDataTrigger.ExitActions>
                         <StopStoryboard BeginStoryboardName="LedBlink"/>
-                    </DataTrigger.ExitActions>
-                </DataTrigger>
+                    </MultiDataTrigger.ExitActions>
+                </MultiDataTrigger>
                 <DataTrigger Binding="{Binding DeviceConnected}" Value="False">
                     <Setter Property="Fill" Value="{DynamicResource BorderMedium}"/>
                     <Setter Property="Effect" Value="{x:Null}"/>
@@ -2769,6 +2774,9 @@
                                         <RadioButton Content="OLED" GroupName="ThemeChip" Style="{StaticResource ChipRadio}"
                                                      IsChecked="{Binding IsThemeOled, Mode=TwoWay}" Click="ThemeChip_Click" Tag="Oled"
                                                      ToolTip="True black — ideal for OLED panels and dark rooms"/>
+                                        <RadioButton Content="HIGH CONTRAST" GroupName="ThemeChip" Style="{StaticResource ChipRadio}"
+                                                     IsChecked="{Binding IsThemeHighContrast, Mode=TwoWay}" Click="ThemeChip_Click" Tag="HighContrast"
+                                                     ToolTip="Follows the Windows High Contrast colours"/>
                                         <RadioButton Content="AUTO (WINDOWS)" GroupName="ThemeChip" Style="{StaticResource ChipRadio}"
                                                      IsChecked="{Binding IsThemeAuto, Mode=TwoWay}" Click="ThemeChip_Click" Tag="Auto"
                                                      ToolTip="Follow the Windows light/dark setting live"/>
@@ -2782,7 +2790,7 @@
                                               IsChecked="{Binding ReduceMotion, Mode=TwoWay}"
                                               ToolTip="Buttons and switches stay instant. Windows' own 'Animate controls' setting is honoured too.">
                                         <CheckBox.Content>
-                                            <TextBlock Text="Reduce motion — skip the entrance fades and completion pop"
+                                            <TextBlock Text="Reduce motion — no fades, no sliding toasts, no progress sweep"
                                                        TextWrapping="Wrap"/>
                                         </CheckBox.Content>
                                     </CheckBox>
@@ -3510,9 +3518,13 @@
                                                         <Style TargetType="Border">
                                                             <Setter Property="Visibility" Value="Hidden"/>
                                                             <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsFlashing}" Value="True">
+                                                                <MultiDataTrigger>
+                                                                <MultiDataTrigger.Conditions>
+                                                                    <Condition Binding="{Binding IsFlashing}" Value="True"/>
+                                                                    <Condition Binding="{Binding MotionAllowed}" Value="True"/>
+                                                                </MultiDataTrigger.Conditions>
                                                                     <Setter Property="Visibility" Value="Visible"/>
-                                                                    <DataTrigger.EnterActions>
+                                                                    <MultiDataTrigger.EnterActions>
                                                                         <BeginStoryboard x:Name="ShineStoryboard">
                                                                             <Storyboard RepeatBehavior="Forever">
                                                                                 <DoubleAnimation Storyboard.TargetProperty="(Border.Background).(LinearGradientBrush.GradientStops)[0].Offset"
@@ -3523,11 +3535,11 @@
                                                                                                  From="-0.2" To="1.8" Duration="0:0:1.3"/>
                                                                             </Storyboard>
                                                                             </BeginStoryboard>
-                                                                            </DataTrigger.EnterActions>
-                                                                    <DataTrigger.ExitActions>
+                                                                            </MultiDataTrigger.EnterActions>
+                                                                    <MultiDataTrigger.ExitActions>
                                                                         <StopStoryboard BeginStoryboardName="ShineStoryboard"/>
-                                                                    </DataTrigger.ExitActions>
-                                                                </DataTrigger>
+                                                                    </MultiDataTrigger.ExitActions>
+                                                                </MultiDataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Border.Style>
@@ -3543,7 +3555,11 @@
                                         </Grid>
                                     </Border>
                                     <ControlTemplate.Triggers>
-                                        <Trigger Property="IsIndeterminate" Value="True">
+                                        <MultiTrigger>
+                                        <MultiTrigger.Conditions>
+                                            <Condition Property="IsIndeterminate" Value="True"/>
+                                            <Condition Binding="{Binding MotionAllowed}" Value="True"/>
+                                        </MultiTrigger.Conditions>
                                             <Setter TargetName="PART_Indicator" Property="Width" Value="110"/>
                                             <Setter TargetName="PART_Indicator" Property="HorizontalAlignment" Value="Center"/>
                                             <Setter TargetName="PART_Indicator" Property="Background">
@@ -3555,7 +3571,7 @@
                                                     </LinearGradientBrush>
                                                 </Setter.Value>
                                             </Setter>
-                                            <Trigger.EnterActions>
+                                            <MultiTrigger.EnterActions>
                                                 <BeginStoryboard>
                                                     <Storyboard RepeatBehavior="Forever">
                                                         <DoubleAnimation Storyboard.TargetName="PART_Indicator"
@@ -3563,8 +3579,8 @@
                                                                          From="1" To="0.65" Duration="0:0:0.7" AutoReverse="True"/>
                                                     </Storyboard>
                                                 </BeginStoryboard>
-                                            </Trigger.EnterActions>
-                                        </Trigger>
+                                            </MultiTrigger.EnterActions>
+                                        </MultiTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </ProgressBar.Template>

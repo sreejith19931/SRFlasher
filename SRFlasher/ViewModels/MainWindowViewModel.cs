@@ -4005,6 +4005,7 @@ namespace SRFlasher.ViewModels
                 OnPropertyChanged(nameof(IsThemeDark));
                 OnPropertyChanged(nameof(IsThemeLight));
                 OnPropertyChanged(nameof(IsThemeOled));
+                OnPropertyChanged(nameof(IsThemeHighContrast));
                 OnPropertyChanged(nameof(IsThemeAuto));
                 OnPropertyChanged(nameof(AboutLogoPath));
             };
@@ -4066,7 +4067,13 @@ namespace SRFlasher.ViewModels
             catch { _backupBeforeCleanFlash = true; }
             try { _batteryThreshold = Math.Max(0, Math.Min(90, Properties.Settings.Default.BatteryThreshold)); } catch { }
             try { _logRetentionDays = Math.Max(7, Math.Min(365, Properties.Settings.Default.LogRetentionDays)); } catch { }
-            try { Utilities.Motion.ReduceMotion = Properties.Settings.Default.ReduceMotion; } catch { }
+            // U5: Windows' own animation setting is the default; the switch can add to it.
+            try
+            {
+                Utilities.Motion.ReduceMotion = Properties.Settings.Default.ReduceMotion ||
+                    !System.Windows.SystemParameters.ClientAreaAnimation;
+            }
+            catch { }
             // FIX: sync the persisted battery gate into FlashService — before this,
             // a saved threshold above 30% was silently ignored until the user
             // touched the slider again.

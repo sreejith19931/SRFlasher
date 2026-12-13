@@ -1,0 +1,41 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- U17: the High Contrast set. Every colour here comes from the
+         Windows system colours, so no brand colour is drawn. -->
+    <SolidColorBrush x:Key="AccentRed" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="AccentRed2" Color="{x:Static SystemColors.HighlightColor}"/>
+    <Color x:Key="AccentRed2Color">{x:Static SystemColors.HighlightColor}</Color>
+    <Color x:Key="AccentRedColor">{x:Static SystemColors.HighlightColor}</Color>
+    <SolidColorBrush x:Key="AccentRedGrad" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="ActionBlue" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="BorderMedium" Color="{x:Static SystemColors.WindowFrameColor}"/>
+    <SolidColorBrush x:Key="BtnDisabledBg" Color="{x:Static SystemColors.WindowColor}"/>
+    <SolidColorBrush x:Key="BtnDisabledFg" Color="{x:Static SystemColors.WindowTextColor}"/>
+    <SolidColorBrush x:Key="ChipCheckedBg" Color="{x:Static SystemColors.WindowColor}"/>
+    <SolidColorBrush x:Key="ControlInputBg" Color="{x:Static SystemColors.WindowColor}"/>
+    <SolidColorBrush x:Key="DangerBg" Color="{x:Static SystemColors.WindowColor}"/>
+    <SolidColorBrush x:Key="DangerFg" Color="{x:Static SystemColors.WindowTextColor}"/>
+    <SolidColorBrush x:Key="DangerRed" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="DangerTintBg" Color="{x:Static SystemColors.WindowColor}"/>
+    <SolidColorBrush x:Key="DangerTintBorder" Color="{x:Static SystemColors.WindowFrameColor}"/>
+    <SolidColorBrush x:Key="HoverVeilSoft" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="HoverVeilStrong" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="InstructionBoxBg" Color="{x:Static SystemColors.WindowColor}"/>
+    <SolidColorBrush x:Key="LogErrorBrush" Color="{x:Static SystemColors.WindowTextColor}"/>
+    <SolidColorBrush x:Key="LogSuccessBrush" Color="{x:Static SystemColors.WindowTextColor}"/>
+    <SolidColorBrush x:Key="LogWarningBrush" Color="{x:Static SystemColors.WindowTextColor}"/>
+    <SolidColorBrush x:Key="PanelBackground" Color="{x:Static SystemColors.WindowColor}"/>
+    <SolidColorBrush x:Key="ScrollThumb" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="SuccessGrad" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="SuccessGreen" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="SuccessGreen2" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="SuccessMint" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="SuccessTintBg" Color="{x:Static SystemColors.WindowColor}"/>
+    <SolidColorBrush x:Key="SuccessTintBorder" Color="{x:Static SystemColors.WindowFrameColor}"/>
+    <SolidColorBrush x:Key="TabAccentBrush" Color="{x:Static SystemColors.HighlightColor}"/>
+    <Color x:Key="TabAccentColor">{x:Static SystemColors.HighlightColor}</Color>
+    <SolidColorBrush x:Key="TextPrimary" Color="{x:Static SystemColors.WindowTextColor}"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="{x:Static SystemColors.WindowTextColor}"/>
+    <SolidColorBrush x:Key="WarningAmber" Color="{x:Static SystemColors.HighlightColor}"/>
+    <SolidColorBrush x:Key="WindowBackground" Color="{x:Static SystemColors.WindowColor}"/>
+</ResourceDictionary>

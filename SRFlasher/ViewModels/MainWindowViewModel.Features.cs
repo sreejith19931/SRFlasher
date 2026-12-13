@@ -163,6 +163,16 @@ namespace SRFlasher.ViewModels
             return LoggedCommand.Extract(line);
         }
 
+        /// <summary>U5: motion is allowed only when Windows and the switch agree.</summary>
+        public bool MotionAllowed => Motion.Enabled;
+
+        /// <summary>U17: the High Contrast chip state.</summary>
+        public bool IsThemeHighContrast
+        {
+            get => Services.ThemeManager.Instance.CurrentTheme == Services.ThemeManager.ThemeMode.HighContrast;
+            set { if (value) SetTheme("HighContrast"); }
+        }
+
         // ---------------------------------------------------------------- F4
 
         /// <summary>F4: the named partition sets the user saved.</summary>
