@@ -1496,11 +1496,24 @@
                                          disabled puzzle; adding the file is the job. -->
                                     <Grid Grid.Row="4" Grid.ColumnSpan="2" Margin="0,24,0,0"
                                           Visibility="{Binding RomFileStagedVisibility}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <!-- F1: a dry run does every check and shows the
+                                             commands; nothing is written. -->
+                                        <CheckBox x:Name="ChkDryRun" Grid.Row="0" Margin="2,0,0,10"
+                                                  Content="Dry run first — show the commands, write nothing"
+                                                  IsChecked="{Binding DryRunOnly, Mode=TwoWay}"
+                                                  Foreground="{DynamicResource TextPrimary}"
+                                                  AutomationProperties.Name="Dry run only"/>
+                                        <TextBlock Grid.Row="0" Text="The plan and the exact fastboot commands are listed; the phone is not touched."
+                                                   Style="{StaticResource TextCaption}" Margin="24,22,0,0"/>
                                         <!-- One-click install: a single primary action. Manual
                                              bootloader reboots live on ADDITIONAL FILES (BOOTLOADER
                                              chip → FINISH &amp; REBOOT). While disabled it is
                                              greyed out and states WHY on the button itself. -->
-                                        <Button x:Name="BtnFlash" Style="{StaticResource InstallButton}" IsEnabled="{Binding FlashEnabled}" Click="BtnFlash_Click"
+                                        <Button x:Name="BtnFlash" Grid.Row="1" Style="{StaticResource InstallButton}" IsEnabled="{Binding FlashEnabled}" Click="BtnFlash_Click"
                                                 AutomationProperties.Name="Flash the selected ROM">
                                             <StackPanel>
                                                 <TextBlock HorizontalAlignment="Center">
@@ -1966,6 +1979,13 @@
                                         BorderBrush="{DynamicResource SuccessTintBorder}" BorderThickness="1"
                                         Visibility="{Binding RecoveryBackupVisibility}">
                                     <StackPanel>
+                                        <!-- F7: off by default; the boot chain is copied to
+                                             the PC before the first write when it is on. -->
+                                        <CheckBox x:Name="ChkSnapshotBeforeFlash" Content="Save the boot chain to the PC before the first write"
+                                                  Margin="0,0,0,8" IsChecked="{Binding SnapshotBeforeFlash, Mode=TwoWay}"
+                                                  Foreground="{DynamicResource TextPrimary}"
+                                                  ToolTip="Copies every boot-chain partition to the PC backups folder before anything is written."
+                                                  AutomationProperties.Name="Snapshot the boot chain before flashing"/>
                                         <TextBlock Text="{Binding RecoveryBackupText}" FontSize="10"
                                                    Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
                                         <Button x:Name="BtnRestoreStockRecovery" Style="{StaticResource DangerGhostButton}"
@@ -2561,6 +2581,8 @@
                         <ListBox.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Copy Selected" Click="MenuCopySelected_Click" InputGestureText="Ctrl+C"/>
+                                <!-- F8: repeat one step by hand, without retyping it. -->
+                                <MenuItem x:Name="MenuCopyCommand" Header="Copy the command" Click="MenuCopyCommand_Click"/>
                                 <MenuItem Header="Copy All" Click="MenuCopyAll_Click"/>
                                 <Separator/>
                                 <MenuItem Header="Clear Logs" Click="BtnClearLogs_Click"/>
@@ -2619,6 +2641,21 @@
                                     <TextBlock Text="{Binding ToolVersionsText}" FontFamily="Consolas, Cascadia Code"
                                                FontSize="10" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
                                                Margin="0,0,0,8" AutomationProperties.Name="Detected adb and fastboot versions"/>
+                                    <!-- F10: write the embedded tools again after a damaged
+                                         extraction; the app verifies every file. -->
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                        <Button x:Name="BtnReExtractTools" Content="RE-EXTRACT TOOLS"
+                                                Style="{StaticResource GhostButton}" Height="28" MinWidth="150"
+                                                Click="BtnReExtractTools_Click"
+                                                AutomationProperties.Name="Extract the bundled tools again"/>
+                                        <TextBlock Text="{Binding ToolStatusText}" Margin="12,0,0,0"
+                                                   Style="{StaticResource TextCaption}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <!-- F9: a notice and a taskbar flash when a run ends. -->
+                                    <CheckBox x:Name="ChkCompletionNotice" Content="Tell me when a flash finishes while the window is small"
+                                              Margin="0,0,0,10" IsChecked="{Binding CompletionNoticeEnabled, Mode=TwoWay}"
+                                              Foreground="{DynamicResource TextPrimary}"
+                                              AutomationProperties.Name="Completion notice"/>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="150"/>

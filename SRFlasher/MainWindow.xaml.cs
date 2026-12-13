@@ -1864,6 +1864,38 @@ namespace SRFlasher
             }
         }
 
+        /// <summary>F10: write the embedded tools again.</summary>
+        private void BtnReExtractTools_Click(object sender, RoutedEventArgs e)
+        {
+            if (!Confirm("Extract the bundled adb and fastboot again?\n\n" +
+                         "The files are checked against the copy inside this exe, so this repairs a " +
+                         "damaged or missing tool. Nothing on the phone is touched.", "Confirm Tool Repair"))
+                return;
+            _viewModel.ReExtractTools();
+        }
+
+        /// <summary>F8: put the command behind the selected log line on the clipboard.</summary>
+        private void MenuCopyCommand_Click(object sender, RoutedEventArgs e)
+        {
+            var line = LogList.SelectedItem as string;
+            var command = _viewModel.CommandForLine(line);
+            if (string.IsNullOrEmpty(command))
+            {
+                _viewModel.ShowToast("Info", "No command on that line",
+                    "Pick a line that shows an adb or fastboot command.");
+                return;
+            }
+            try
+            {
+                Clipboard.SetText(command);
+                _viewModel.ShowToast("Info", "Command copied", command);
+            }
+            catch
+            {
+                _viewModel.ShowToast("Error", "Could not copy", "The clipboard is busy. Try again.");
+            }
+        }
+
         // 3.6: open the device's PC backup folder.
         private void BtnOpenBackupsFolder_Click(object sender, RoutedEventArgs e)
         {

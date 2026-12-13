@@ -288,7 +288,7 @@ namespace SRFlasher.Utilities
         }
     }
 
-    internal sealed class SessionRow
+    public sealed class SessionRow
     {
         internal string Date { get; set; }
         internal string Device { get; set; }

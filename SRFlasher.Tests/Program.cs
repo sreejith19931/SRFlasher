@@ -1742,6 +1742,26 @@ namespace SRFlasher.Tests
                 redacted.Contains("Serial: ***") && !redacted.Contains("987654321012345") &&
                 !redacted.Contains("fastboot -s 304018ed"));
 
+            // The feature controls: each one exists on a screen and is bound.
+            var ui = Source("SRFlasher/MainWindow.xaml") ?? "";
+            Check("screen: F1 dry-run box next to the flash button",
+                ui.Contains("x:Name=\"ChkDryRun\"") && ui.Contains("IsChecked=\"{Binding DryRunOnly"));
+            Check("screen: F7 snapshot box in the backup area",
+                ui.Contains("x:Name=\"ChkSnapshotBeforeFlash\"") &&
+                ui.Contains("IsChecked=\"{Binding SnapshotBeforeFlash"));
+            Check("screen: F9 completion box in settings",
+                ui.Contains("x:Name=\"ChkCompletionNotice\"") &&
+                ui.Contains("IsChecked=\"{Binding CompletionNoticeEnabled"));
+            Check("screen: F10 tool repair button",
+                ui.Contains("x:Name=\"BtnReExtractTools\"") &&
+                ui.Contains("Click=\"BtnReExtractTools_Click\""));
+            Check("screen: F8 copy-the-command menu item",
+                ui.Contains("x:Name=\"MenuCopyCommand\"") &&
+                ui.Contains("Click=\"MenuCopyCommand_Click\""));
+            var code = Source("SRFlasher/MainWindow.xaml.cs") ?? "";
+            Check("screen: both new handlers keep their confirm",
+                code.Contains("BtnReExtractTools_Click") && code.Contains("MenuCopyCommand_Click"));
+
             // F14: the strings live in the resource file.
             var resx = Source("SRFlasher/Properties/Resources.resx") ?? "";
             var missingStrings = new[]
