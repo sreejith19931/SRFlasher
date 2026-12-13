@@ -235,15 +235,17 @@ namespace SRFlasher.Services
         private async Task FillFromFastbootAsync(DeviceDetails details, string serial, CancellationToken ct)
         {
             // Bootloader lock state (fastboot writes to stderr; RunAsync merges).
-            var unlocked = await RunAsync(FastbootPath, Args(serial, "getvar unlocked"), ct, TimeSpan.FromSeconds(5));
+            var unlocked = await RunAsync(FastbootPath, FastbootArgs(serial, "getvar unlocked"), ct, TimeSpan.FromSeconds(5));
             var lower = (unlocked ?? string.Empty).ToLowerInvariant();
             if (lower.Contains("unlocked: yes"))
                 details.BootloaderState = "Unlocked";
+            // A wireless serial drops -s above, so the reads address the one
+            // connected phone instead of returning empty.
             else if (lower.Contains("unlocked: no"))
                 details.BootloaderState = "Locked";
             else
             {
-                var oem = await RunAsync(FastbootPath, Args(serial, "oem device-info"), ct, TimeSpan.FromSeconds(5));
+                var oem = await RunAsync(FastbootPath, FastbootArgs(serial, "oem device-info"), ct, TimeSpan.FromSeconds(5));
                 var oemLower = (oem ?? string.Empty).ToLowerInvariant();
                 if (oemLower.Contains("unlocked: true") || oemLower.Contains("device unlocked: true"))
                     details.BootloaderState = "Unlocked";
@@ -252,7 +254,7 @@ namespace SRFlasher.Services
             }
 
             // Active slot.
-            var slotOut = await RunAsync(FastbootPath, Args(serial, "getvar current-slot"), ct, TimeSpan.FromSeconds(5));
+            var slotOut = await RunAsync(FastbootPath, FastbootArgs(serial, "getvar current-slot"), ct, TimeSpan.FromSeconds(5));
             var slotLower = (slotOut ?? string.Empty).ToLowerInvariant();
             var slotMatch = Regex.Match(slotLower, @"current-slot:\s*_?([ab01])");
             if (slotMatch.Success)
@@ -266,7 +268,7 @@ namespace SRFlasher.Services
             }
 
             // Anti-rollback version (Xiaomi/HyperOS devices expose 'getvar anti').
-            var antiOut = await RunAsync(FastbootPath, Args(serial, "getvar anti"), ct, TimeSpan.FromSeconds(5));
+            var antiOut = await RunAsync(FastbootPath, FastbootArgs(serial, "getvar anti"), ct, TimeSpan.FromSeconds(5));
             var antiMatch = Regex.Match(antiOut ?? string.Empty, @"anti:\s*(\d+)", RegexOptions.IgnoreCase);
             if (antiMatch.Success && int.TryParse(antiMatch.Groups[1].Value, out var antiVersion))
             {
@@ -278,7 +280,7 @@ namespace SRFlasher.Services
             }
 
             // Product codename (fastboot cannot provide brand/marketing name).
-            var product = await RunAsync(FastbootPath, Args(serial, "getvar product"), ct, TimeSpan.FromSeconds(5));
+            var product = await RunAsync(FastbootPath, FastbootArgs(serial, "getvar product"), ct, TimeSpan.FromSeconds(5));
             var productMatch = Regex.Match(product ?? string.Empty, @"product:\s*([\w\.\-]+)", RegexOptions.IgnoreCase);
             if (productMatch.Success && string.IsNullOrWhiteSpace(details.Codename))
                 details.Codename = productMatch.Groups[1].Value;
@@ -286,6 +288,16 @@ namespace SRFlasher.Services
 
         private static string Args(string serial, string command) =>
             string.IsNullOrWhiteSpace(serial) ? command : $"-s \"{serial}\" {command}";
+
+        /// <summary>
+        /// fastboot never answers a wireless TLS serial ('adb-<ip>-<port>-<id>'),
+        /// so -s is dropped and the single connected phone is read instead —
+        /// the same rule FlashService.RunFastbootAsync uses.
+        /// </summary>
+        private static string FastbootArgs(string serial, string command) =>
+            string.IsNullOrWhiteSpace(serial) ||
+            serial.Trim().StartsWith("adb-", StringComparison.OrdinalIgnoreCase)
+                ? command : "-s \"" + serial + "\" " + command;
 
         private async Task<string> RunAsync(string tool, string args, CancellationToken ct, TimeSpan timeout)
         {

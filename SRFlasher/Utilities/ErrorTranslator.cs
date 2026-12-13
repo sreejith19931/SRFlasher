@@ -14,6 +14,25 @@ namespace SRFlasher.Utilities
 
         private static readonly Dictionary<string, ErrorInfo> AdbErrorMap = new Dictionary<string, ErrorInfo>(StringComparer.OrdinalIgnoreCase)
         {
+            // The exact words adb prints when it cannot reach the phone. Each
+            // one is a different problem and a different fix; before this, all
+            // of them fell through to "An error occurred during ADB operation".
+            { "no devices/emulators found", new ErrorInfo(
+                "No phone answers adb",
+                "Connect the phone with a USB data cable, unlock it, and accept the USB-debugging prompt. Then try again.")},
+
+            { "more than one device/emulator", new ErrorInfo(
+                "More than one phone answers adb",
+                "Unplug the other phones (or stop the emulator) so this app addresses the one phone you want to flash.")},
+
+            { "device unauthorized", new ErrorInfo(
+                "The phone has not allowed this PC",
+                "Unlock the phone and accept the 'Allow USB debugging?' prompt, then try again.")},
+
+            { "error: closed", new ErrorInfo(
+                "The phone closed the connection",
+                "This recovery holds no authorized key for this PC. Reboot to the system, accept the debugging prompt there, and try again.")},
+
             { "device offline", new ErrorInfo(
                 "Device is offline or not responding",
                 "Try disconnecting and reconnecting the USB cable, or restarting ADB server with: adb kill-server")},
@@ -119,7 +138,7 @@ namespace SRFlasher.Utilities
 
             { "bootloader update required", new ErrorInfo(
                 "Bootloader needs to be updated first",
-                "Update bootloader first using: fastboot flash bootloader [bootloader_file]")},
+                "This app never writes the bootloader. Update it with the phone maker's own official tool and firmware, then flash again.")},
 
             { "device offline", new ErrorInfo(
                 "Device lost connection during operation",

@@ -1,10 +1,33 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using SRFlasher.Services;
 
 namespace SRFlasher.Utilities
 {
+    /// <summary>
+    /// A tool answer that may be a timeout. "[TIMEOUT]" is not a negative
+    /// answer: unknown and no are different answers, and a caller must not
+    /// read one as the other.
+    /// </summary>
+    internal static class ToolOutput
+    {
+        internal const string TimeoutMarker = "[TIMEOUT]";
+
+        internal static bool TimedOut(string output)
+        {
+            return (output ?? string.Empty).IndexOf(TimeoutMarker, StringComparison.Ordinal) >= 0;
+        }
+
+        /// <summary>True only for a real answer that contains the word.</summary>
+        internal static bool Says(string output, string word)
+        {
+            if (TimedOut(output)) return false;
+            return (output ?? string.Empty).IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+    }
+
     /// <summary>
     /// Verdict for a wipe command. 'fastboot -w' prints no FAILED line when the
     /// timeout kills it, so the process result — not the text — decides. A
@@ -19,6 +42,28 @@ namespace SRFlasher.Utilities
         /// read the word "failed" from it and refuse a wipe that finished.
         /// </summary>
         internal const string BenignNoCacheLine = "partition not found: cache";
+
+        /// <summary>
+        /// True when a temp extraction folder may be deleted: this instance's
+        /// own folder, or one no window has touched for six hours. A second
+        /// running window may be mid-flash in its own folder.
+        /// </summary>
+        internal static bool CanSweepExtraction(string folder, string ownFolder,
+            DateTime lastWriteUtc, DateTime nowUtc)
+        {
+            if (string.IsNullOrWhiteSpace(folder)) return false;
+            if (!string.IsNullOrWhiteSpace(ownFolder))
+            {
+                try
+                {
+                    if (string.Equals(Path.GetFullPath(folder), Path.GetFullPath(ownFolder),
+                            StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                catch { }
+            }
+            return nowUtc - lastWriteUtc > TimeSpan.FromHours(6);
+        }
 
         /// <summary>Drop the known-benign no-cache lines before the verdict.</summary>
         internal static string WithoutBenignLines(string output)
@@ -63,6 +108,25 @@ namespace SRFlasher.Utilities
                 ? "The " + what + " did not finish in time, so it is NOT confirmed."
                 : "The " + what + " failed.";
             return head + " Last output: " + LastLines(output);
+        }
+    }
+
+    /// <summary>
+    /// How long a sideload may take. A fixed 30 minutes killed a 4-5 GB
+    /// package over USB 2 and blamed the phone, so the limit follows the
+    /// package size: 10 minutes of slack plus about 1 MB per second, capped
+    /// at 3 hours.
+    /// </summary>
+    internal static class SideloadTimeout
+    {
+        internal const int MinimumMinutes = 30;
+        internal const int MaximumMinutes = 180;
+
+        internal static TimeSpan For(long packageBytes)
+        {
+            var megabytes = packageBytes <= 0 ? 0 : packageBytes / (1024.0 * 1024.0);
+            var minutes = 10.0 + megabytes / 60.0;
+            return TimeSpan.FromMinutes(Math.Min(MaximumMinutes, Math.Max(MinimumMinutes, minutes)));
         }
     }
 

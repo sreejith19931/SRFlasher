@@ -60,8 +60,13 @@ namespace SRFlasher.Services
         // A single boot/init_boot image is legitimately small (8-64 MB).
         private const long MinimumSingleImageSize = 512 * 1024;
 
-        // Maximum ROM size (5 GB)
-        private const long MaximumRomSize = 5L * 1024 * 1024 * 1024;
+        // Maximum ROM size (5 GB). Above this a ZIP is refused.
+        internal const long MaximumRomSize = 5L * 1024 * 1024 * 1024;
+
+        // A HyperOS/MIUI fastboot package (.tgz) is legitimately larger than a
+        // custom ROM ZIP — up to 12 GB. Above 5 GB it is accepted with a
+        // warning about the free space its extraction needs.
+        internal const long MaximumFastbootPackageSize = 12L * 1024 * 1024 * 1024;
 
         // Partitions this app can flash, in the order the UI offers them.
         private static readonly string[] KnownPartitions = { "boot", "init_boot", "vendor_boot", "dtbo", "recovery" };
@@ -304,10 +309,19 @@ namespace SRFlasher.Services
                     _logger.Warning("ROM file too small: {FileSize} bytes", fileInfo.Length);
                 }
 
-                if (fileInfo.Length > MaximumRomSize)
+                var nameLower = fileInfo.Name.ToLowerInvariant();
+                var isFastbootPackage = fileInfo.Extension.Equals(".tgz", StringComparison.OrdinalIgnoreCase) ||
+                                        nameLower.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase);
+                var sizeLimit = isFastbootPackage ? MaximumFastbootPackageSize : MaximumRomSize;
+                if (fileInfo.Length > sizeLimit)
                 {
-                    errors.Add($"ROM file is too large ({FormatFileSize(fileInfo.Length)}). Maximum allowed: {FormatFileSize(MaximumRomSize)}");
+                    errors.Add($"ROM file is too large ({FormatFileSize(fileInfo.Length)}). Maximum allowed: {FormatFileSize(sizeLimit)}");
                     _logger.Warning("ROM file too large: {FileSize} bytes", fileInfo.Length);
+                }
+                else if (isFastbootPackage && fileInfo.Length > MaximumRomSize)
+                {
+                    warnings.Add($"Large fastboot package ({FormatFileSize(fileInfo.Length)}): extraction needs about " +
+                        $"{FormatFileSize(fileInfo.Length * 3)} of free space on the temp drive.");
                 }
 
                 // Check file readability
@@ -372,7 +386,9 @@ namespace SRFlasher.Services
                 {
                     var tempRoot = Path.GetPathRoot(Path.GetTempPath());
                     var drive = new DriveInfo(tempRoot);
-                    var needed = isSingleImage ? 0 : fileInfo.Length * 2;
+                    // The payload plus the raw images it unpacks to: about
+                    // three times the package. A .tgz is counted the same way.
+                    var needed = isSingleImage ? 0 : fileInfo.Length * 3;
                     if (needed > 0 && drive.AvailableFreeSpace < needed)
                     {
                         errors.Add($"Not enough free space on {tempRoot} for extraction: " +

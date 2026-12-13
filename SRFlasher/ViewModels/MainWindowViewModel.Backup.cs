@@ -1147,9 +1147,12 @@ namespace SRFlasher.ViewModels
             if (hit != null)
             {
                 RememberManagerPackage(app.Name, hit.Package);
+                var latestTag = await ManagerApps.FetchLatestTagAsync(app, AbortToken);
                 var installedN = ManagerApps.NormalizeVersion(hit.VersionName);
-                var latestN = ManagerApps.NormalizeVersion(await ManagerApps.FetchLatestTagAsync(app, AbortToken));
-                if (hit.Spoofed && installedN.Length > 0 && latestN.Length > 0 && installedN != latestN)
+                var latestN = ManagerApps.NormalizeVersion(latestTag);
+                // Per numeric component: 3.4 and 3.4.0 are the same release.
+                if (hit.Spoofed && installedN.Length > 0 && latestN.Length > 0 &&
+                    !ManagerApps.SameVersion(hit.VersionName, latestTag))
                 {
                     // A newer spoofed build uses a DIFFERENT random package
                     // name — install -r would pile up a second app. Swap it.

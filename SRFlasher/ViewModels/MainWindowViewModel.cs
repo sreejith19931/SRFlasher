@@ -872,7 +872,15 @@ namespace SRFlasher.ViewModels
 
             try
             {
-                var actual = await _romValidator.CalculateHashAsync(filePath, algorithm);
+                // Hash off the UI thread and show the percent: a multi-GB ROM
+                // used to sit on "Verifying…" with no movement for minutes.
+                Action<double> onProgress = p =>
+                {
+                    var text = $"Verifying {algorithm} from {origin}… {(int)p}%";
+                    var app = System.Windows.Application.Current;
+                    if (app?.Dispatcher != null) app.Dispatcher.BeginInvoke(new Action(() => RomIntegrityText = text));
+                };
+                var actual = await _romValidator.CalculateHashAsync(filePath, algorithm, onProgress);
 
                 // The user may have picked another file while the hash was running.
                 if (!string.Equals(filePath, SelectedFilePath, StringComparison.OrdinalIgnoreCase))
@@ -4617,8 +4625,10 @@ namespace SRFlasher.ViewModels
                             ToolPathResolver.GetToolPath("fastboot"),
                             $"-s \"{serial}\" getvar is-userspace",
                             TimeSpan.FromSeconds(5));
-                        var fbMode = userspace != null &&
-                            userspace.ToLowerInvariant().Contains("yes")
+                        // A timeout is unknown, not "no". Read it as such.
+                        if (Utilities.ToolOutput.TimedOut(userspace))
+                            Log($"[Device] {serial}: the fastbootd check timed out — reported as the bootloader.");
+                        var fbMode = Utilities.ToolOutput.Says(userspace, "yes")
                             ? DeviceMode.FastbootD : DeviceMode.Fastboot;
                         fastbootCandidates.Add((fbMode, serial));
                     }
@@ -5164,7 +5174,7 @@ namespace SRFlasher.ViewModels
 
             // The zip URL comes from the last check; if the running copy was
             // never checked, check now (also fills the release URL).
-            if (string.IsNullOrEmpty(_updateZipUrl))
+            if (string.IsNullOrEmpty(_updateZipUrl) && string.IsNullOrEmpty(_updateExeUrl))
             {
                 UpdateStatusText = "Checking for updates…";
                 var info = await Services.UpdateChecker.FetchLatestAsync(System.Threading.CancellationToken.None).ConfigureAwait(true);
@@ -5185,9 +5195,9 @@ namespace SRFlasher.ViewModels
                         : "Up to date — v" + AppVersionDisplay + " is the latest release.";
                 if (!UpdateAvailable) return;
             }
-            if (string.IsNullOrEmpty(_updateZipUrl))
+            if (string.IsNullOrEmpty(_updateZipUrl) && string.IsNullOrEmpty(_updateExeUrl))
             {
-                Log("[Update] The new release has no portable zip attached — opening the releases page.");
+                Log("[Update] The new release has no exe and no portable zip attached — opening the releases page.");
                 OpenReleasesPage();
                 return;
             }
@@ -5239,8 +5249,12 @@ namespace SRFlasher.ViewModels
             {
                 Log("[Update] Downloading " + System.IO.Path.GetFileName(dest) + " ...");
                 UpdateStatusText = "Downloading update… 0%";
-                var ok = await Services.UpdateChecker.DownloadFileAsync(_updateZipUrl, dest,
-                    System.Threading.CancellationToken.None,
+                // The saved file's name follows useExe, so the URL must follow
+                // it too: the exe asset is the .exe, and the zip is the zip.
+                var downloadUrl = useExe ? _updateExeUrl : _updateZipUrl;
+                // ABORT stops a slow download too (the same token the flash uses).
+                var ok = await Services.UpdateChecker.DownloadFileAsync(downloadUrl, dest,
+                    AbortToken,
                     p => UpdateStatusText = "Downloading update… " + p + "%").ConfigureAwait(true);
                 if (ok)
                 {
@@ -6821,11 +6835,10 @@ namespace SRFlasher.ViewModels
                         : $"Flashed {string.Join(", ", partitions)} successfully — this wrote the boot chain only; the ROM's system images were not installed."
             };
 
-            // Register a batch job so progress is visible in the queue UI,
-            // carrying the same options that are about to be flashed.
-            var job = BatchOperationManager.Instance.AddJob(SelectedFilePath, partitions,
-                context.TargetSlot, context.DisableVerity, context.WipeData, context.PostFlashTarget,
-                _romDeviceIdentifiers);
+            // BATCH QUEUE is for the jobs the user added. A manual INSTALL ROM
+            // has its own overlay and report, so it no longer pushes a row
+            // that then sits there as Completed.
+            RomFlashJob job = null;
             SetRomInstallWaitingRecovery(false);
             IsFlashing = true;
             StartFlashStopwatch();
@@ -6907,7 +6920,8 @@ namespace SRFlasher.ViewModels
                     Log($"[ERROR] {result.Message}");
                     if (!string.IsNullOrWhiteSpace(result.TechnicalDetails))
                         Log($"    {result.TechnicalDetails}");
-                    BatchOperationManager.Instance.UpdateJobStatus(job.Id, RomFlashJob.JobStatus.Failed, result.Message);
+                    if (job != null)
+                        BatchOperationManager.Instance.UpdateJobStatus(job.Id, RomFlashJob.JobStatus.Failed, result.Message);
                     UpdateProgress(0, "Flash failed");
                     SetRomInstallWaitingRecovery(false);
                     RomStepText = "Flash failed — see the LOGS tab for details, then retry.";
@@ -6924,7 +6938,8 @@ namespace SRFlasher.ViewModels
             {
                 _lastFlashFailed = true;
                 Log("[Flash] Cancelled by user.");
-                BatchOperationManager.Instance.UpdateJobStatus(job.Id, RomFlashJob.JobStatus.Cancelled, "Cancelled by user");
+                if (job != null)
+                    BatchOperationManager.Instance.UpdateJobStatus(job.Id, RomFlashJob.JobStatus.Cancelled, "Cancelled by user");
                 UpdateProgress(0, "Cancelled");
                 SetRomInstallWaitingRecovery(false);
                 RomStepText = "Flash cancelled — check the device state before retrying.";
@@ -6937,7 +6952,8 @@ namespace SRFlasher.ViewModels
             {
                 _lastFlashFailed = true;
                 Log($"[ERROR] {ex.Message}");
-                BatchOperationManager.Instance.UpdateJobStatus(job.Id, RomFlashJob.JobStatus.Failed, ex.Message);
+                if (job != null)
+                    BatchOperationManager.Instance.UpdateJobStatus(job.Id, RomFlashJob.JobStatus.Failed, ex.Message);
                 UpdateProgress(0, "Flash error");
                 // Same cleanup as the failure branch: a thrown exception used
                 // to leave the footer "waiting for recovery" and a later
@@ -8096,8 +8112,11 @@ namespace SRFlasher.ViewModels
                     return;
                 }
 
-                var partition = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-                if (!SafePartitionRegex.IsMatch(partition))
+                // The same header rule the single-file FLASH IMAGE path uses:
+                // magisk_patched_boot.img targets boot, not a partition named
+                // after the file.
+                var partition = Utilities.AdditionalFileRules.GuessPartitionImage(path);
+                if (string.IsNullOrWhiteSpace(partition) || !SafePartitionRegex.IsMatch(partition))
                 {
                     Log($"[ERROR] Cannot derive a valid partition name from '{Path.GetFileName(path)}'. " +
                         "Rename the file to match the partition (e.g. boot.img). ");
@@ -8377,13 +8396,28 @@ namespace SRFlasher.ViewModels
         /// </summary>
         public async Task RebootToBootloaderAsync()
         {
-            if (IsFlashing) return;
+            if (IsFlashing)
+            {
+                Log("[Reboot] Another operation is running — wait for it to finish, then reboot to the bootloader.");
+                return;
+            }
             SetBusyOverlayTitle("REBOOTING TO BOOTLOADER");
             IsFlashing = true;
             try
             {
                 var result = await _flashService.RebootToBootloaderAsync(CurrentDeviceSerial, _cts?.Token ?? CancellationToken.None);
                 Log(result.Success ? $"[✓] {result.Message}" : $"[ERROR] {result.Message}");
+                if (result.Success)
+                {
+                    // Do not claim a mode the phone has not reached.
+                    RomStepText = "Waiting for the phone to report the bootloader...";
+                    var reached = await WaitForSideloadChainModeAsync(DeviceMode.Fastboot);
+                    RomStepText = reached
+                        ? "The phone is in the bootloader."
+                        : "The phone did not report the bootloader — check its screen and the LOGS tab.";
+                    Log(reached ? "[✓] The phone answered in fastboot." :
+                        "[ERROR] The phone did not answer in fastboot after the reboot.");
+                }
             }
             finally
             {
@@ -8397,7 +8431,11 @@ namespace SRFlasher.ViewModels
         /// </summary>
         public async Task RebootToRecoveryAsync()
         {
-            if (IsFlashing) return;
+            if (IsFlashing)
+            {
+                Log("[Reboot] Another operation is running — wait for it to finish, then reboot to recovery.");
+                return;
+            }
             SetBusyOverlayTitle("REBOOTING TO RECOVERY");
             IsFlashing = true;
             try
@@ -8406,6 +8444,16 @@ namespace SRFlasher.ViewModels
                     ? await _flashService.RebootAsync(CurrentDeviceSerial, "recovery", _cts?.Token ?? CancellationToken.None)
                     : await _flashService.RebootViaAdbAsync(CurrentDeviceSerial, "recovery", _cts?.Token ?? CancellationToken.None);
                 Log(result.Success ? $"[✓] {result.Message}" : $"[ERROR] {result.Message}");
+                if (result.Success)
+                {
+                    RomStepText = "Waiting for the phone to report recovery...";
+                    var reached = await WaitForSideloadChainModeAsync(DeviceMode.AdbRecovery);
+                    RomStepText = reached
+                        ? "The phone is in recovery."
+                        : "The phone did not report recovery — check its screen and the LOGS tab.";
+                    Log(reached ? "[✓] The phone answered in recovery." :
+                        "[ERROR] The phone did not answer in recovery after the reboot.");
+                }
             }
             finally
             {
@@ -8418,7 +8466,11 @@ namespace SRFlasher.ViewModels
         /// </summary>
         public async Task WipeCacheAsync()
         {
-            if (IsFlashing) return;
+            if (IsFlashing)
+            {
+                Log("[Cache] Another operation is running — wait for it to finish, then wipe cache.");
+                return;
+            }
             if (_currentPhoneMode == DeviceMode.AdbRecovery && RecoveryInRecoveryMode)
             {
                 SetBusyOverlayTitle("WIPING CACHE");
@@ -8478,7 +8530,11 @@ namespace SRFlasher.ViewModels
         /// </summary>
         public async Task FinishAndRebootAsync()
         {
-            if (IsFlashing) return;
+            if (IsFlashing)
+            {
+                Log("[Finish] Another operation is running — wait for it to finish, then reboot to the system.");
+                return;
+            }
             SetBusyOverlayTitle("REBOOTING TO SYSTEM");
             // In a TWRP/OrangeFox recovery the twrp CLI does the reboot —
             // TWRP itself never reboots on its own.
@@ -8548,7 +8604,11 @@ namespace SRFlasher.ViewModels
         /// </summary>
         public async Task EnterSideloadModeAsync()
         {
-            if (IsFlashing) return;
+            if (IsFlashing)
+            {
+                Log("[Sideload] Another operation is running — wait for it to finish, then enter sideload.");
+                return;
+            }
             if (!IsModeAdb)
             {
                 Log("[Sideload] Entering sideload requires a device in ADB mode (system/recovery/sideload).");
@@ -8584,7 +8644,11 @@ namespace SRFlasher.ViewModels
         /// </summary>
         public async Task FactoryWipeAsync()
         {
-            if (IsFlashing) return;
+            if (IsFlashing)
+            {
+                Log("[Wipe] Another operation is running — wait for it to finish, then wipe data.");
+                return;
+            }
             // In a TWRP/OrangeFox recovery: FORMAT DATA via the CLI — stronger
             // than fastboot -w: it also removes encryption keys and the
             // screen lock (needed when a locked /data blocks everything).

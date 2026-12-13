@@ -310,14 +310,40 @@ namespace SRFlasher.Services
         {
             if (string.IsNullOrWhiteSpace(version)) return "";
             var v = version.Trim().TrimStart('v', 'V');
-            var dash = v.IndexOf('-');
-            if (dash >= 0) v = v.Substring(0, dash);
+
+            // Keep the first dotted number and stop. "31.1 (31100)" is 31.1,
+            // not 31.131100; "4.2.0-rc3" is 4.2.0.
             var sb = new StringBuilder();
+            var started = false;
             foreach (var c in v)
             {
-                if (char.IsDigit(c) || c == '.') sb.Append(c);
+                if (char.IsDigit(c)) { sb.Append(c); started = true; continue; }
+                if (c == '.' && started) { sb.Append(c); continue; }
+                break;
             }
             return sb.ToString().TrimEnd('.');
+        }
+
+        /// <summary>
+        /// True when two versions name the same release, compared per numeric
+        /// component: 3.4 == 3.4.0, 31.1 == v31.1. A version with no number is
+        /// never equal to anything.
+        /// </summary>
+        public static bool SameVersion(string a, string b)
+        {
+            var left = NormalizeVersion(a).Split(new[] { '.' }, StringSplitOptions.RemoveEmptyEntries);
+            var right = NormalizeVersion(b).Split(new[] { '.' }, StringSplitOptions.RemoveEmptyEntries);
+            if (left.Length == 0 || right.Length == 0) return false;
+
+            var count = Math.Max(left.Length, right.Length);
+            for (var i = 0; i < count; i++)
+            {
+                int lv, rv;
+                if (!(i < left.Length && int.TryParse(left[i], out lv))) lv = 0;
+                if (!(i < right.Length && int.TryParse(right[i], out rv))) rv = 0;
+                if (lv != rv) return false;
+            }
+            return true;
         }
 
         /// <summary>One authenticated-shaped GitHub API GET; null on any failure.</summary>

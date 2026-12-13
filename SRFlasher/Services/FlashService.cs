@@ -703,14 +703,21 @@ namespace SRFlasher.Services
                 ReportProgress(pct, "Sideload", null, $"Transferring the package — {pct}%...");
             }
 
-            // Large OTA packages take many minutes over sideload.
+            // The limit follows the package size. A fixed 30 minutes killed a
+            // 4-5 GB package over USB 2 and blamed the phone.
+            long packageBytes = 0;
+            try { packageBytes = new FileInfo(filePath).Length; } catch { }
+            var transferTimeout = Utilities.SideloadTimeout.For(packageBytes);
+            Log("[Sideload] Time limit for this package: " + (int)transferTimeout.TotalMinutes + " minutes.");
             var run = await RunToolDetailedAsync(AdbPath, args, ct, StreamSideloadProgress,
-                timeout: TimeSpan.FromMinutes(30), logCombinedOutput: false);
+                timeout: transferTimeout, logCombinedOutput: false);
             if (run.Cancelled)
                 return FlashResult.Fail("Sideload was cancelled.");
             if (run.TimedOut)
-                return FlashResult.Fail("The transfer did not finish in 30 minutes — the phone stopped reading the package.",
-                    "adb sideload timed out.");
+                return FlashResult.Fail(
+                    "The transfer did not finish in " + (int)transferTimeout.TotalMinutes +
+                    " minutes — the phone stopped reading the package.",
+                    "adb sideload timed out. Check the cable and the phone's screen, then apply the package again.");
 
             var output = run.Output ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(run.Error))
@@ -1076,7 +1083,7 @@ namespace SRFlasher.Services
             }
             if (run.ExitCode != 0)
             {
-                return TranslateFastbootFailure(output, $"flash {partition}");
+                return TranslateFastbootFailure(output, $"flash {partition}", run.ExitCode);
             }
             if (!FastbootWriteConfirmed(output))
             {
@@ -1280,9 +1287,9 @@ namespace SRFlasher.Services
                 // first boot.
                 if (lower.Contains("cannot generate image") || lower.Contains("createprocess failed"))
                 {
-                    Log("[WIPE] fastboot -w erased userdata but could not format it — there is no " +
-                        "make_f2fs/mke2fs next to fastboot.exe. Falling back to erasing userdata + " +
-                        "metadata; Android rebuilds the filesystem on first boot.");
+                    Log("[WIPE] fastboot -w erased userdata but could not run its format step " +
+                        "(make_f2fs/mke2fs). Falling back to erasing userdata + metadata; Android rebuilds " +
+                        "the filesystem on first boot. The format step was SKIPPED.");
 
                     // userdata + metadata only: A/B devices have no cache
                     // partition, and erasing metadata drops the encryption keys.
@@ -1300,9 +1307,11 @@ namespace SRFlasher.Services
                         Log("[WIPE] erase " + target + ": OKAY");
                     }
 
-                    ReportProgress(100, "Factory wipe", null, "Factory wipe complete.");
+                    ReportProgress(100, "Factory wipe", null, "Wipe complete (erase only).");
                     return FlashResult.Ok(
-                        "Factory wipe complete (userdata + metadata erased; the filesystem is rebuilt on first boot).");
+                        "Userdata and metadata were erased. The format step was skipped — the erase " +
+                        "is complete, but this is not a full factory wipe; Android rebuilds the " +
+                        "filesystem on first boot.");
                 }
 
                 return TranslateFastbootFailure(output, "factory wipe");
@@ -1577,6 +1586,12 @@ namespace SRFlasher.Services
 
                 foreach (var dir in Directory.GetDirectories(root, "extract_*"))
                 {
+                    // Only this instance's own folder, or one no other window
+                    // has touched for hours. A second running window may be
+                    // mid-flash in its own extract_* folder.
+                    if (!WipeOutcome.CanSweepExtraction(dir, _lastExtractDir,
+                            Directory.GetLastWriteTimeUtc(dir), DateTime.UtcNow))
+                        continue;
                     try
                     {
                         Directory.Delete(dir, true);
@@ -1638,14 +1653,18 @@ namespace SRFlasher.Services
                 // Some payload-dumper-go builds write into an
                 // extracted_<timestamp> subdirectory of the output path, others
                 // write directly — search recursively so both work.
+                // This run's own dump folder comes first: a leftover file
+                // from another run must never win the write.
                 var candidate = Directory.EnumerateFiles(
                         outputDirectory, $"{partition}.img", SearchOption.AllDirectories)
-                    .OrderBy(f => f.Length)
+                    .OrderBy(f => string.Equals(Path.GetDirectoryName(f), outputDirectory,
+                        StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                    .ThenBy(f => f)
                     .FirstOrDefault();
                 if (!string.IsNullOrEmpty(candidate) && new FileInfo(candidate).Length > 0)
                 {
                     results.Add(new KeyValuePair<string, string>(partition, candidate));
-                    Log($"Extracted {partition} -> {candidate}");
+                    Log($"Extracted {partition} -> {candidate} ({new FileInfo(candidate).Length / 1024} KB, this run's folder).");
                 }
                 else
                 {
@@ -2113,9 +2132,14 @@ namespace SRFlasher.Services
 
                 if (imagesToFlash.Count == 0 && isZip)
                 {
+                    // Name what this path can write. Asking for system or super
+                    // in a payload zip extracts nothing at all, and the old
+                    // message blamed a missing payload.bin that was there.
                     return FlashResult.Fail(
-                        "No flashable images were extracted from the ROM zip.",
-                        "Ensure the ROM contains a payload.bin with the selected partitions.");
+                        "No flashable image was extracted for " + string.Join(", ", context.SelectedPartitions) + ".",
+                        "This path writes only these boot-chain partitions from a payload: " +
+                        string.Join(", ", PayloadExtractablePartitions) +
+                        ". Select one of them, or install the whole ROM from recovery.");
                 }
 
                 // The wipe runs only after the package produced a complete image
@@ -2229,6 +2253,18 @@ namespace SRFlasher.Services
                 {
                     Log($"[Post-flash] Rebooting to {context.PostFlashTarget}.");
                     var rebootResult = await RebootAsync(serial, context.PostFlashTarget, token);
+                    if (rebootResult.Success)
+                    {
+                        // The run is done: the hand-off to the phone succeeded.
+                        // Before this, a good run ended at 95% and never said so.
+                        ReportProgress(100, "Complete", null, $"Flashed — rebooting to {context.PostFlashTarget}.");
+                        stopwatch.Stop();
+                        Log($"=== ROM flash completed in {stopwatch.Elapsed:hh\\:mm\\:ss} ===");
+                        rebootResult.Message = string.IsNullOrWhiteSpace(context.SuccessMessage)
+                            ? "All selected partitions were flashed. " + rebootResult.Message
+                            : context.SuccessMessage + " " + rebootResult.Message;
+                        rebootResult.WrittenPartitions = writtenPartitions;
+                    }
                     return RememberWritten(rebootResult, writtenPartitions);
                 }
 
@@ -2422,10 +2458,16 @@ namespace SRFlasher.Services
             }
         }
 
-        private FlashResult TranslateFastbootFailure(string output, string operation)
+        private FlashResult TranslateFastbootFailure(string output, string operation, int? exitCode = null)
         {
             var errorInfo = _errorTranslator.TranslateFastbootError(output);
             var details = _errorTranslator.ExtractErrorMessage(output);
+            // "Unknown error" is not a reason. When the tool printed nothing,
+            // the exit code and that fact are the only facts there are.
+            if (string.IsNullOrWhiteSpace(output))
+                details = "fastboot printed nothing" +
+                          (exitCode.HasValue ? " and exited with code " + exitCode.Value : "") +
+                          ". Reconnect the cable, check the phone's screen, and try again.";
             return FlashResult.Fail(
                 $"Fastboot {operation} failed: {errorInfo.UserMessage}",
                 details,

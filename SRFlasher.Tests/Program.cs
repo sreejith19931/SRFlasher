@@ -378,6 +378,7 @@ namespace SRFlasher.Tests
             group(BatteryGateTests);
             group(WipeConfirmTests);
             group(DataSafetyBatchTests);
+            group(BackendBatchTests);
             group(ToolVersionTests);
             group(AdbDeviceListTests);
             group(AppVersionTests);
@@ -710,7 +711,11 @@ namespace SRFlasher.Tests
             Check("strip V prefix", SRFlasher.Services.ManagerApps.NormalizeVersion("V3.4.2") == "3.4.2");
             Check("drop prerelease suffix", SRFlasher.Services.ManagerApps.NormalizeVersion("v4.2.0-rc3") == "4.2.0");
             Check("plain passthrough", SRFlasher.Services.ManagerApps.NormalizeVersion("3.4.2") == "3.4.2");
-            Check("strip junk keeps digits", SRFlasher.Services.ManagerApps.NormalizeVersion("31.1 (31100)") == "31.131100");
+            Check("a build number in brackets is not glued on", SRFlasher.Services.ManagerApps.NormalizeVersion("31.1 (31100)") == "31.1");
+            Check("3.4 and 3.4.0 are the same version", SRFlasher.Services.ManagerApps.SameVersion("3.4", "3.4.0"));
+            Check("v31.1 and 31.1 are the same version", SRFlasher.Services.ManagerApps.SameVersion("v31.1", "31.1"));
+            Check("3.4.1 and 3.4.0 differ", !SRFlasher.Services.ManagerApps.SameVersion("3.4.1", "3.4.0"));
+            Check("an empty version is never equal", !SRFlasher.Services.ManagerApps.SameVersion("", "3.4"));
             Check("null -> empty", SRFlasher.Services.ManagerApps.NormalizeVersion(null) == "");
             Check("apatch numeric tag", SRFlasher.Services.ManagerApps.NormalizeVersion("11289") == "11289");
             Check("stock partition A/B -> init_boot", SRFlasher.ViewModels.MainWindowViewModel.StockPatchPartition(true) == "init_boot");
@@ -1178,6 +1183,147 @@ namespace SRFlasher.Tests
                 Check("metadata: a huge entry is cut at the cap",
                     text.Length == SRFlasher.Services.RomValidator.MaximumMetadataTextBytes);
             }
+        }
+
+        // Batch 2 of the 2026-12-13 audit: backend correctness. Each check
+        // locks the rule the fix introduced, or the source shape that keeps a
+        // silent "success" out of the flash path.
+        private static void BackendBatchTests()
+        {
+            Console.WriteLine("--- backend correctness batch ---");
+
+            var flash = Source("SRFlasher/Services/FlashService.cs") ?? "";
+            var vm = Source("SRFlasher/ViewModels/MainWindowViewModel.cs") ?? "";
+            var backup = Source("SRFlasher/ViewModels/MainWindowViewModel.Backup.cs") ?? "";
+            var details = Source("SRFlasher/Services/DeviceDetailsService.cs") ?? "";
+            var rom = Source("SRFlasher/Services/RomValidator.cs") ?? "";
+            var vmAll = vm + backup;
+
+            // B6: the sideload limit follows the package size.
+            var fourGb = SideloadTimeout.For(4L * 1024 * 1024 * 1024);
+            Check("sideload: a 4 GB package gets more than the old 30 minutes",
+                fourGb.TotalMinutes > 30);
+            Check("sideload: a tiny package keeps the 30 minute floor",
+                SideloadTimeout.For(1024).TotalMinutes == SideloadTimeout.MinimumMinutes);
+            Check("sideload: the limit is capped at 3 hours",
+                SideloadTimeout.For(long.MaxValue / 2).TotalMinutes == SideloadTimeout.MaximumMinutes);
+            Check("sideload: the service uses the size-based limit",
+                flash.Contains("SideloadTimeout.For("));
+
+            // B8: the message names the partitions this path can write.
+            Check("payload: the refusal names the extractable partitions",
+                flash.Contains("This path writes only these boot-chain partitions"));
+
+            // B9: the image comes from this run's folder, and the choice is logged.
+            Check("extract: the run's own folder is preferred",
+                flash.Contains("this run's folder"));
+
+            // B10: an empty failure carries the exit code.
+            Check("failure: an empty answer names the exit code",
+                flash.Contains("fastboot printed nothing") && flash.Contains("TranslateFastbootFailure(output, $"));
+
+            // B11: the real adb phrasings are mapped.
+            var t = new ErrorTranslator();
+            foreach (var phrase in new[]
+                     {
+                         "error: no devices/emulators found",
+                         "error: more than one device/emulator",
+                         "error: device unauthorized",
+                         "error: closed"
+                     })
+            {
+                var info = t.TranslateAdbError(phrase);
+                Check("adb error mapped: " + phrase,
+                    info != null && !info.UserMessage.StartsWith("An error occurred", StringComparison.Ordinal));
+            }
+            Check("adb error: the two-phone refusal names the picker",
+                t.TranslateAdbError("error: more than one device/emulator").UserMessage.Contains("More than one"));
+
+            // B12: the app never tells the user to write a bootloader.
+            var bootInfo = t.TranslateFastbootError("bootloader update required");
+            Check("bootloader advice: no fastboot flash bootloader",
+                bootInfo.Solution.IndexOf("flash bootloader", StringComparison.OrdinalIgnoreCase) < 0);
+
+            // B15: a good post-flash reboot ends at 100%.
+            Check("post-flash: a successful hand-off reports 100%",
+                flash.Contains("Flashed — rebooting to") &&
+                flash.Contains("ReportProgress(100, \"Complete\""));
+
+            // B16: another window's extract folder is not swept.
+            var now = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
+            Check("temp sweep: this instance's folder is swept",
+                WipeOutcome.CanSweepExtraction("C:\\tmp\\SRFlasher\\extract_a", "C:\\tmp\\SRFlasher\\extract_a",
+                    now.AddMinutes(-1), now));
+            Check("temp sweep: a fresh other folder is left alone",
+                !WipeOutcome.CanSweepExtraction("C:\\tmp\\SRFlasher\\extract_b", "C:\\tmp\\SRFlasher\\extract_a",
+                    now.AddMinutes(-1), now));
+            Check("temp sweep: an old other folder is swept",
+                WipeOutcome.CanSweepExtraction("C:\\tmp\\SRFlasher\\extract_b", "C:\\tmp\\SRFlasher\\extract_a",
+                    now.AddHours(-7), now));
+            Check("temp sweep: the sweep uses the rule", flash.Contains("CanSweepExtraction("));
+
+            // B17: an erase-only fallback is not called a factory wipe.
+            Check("wipe fallback: the skipped format step is named",
+                flash.Contains("The format step was SKIPPED") &&
+                flash.Contains("this is not a full factory wipe"));
+
+            // B20: the file name goes through the header rule.
+            Check("additional files: the header rule picks the partition",
+                vm.Contains("AdditionalFileRules.GuessPartitionImage(path)"));
+
+            // B21: a manual install does not fill BATCH QUEUE.
+            Check("batch queue: a manual install adds no job row",
+                !vm.Contains("AddJob(SelectedFilePath"));
+
+            // B22: the saved report keeps only the last four serial characters.
+            Check("report: the saved serial is short",
+                vm.Contains("Report serial" ) || vm.Contains("Device serial: \" + reportSerial"));
+
+            // B23: a blocked action says why.
+            Check("blocked action: rebooting to the bootloader says why",
+                vm.Contains("then reboot to the bootloader"));
+            Check("blocked action: wiping cache says why",
+                vm.Contains("then wipe cache"));
+            Check("blocked action: entering sideload says why",
+                vm.Contains("then enter sideload"));
+
+            // B25: the reboot waits for the mode the phone reports.
+            Check("reboot: bootloader waits for fastboot",
+                vm.Contains("WaitForSideloadChainModeAsync(DeviceMode.Fastboot)"));
+            Check("reboot: recovery waits for recovery",
+                vm.Contains("WaitForSideloadChainModeAsync(DeviceMode.AdbRecovery)"));
+
+            // B26: a timeout is not a negative answer.
+            Check("tool output: a timeout is not 'yes'",
+                !ToolOutput.Says(ToolOutput.TimeoutMarker, "yes") && ToolOutput.TimedOut(ToolOutput.TimeoutMarker));
+            Check("tool output: a real answer is read", ToolOutput.Says("is-userspace: yes", "yes"));
+
+            // B27: the download URL follows the file it saves.
+            Check("update: the exe URL is used for the exe",
+                vm.Contains("useExe ? _updateExeUrl : _updateZipUrl"));
+
+            // B28: an exe-only release can still update.
+            Check("update: an exe-only release is not sent to the browser",
+                vm.Contains("string.IsNullOrEmpty(_updateZipUrl) && string.IsNullOrEmpty(_updateExeUrl)"));
+
+            // B31 / B32: a .tgz may be 12 GB, and the temp check counts 3x.
+            Check("size: the fastboot package cap is 12 GB",
+                SRFlasher.Services.RomValidator.MaximumFastbootPackageSize == 12L * 1024 * 1024 * 1024);
+            Check("size: the ZIP cap stays 5 GB",
+                SRFlasher.Services.RomValidator.MaximumRomSize == 5L * 1024 * 1024 * 1024);
+            Check("temp space: the check asks for about 3x the package",
+                rom.Contains("fileInfo.Length * 3"));
+            Check("size: a large .tgz warns instead of failing",
+                rom.Contains("Large fastboot package"));
+
+            // B34: the checksum shows progress.
+            Check("checksum: the hash reports a percent",
+                vm.Contains("CalculateHashAsync(filePath, algorithm, onProgress)"));
+
+            // B35: the dashboard drops -s for a wireless serial.
+            Check("dashboard: fastboot reads use the wireless rule",
+                details.Contains("FastbootArgs(serial,") &&
+                !details.Contains("RunAsync(FastbootPath, Args(serial,"));
         }
 
         private static void ToolVersionTests()
