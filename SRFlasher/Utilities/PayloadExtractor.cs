@@ -166,7 +166,9 @@ namespace SRFlasher.Utilities
                                 long got = 0;
                                 try
                                 {
-                                    using (var bz = new SharpCompress.Compressors.BZip2.BZip2Stream(
+                                    // SharpCompress 0.44 moved the constructor to a
+                                    // static Create(stream, mode, concatenated, leaveOpen).
+                                    using (var bz = SharpCompress.Compressors.BZip2.BZip2Stream.Create(
                                         new MemoryStream(raw), SharpCompress.Compressors.CompressionMode.Decompress, false))
                                     {
                                         int n;
