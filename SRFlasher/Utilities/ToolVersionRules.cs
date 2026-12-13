@@ -11,7 +11,11 @@ namespace SRFlasher.Utilities
     /// </summary>
     internal static class ToolVersionRules
     {
-        internal const string RequiredAdb = "1.0.41";
+        // adb has printed "Android Debug Bridge version 1.0.41" since 2017, so
+        // that line cannot tell a 2017 build from a current one. The second
+        // line ("Version 35.0.2-12726947") carries the platform-tools version,
+        // which is what this gate reads.
+        internal const string RequiredAdb = "34.0.5";
         internal const string RequiredFastboot = "34.0.5";
 
         internal static string Required(string tool)
@@ -27,10 +31,22 @@ namespace SRFlasher.Utilities
         internal static string Parse(string tool, string output)
         {
             if (string.IsNullOrWhiteSpace(output)) return null;
-            var pattern = string.Equals(tool, "adb", StringComparison.OrdinalIgnoreCase)
-                ? @"Android Debug Bridge version\s+(\d+(?:\.\d+)+)"
-                : @"fastboot version\s+(\d+(?:\.\d+)+)";
-            var match = Regex.Match(output, pattern, RegexOptions.IgnoreCase);
+            if (string.Equals(tool, "adb", StringComparison.OrdinalIgnoreCase))
+            {
+                // Every 'Version x.y.z' line, last one wins: that is the
+                // platform-tools line. A 2017 build prints only the bridge
+                // line, so the gate still refuses it.
+                var versions = Regex.Matches(output, @"\bVersion\s+(\d+(?:\.\d+)+)",
+                    RegexOptions.IgnoreCase);
+                if (versions.Count > 0)
+                    return versions[versions.Count - 1].Groups[1].Value;
+                var bridge = Regex.Match(output, @"Android Debug Bridge version\s+(\d+(?:\.\d+)+)",
+                    RegexOptions.IgnoreCase);
+                return bridge.Success ? bridge.Groups[1].Value : null;
+            }
+
+            var match = Regex.Match(output, @"fastboot version\s+(\d+(?:\.\d+)+)",
+                RegexOptions.IgnoreCase);
             return match.Success ? match.Groups[1].Value : null;
         }
 

@@ -117,7 +117,7 @@ namespace SRFlasher.Services
             return details;
         }
 
-        private static DeviceDetails Clone(DeviceDetails d) => new DeviceDetails
+        internal static DeviceDetails Clone(DeviceDetails d) => new DeviceDetails
         {
             Serial = d.Serial,
             Mode = d.Mode,

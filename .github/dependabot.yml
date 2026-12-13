@@ -1,0 +1,16 @@
+version: 2
+
+# No report of a vulnerable package used to reach this repository, and the
+# release job runs mutable action tags with contents: write.
+updates:
+  - package-ecosystem: nuget
+    directory: /SRFlasher
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

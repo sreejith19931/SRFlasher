@@ -7,27 +7,9 @@ on:
   push:
     paths-ignore:
       - 'docs/**'
-      - '**.md'
-      - '**.png'
-      - '**.jpg'
-      - '**.jpeg'
-      - '**.webp'
-      - '**.gif'
-      - '**.svg'
+      - 'website/**'
+      - '*.md'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - '**.png'
-      - '**.jpg'
-      - '**.jpeg'
-      - '**.webp'
-      - '**.gif'
-      - '**.svg'
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -42,8 +24,43 @@ jobs:
       - name: Restore packages
         run: msbuild SRFlasher.slnx -t:Restore -p:RestorePackagesConfig=true -nologo -v:q
 
+      - name: Audit NuGet packages
+        shell: pwsh
+        run: |
+          $report = dotnet list SRFlasher/SRFlasher.csproj package --vulnerable --include-transitive 2>&1
+          $report | Write-Host
+          if ($report -match 'has the following vulnerable packages') {
+            throw "A vulnerable NuGet package is in use. Update it before merging."
+          }
+
       - name: Build (Debug)
         run: msbuild SRFlasher.slnx -p:Configuration=Debug -nologo -v:m
 
       - name: Run offline regression gate
-        run: SRFlasher.Tests\bin\Debug\SRFlasher.Tests.exe
+        shell: pwsh
+        id: gate
+        run: |
+          $output = & .\SRFlasher.Tests\bin\Debug\SRFlasher.Tests.exe
+          $output | Write-Host
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $line = $output | Select-String -Pattern '^(\d+) passed, (\d+) failed$' | Select-Object -Last 1
+          if (-not $line) { throw "The gate printed no total." }
+          $total = [int]$line.Matches[0].Groups[1].Value
+          "GATE_TOTAL=$total" >> $env:GITHUB_ENV
+
+      - name: The documented check count matches the gate
+        shell: pwsh
+        run: |
+          # Three files carried the number by hand and it was wrong at every
+          # release (59, 103, 213, 316).
+          $docs = (Get-Content README.md, CONTRIBUTING.md -Raw)
+          $found = [regex]::Matches($docs, '(\d+)-check|the (\d+) offline checks|stands at (\d+) checks')
+          $numbers = $found | ForEach-Object {
+            ($_.Groups[1].Value, $_.Groups[2].Value, $_.Groups[3].Value) |
+              Where-Object { $_ -ne '' } | Select-Object -First 1
+          } | Sort-Object -Unique
+          if ($numbers.Count -ne 1) { throw "The docs name more than one check count: $($numbers -join ', ')" }
+          if ([int]$numbers[0] -ne [int]$env:GATE_TOTAL) {
+            throw "The docs say $($numbers[0]) checks; the gate ran $env:GATE_TOTAL. Update README.md and CONTRIBUTING.md."
+          }
+          Write-Host "Docs and gate agree: $env:GATE_TOTAL checks."

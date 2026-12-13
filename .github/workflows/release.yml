@@ -81,3 +81,19 @@ jobs:
             ${{ steps.zip.outputs.exepath }}
             SHA256SUMS.txt
           generate_release_notes: true
+          # No code-signing certificate, so say plainly that the exe is
+          # unsigned and how a user checks the file instead.
+          body: |
+            **The exe is unsigned.** This project has no code-signing certificate,
+            so Windows may show a SmartScreen warning on the first run. If you
+            downloaded the file from this page, choose **More info → Run anyway**.
+
+            Before you run the file, check it against `SHA256SUMS.txt` in this
+            release:
+
+            ```bat
+            certutil -hashfile SRFlasher_AllInOne.exe SHA256
+            ```
+
+            If the hash does not match, delete the file and download it again.
+            The hash proves the file, not the builder — there is no signature.

@@ -380,6 +380,7 @@ namespace SRFlasher.Tests
             group(DataSafetyBatchTests);
             group(BackendBatchTests);
             group(UiBatchTests);
+            group(ImprovementsBatchTests);
             group(ToolVersionTests);
             group(AdbDeviceListTests);
             group(AppVersionTests);
@@ -1404,17 +1405,109 @@ namespace SRFlasher.Tests
                 !vm.Contains("On the FLASH tab choose DIRTY or CLEAN"));
         }
 
+        // Batch 4 of the 2026-12-13 audit: the improvements. Each check locks
+        // a rule or a file the fix introduced.
+        private static void ImprovementsBatchTests()
+        {
+            Console.WriteLine("--- improvements batch ---");
+
+            // I1: the adb gate reads the platform-tools line.
+            CheckEqual("tools: adb reads the second line, not the bridge line", "35.0.2",
+                ToolVersionRules.Parse("adb", "Android Debug Bridge version 1.0.41\r\nVersion 35.0.2-12726947"));
+            CheckEqual("tools: a 2017 adb with one line still parses", "1.0.41",
+                ToolVersionRules.Parse("adb", "Android Debug Bridge version 1.0.41"));
+            Check("tools: a 2017 adb is refused",
+                !ToolVersionRules.IsSupported("1.0.41", ToolVersionRules.RequiredAdb));
+            Check("tools: a current adb is accepted",
+                ToolVersionRules.IsSupported("35.0.2", ToolVersionRules.RequiredAdb));
+
+            // I5: the error map answers the strings users really see.
+            var t = new ErrorTranslator();
+            Check("errors: a locked bootloader is explained",
+                t.TranslateFastbootError("FAILED (remote: 'Flashing is not allowed in Lock State')")
+                    .UserMessage.Contains("locked"));
+            Check("errors: a sparse image that is too large is explained",
+                t.TranslateFastbootError("FAILED (remote: 'sparse image too large')")
+                    .UserMessage.Contains("too large"));
+            Check("errors: empty output says unknown",
+                t.TranslateFastbootError("").UserMessage.Contains("Unknown error"));
+            Check("errors: output with no keyword stays generic",
+                t.TranslateFastbootError("Finished. Total time: 0.1s")
+                    .UserMessage.Contains("An error occurred"));
+
+            // I6: the package/device verdict.
+            Check("package device: a matching codename is a match",
+                PackageDeviceRules.Judge(new[] { "onyx" }, "onyx") == PackageDeviceRules.Verdict.Match);
+            Check("package device: another codename is a mismatch",
+                PackageDeviceRules.Judge(new[] { "marble" }, "onyx") == PackageDeviceRules.Verdict.Mismatch);
+            Check("package device: no package list cannot be judged",
+                PackageDeviceRules.Judge(new string[0], "onyx") == PackageDeviceRules.Verdict.CannotTell);
+            Check("package device: an empty codename cannot be judged",
+                PackageDeviceRules.Judge(new[] { "onyx" }, "") == PackageDeviceRules.Verdict.CannotTell);
+            Check("package device: the mismatch names both devices",
+                PackageDeviceRules.MismatchMessage(new[] { "marble" }, "onyx").Contains("marble") &&
+                PackageDeviceRules.MismatchMessage(new[] { "marble" }, "onyx").Contains("onyx"));
+            Check("package device: the mismatch says nothing was written",
+                PackageDeviceRules.MismatchMessage(new[] { "marble" }, "onyx")
+                    .ToLowerInvariant().Contains("nothing was written"));
+            Check("package device: the detail says a wrong package can brick the phone",
+                PackageDeviceRules.MismatchDetail().ToLowerInvariant().Contains("brick"));
+
+            // I8: the dashboard snapshot keeps every field.
+            var details = new SRFlasher.Services.DeviceDetails
+            {
+                Serial = "R58M", Mode = "Fastboot", Brand = "POCO", MarketingName = "POCO F7",
+                Model = "2412DPC0AG", Codename = "onyx", Fingerprint = "fp", RomIdentity = "rom",
+                AndroidVersion = "15", SecurityPatch = "2026-01-01", BootloaderState = "Unlocked",
+                BatteryLevel = 88, BatteryCharging = true, ActiveSlot = "A", AntiVersion = 7,
+                LastSeen = new DateTime(2026, 12, 13, 10, 0, 0, DateTimeKind.Utc)
+            };
+            var copy = SRFlasher.Services.DeviceDetailsService.Clone(details);
+            Check("dashboard: the clone keeps the anti-rollback version", copy.AntiVersion == 7);
+            Check("dashboard: the clone keeps every field",
+                copy.Serial == details.Serial && copy.Mode == details.Mode &&
+                copy.Brand == details.Brand && copy.MarketingName == details.MarketingName &&
+                copy.Model == details.Model && copy.Codename == details.Codename &&
+                copy.Fingerprint == details.Fingerprint && copy.RomIdentity == details.RomIdentity &&
+                copy.AndroidVersion == details.AndroidVersion && copy.SecurityPatch == details.SecurityPatch &&
+                copy.BootloaderState == details.BootloaderState && copy.BatteryLevel == details.BatteryLevel &&
+                copy.BatteryCharging == details.BatteryCharging && copy.ActiveSlot == details.ActiveSlot &&
+                copy.LastSeen == details.LastSeen);
+
+            // I10: packages is restored, not committed.
+            var ignore = Source(".gitignore") ?? "";
+            Check("packages: the folder is ignored", ignore.Contains("packages/"));
+
+            // I11: dependency checks exist.
+            var dependabot = Source(".github/dependabot.yml") ?? "";
+            Check("dependabot: nuget is watched", dependabot.Contains("package-ecosystem: nuget"));
+            Check("dependabot: actions are watched", dependabot.Contains("package-ecosystem: github-actions"));
+            var ci = Source(".github/workflows/ci.yml") ?? "";
+            Check("ci: a vulnerable package fails the build", ci.Contains("--vulnerable"));
+
+            // I18: the documented count is checked, not typed by hand.
+            Check("ci: the gate total is compared with the docs",
+                ci.Contains("GATE_TOTAL") && ci.Contains("The docs say"));
+
+            // The unsigned notice is the release's own words.
+            var release = Source(".github/workflows/release.yml") ?? "";
+            Check("release: the notes say the exe is unsigned",
+                release.Contains("The exe is unsigned") && release.Contains("SHA256SUMS.txt"));
+            Check("release: no signing step exists",
+                !release.Contains("signtool") && !release.Contains("Authenticode"));
+        }
+
         private static void ToolVersionTests()
         {
             Console.WriteLine("--- tool version gate ---");
-            CheckEqual("tools: adb version parsed", "1.0.41",
+            CheckEqual("tools: adb version parsed", "35.0.2",
                 ToolVersionRules.Parse("adb", "Android Debug Bridge version 1.0.41\r\nVersion 35.0.2-12726947"));
             CheckEqual("tools: fastboot version parsed", "35.0.1",
                 ToolVersionRules.Parse("fastboot", "fastboot version 35.0.1-11528378"));
             Check("tools: a current adb is supported",
-                ToolVersionRules.IsSupported("1.0.41", ToolVersionRules.RequiredAdb));
+                ToolVersionRules.IsSupported("35.0.2", ToolVersionRules.RequiredAdb));
             Check("tools: an old adb is refused",
-                !ToolVersionRules.IsSupported("1.0.39", ToolVersionRules.RequiredAdb));
+                !ToolVersionRules.IsSupported("1.0.41", ToolVersionRules.RequiredAdb));
             Check("tools: an old fastboot is refused",
                 !ToolVersionRules.IsSupported("31.0.3", ToolVersionRules.RequiredFastboot));
             Check("tools: a silent tool is refused",
