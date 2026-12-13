@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@v3
 
       - name: Restore packages
         run: msbuild SRFlasher.slnx -t:Restore -p:RestorePackagesConfig=true -nologo -v:q
