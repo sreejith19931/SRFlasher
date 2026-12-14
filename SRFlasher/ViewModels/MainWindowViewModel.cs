@@ -6877,6 +6877,9 @@ namespace SRFlasher.ViewModels
                 // A package bound in an earlier operation must not appear in
                 // this run's report as if it had been sent now.
                 _sessionUpdatePackage = null;
+                // F2: a run that stops early leaves its plan behind, so the
+                // rest can be offered instead of the whole set written again.
+                SaveUnfinishedPlan(partitions);
                 var result = await _flashService.FlashRomAsync(context, _cts?.Token ?? CancellationToken.None);
                 _lastFlashFailed = !result.Success;
                 if (result.WrittenPartitions != null)
@@ -6884,6 +6887,7 @@ namespace SRFlasher.ViewModels
 
                 if (result.Success)
                 {
+                    ClearUnfinishedPlan();
                     Log($"[✓] {result.Message}");
                     if (RomIsPayloadOta)
                     {
@@ -6952,6 +6956,8 @@ namespace SRFlasher.ViewModels
                     UpdateStepTrail();
                     OnPropertyChanged(nameof(IdleFooterRight));
                     ShowToast("Error", "Flash failed", "Details in the LOGS tab. The device is still in fastboot.");
+                    // F2: offer the rest of the plan, never run it unasked.
+                    await OfferResumeAsync(context, partitions);
                 }
             }
             catch (OperationCanceledException)

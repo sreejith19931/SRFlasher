@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using SRFlasher.Services;
 using SRFlasher.Utilities;
@@ -391,18 +392,102 @@ namespace SRFlasher.ViewModels
             return plan == null ? null : ResumePlan.Remaining(plan, landed);
         }
 
-        // ---------------------------------------------------------------- F12
+        /// <summary>F2: remember the plan of the run that is about to start.</summary>
+        internal void SaveUnfinishedPlan(IEnumerable<string> plan)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(SessionFile));
+                File.WriteAllLines(SessionFile,
+                    (plan ?? Enumerable.Empty<string>()).Where(p => !string.IsNullOrWhiteSpace(p)));
+            }
+            catch (Exception ex)
+            {
+                Log("[Resume] The plan could not be saved: " + ex.Message);
+            }
+        }
+
+        /// <summary>F2: a finished run leaves no resume offer behind.</summary>
+        internal void ClearUnfinishedPlan()
+        {
+            try { if (File.Exists(SessionFile)) File.Delete(SessionFile); }
+            catch (Exception ex) { Log("[Resume] The saved plan could not be cleared: " + ex.Message); }
+        }
 
         /// <summary>
-        /// F12: read one partition back and compare its hash. Needs a phone: a
-        /// device that refuses 'fastboot fetch' answers CANNOT VERIFY.
+        /// F2: after a failed write, offer the rest of the plan. Needs a phone to
+        /// prove: the resume itself writes, so it is offered, never automatic.
         /// </summary>
-        internal async Task<string> VerifyPartitionAsync(string partition, string expectedSha256)
+        internal async Task OfferResumeAsync(FlashContext basis, IEnumerable<string> plan)
         {
-            var run = await GetCombinedToolOutputAsync(
-                ToolPathResolver.GetToolPath("fastboot"),
-                "fetch " + partition, TimeSpan.FromSeconds(60), AbortToken);
-            return partition + ": " + ReadBackVerify.Judge(expectedSha256, run.Text);
+            if (basis == null || plan == null) return;
+            if (_cts != null && _cts.IsCancellationRequested) return;
+
+            var listed = plan.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+            var left = ResumePlan.Remaining(listed, _sessionPartitions);
+            if (left == null || left.Count == 0)
+            {
+                ClearUnfinishedPlan();
+                return;
+            }
+
+            var first = left[0];
+            var proceed = System.Windows.Application.Current == null
+                ? false
+                : System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                    Dialogs.ConfirmDialog.Show(
+                        System.Windows.Application.Current.MainWindow,
+                        "CONTINUE THE FLASH?",
+                        "The flash stopped at " + first + ".\n\n" +
+                        left.Count + " partition(s) did not land: " + string.Join(", ", left) + ".\n\n" +
+                        "Continue from " + first + " with the same plan? " +
+                        "The partitions that already landed are not written again.",
+                        "CONTINUE", "STOP HERE"));
+            if (!proceed)
+            {
+                Log("[Resume] Stopped. The plan is saved — the next run can continue from " + first + ".");
+                return;
+            }
+
+            Log("[Resume] Continuing from " + first + " — " + left.Count +
+                " partition(s) left; the landed ones are skipped.");
+            RomStepText = "STEP 3: Resuming from " + first + " — keep the device connected and do not unplug the cable.";
+            var next = new FlashContext
+            {
+                Serial = basis.Serial,
+                RomFilePath = basis.RomFilePath,
+                SelectedPartitions = left.ToList(),
+                WipeCache = basis.WipeCache,
+                RebootAfterFlash = basis.RebootAfterFlash,
+                TargetSlot = basis.TargetSlot,
+                DisableVerity = basis.DisableVerity,
+                // The wipe already ran in the first attempt; a resume must never
+                // erase data again.
+                WipeData = false,
+                BackupBeforeWipe = false,
+                SuccessMessage = basis.SuccessMessage,
+            };
+            SaveUnfinishedPlan(left);
+            var result = await _flashService.FlashRomAsync(next, _cts?.Token ?? CancellationToken.None);
+            _lastFlashFailed = !result.Success;
+            if (result.WrittenPartitions != null)
+                _sessionPartitions.AddRange(result.WrittenPartitions);
+            if (result.Success)
+            {
+                ClearUnfinishedPlan();
+                Log("[✓] " + result.Message);
+                UpdateProgress(100, "Flash complete");
+                RomStepText = "STEP 4: Flash complete.";
+                ShowToast("Success", "Resume complete", "The remaining partitions are written.");
+            }
+            else
+            {
+                Log("[ERROR] " + result.Message);
+                if (!string.IsNullOrWhiteSpace(result.TechnicalDetails))
+                    Log("    " + result.TechnicalDetails);
+                SaveUnfinishedPlan(ResumePlan.Remaining(left, result.WrittenPartitions) ?? new List<string>());
+                ShowToast("Error", "Resume failed", "Details in the LOGS tab.");
+            }
         }
 
         /// <summary>F4: save the current plan under a name.</summary>

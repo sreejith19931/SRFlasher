@@ -328,6 +328,78 @@ namespace SRFlasher.Services
         /// Attach this run's written partitions to a result. A failure, a
         /// cancel or a disconnect must name what landed before it stopped.
         /// </summary>
+        /// <summary>Set once a bootloader refuses 'fastboot fetch' this run.</summary>
+        private bool _fetchRefusedThisRun;
+
+        /// <summary>
+        /// F12: hash a written partition back from the phone and compare it with
+        /// the image. A device that refuses 'fastboot fetch' answers CANNOT
+        /// VERIFY; the temporary copy never stays behind.
+        /// </summary>
+        private async Task VerifyWriteReadBackAsync(string serial, string partition, string imagePath, CancellationToken ct)
+        {
+            if (_fetchRefusedThisRun || ct.IsCancellationRequested) return;
+            string dir = null;
+            try
+            {
+                var wanted = HashOfFile(imagePath);
+                if (wanted == null) return;
+
+                dir = Path.Combine(Path.GetTempPath(), "SRFlasher", "verify_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                var file = Path.Combine(dir, partition + ".img");
+                Log("[Verify] Reading " + partition + " back from the phone...");
+                var run = await RunToolDetailedAsync(FastbootPath,
+                    FastbootCommandBuilder.Fetch(serial, partition, file), ct,
+                    timeout: TimeSpan.FromMinutes(8), logCombinedOutput: false);
+                if (run.Cancelled) return;
+
+                var text = CombineOutput(run);
+                if (!File.Exists(file) || new FileInfo(file).Length == 0)
+                {
+                    if (text.IndexOf("does not support", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        text.IndexOf("max-fetch-size", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        text.IndexOf("unknown command", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        _fetchRefusedThisRun = true;
+                        Log("[Verify] This bootloader refuses 'fastboot fetch' — the rest of this run reports write confirmation only (CANNOT VERIFY).");
+                    }
+                    else
+                    {
+                        Log("[Verify] " + partition + ": CANNOT VERIFY — no image came back. " + text.Trim());
+                    }
+                    return;
+                }
+
+                var verdict = ReadBackVerify.Judge(wanted, HashOfFile(file));
+                if (verdict == ReadBackVerify.Match)
+                    Log("[✓] " + partition + " VERIFIED — the phone reads back the same hash as the image.");
+                else if (verdict == ReadBackVerify.Mismatch)
+                    Log("[ERROR] " + partition + " read-back MISMATCH — the phone does not hold what was written. Do not reboot; flash it again or restore a backup.");
+                else
+                    Log("[Verify] " + partition + ": CANNOT VERIFY — the read-back could not be compared.");
+            }
+            catch (Exception ex)
+            {
+                Log("[Verify] Read-back of " + partition + " could not run: " + ex.Message);
+            }
+            finally
+            {
+                try { if (dir != null && Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+            }
+        }
+
+        private static string HashOfFile(string path)
+        {
+            try
+            {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var stream = File.OpenRead(path))
+                    return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+            }
+            catch { return null; }
+        }
+
         private FlashResult RememberWritten(FlashResult result, List<string> written)
         {
             if (result == null) return null;
@@ -2233,6 +2305,12 @@ namespace SRFlasher.Services
                             return RememberWritten(flashRes, writtenPartitions);
 
                         writtenPartitions.Add(partition);
+
+                        // F12: read the partition back and compare it with the
+                        // image that was written, where the bootloader allows
+                        // 'fastboot fetch'. A refusal is "cannot verify", never
+                        // a mismatch, and it stops the reads for this run.
+                        await VerifyWriteReadBackAsync(serial, partition, imagePath, token);
                     }
                 }
 

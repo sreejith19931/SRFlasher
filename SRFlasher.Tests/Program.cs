@@ -1888,12 +1888,19 @@ namespace SRFlasher.Tests
 
             // F2 / F12: the code exists and says it needs a phone.
             var features = Source("SRFlasher/ViewModels/MainWindowViewModel.Features.cs") ?? "";
-            Check("resume: the saved plan is read and trimmed",
-                features.Contains("LastUnfinishedPlan()") &&
-                features.Contains("ResumePlan.Remaining(plan, landed)"));
-            Check("read back: the partition is fetched and judged",
-                features.Contains("\"fetch \" + partition") &&
-                features.Contains("ReadBackVerify.Judge("));
+            var vm = Source("SRFlasher/ViewModels/MainWindowViewModel.cs") ?? "";
+            Check("resume: the plan is saved, offered and skips what landed",
+                features.Contains("File.WriteAllLines(SessionFile") &&
+                features.Contains("ResumePlan.Remaining(listed, _sessionPartitions)") &&
+                features.Contains("OfferResumeAsync(") &&
+                vm.Contains("SaveUnfinishedPlan(partitions);") &&
+                vm.Contains("await OfferResumeAsync(context, partitions);"));
+            var flash = Source("SRFlasher/Services/FlashService.cs") ?? "";
+            Check("read back: the written partition is fetched to a file and judged",
+                flash.Contains("VerifyWriteReadBackAsync(serial, partition, imagePath, token);") &&
+                flash.Contains("FastbootCommandBuilder.Fetch(serial, partition, file)") &&
+                flash.Contains("ReadBackVerify.Judge(wanted, HashOfFile(file))") &&
+                !features.Contains("\"fetch \" + partition"));
 
             Check("screen: both new handlers keep their confirm",
                 code.Contains("BtnReExtractTools_Click") && code.Contains("MenuCopyCommand_Click"));

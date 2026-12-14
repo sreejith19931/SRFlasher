@@ -15,6 +15,10 @@ project adheres to [Semantic Versioning](https://semver.org/) from v1.0 onward.
 ### Audit pass, 13 December 2026
 
 #### Added
+- A flash that stops early saves its plan and offers to continue from the
+  partition that failed; the landed partitions are not written again.
+- Each written partition is read back and compared with the image where the
+  bootloader allows `fastboot fetch`; a refusing phone answers CANNOT VERIFY.
 - High Contrast theme built from the Windows colours, picked by itself.
 - Reduce motion switch on SETTINGS; Windows sets it first.
 - History page lists the saved reports and opens one.
