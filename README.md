@@ -26,7 +26,7 @@ A fastboot/adb flashing console for **A/B Android devices** — payload installs
 - **Guided sideload.** The app walks the two-stage ROM install: write the boot chain → reboot to recovery → the ROM applies itself via sideload → extras (GAPPS, Magisk…) on the ADDITIONAL FILES tab → first boot.
 - **One-press chains.** Reboots between modes are chained automatically; progress stays on screen through the whole session, including the reboot stretches.
 - **Rescue tools.** A plain-language toolkit for the bad days — with honest labeling of what cannot be fixed (EDL 9008 needs an authorized flasher).
-- **Runs everything locally.** No accounts, no uploads, no telemetry. Logs and backups live under your user profile (`%APPDATA%\SRFlasher`, `Documents\SRFlasher`).
+- **Runs everything locally.** No accounts, no analytics, no telemetry. Flashing, logs and backups stay on your PC. The app contacts GitHub only for the optional update check or downloads you request. Logs and backups live under your user profile (`%APPDATA%\SRFlasher`, `Documents\SRFlasher`).
 
 ## How it compares
 
@@ -78,7 +78,7 @@ The payoff: the risky part stays manual — *deciding what to flash* — while t
 
 ## Getting SR Flasher
 
-**Option A — portable (recommended):** grab `SRFlasher_AllInOne.exe` from the [Releases](https://github.com/sreejith19931/SRFlasher/releases/latest/download/SRFlasher_AllInOne.exe) page and run it. `adb`, `fastboot` and `payload-dumper-go` are inside the exe — no SDK needed.
+**Option A — portable ZIP (latest release v1.3):** download [`SRFlasher_v1.3_Portable.zip`](https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip) from the [Releases](https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3) page, extract it and run `SRFlasher.exe`. `adb`, `fastboot` and `payload-dumper-go` are in the portable folder — no SDK needed. The single-file `SRFlasher_AllInOne.exe` and `SHA256SUMS.txt` belong to the next tagged release (v1.3.1) and are not in v1.3.
 
 **Option B — build it yourself:**
 
@@ -100,17 +100,23 @@ first run Windows may show a SmartScreen warning ("Windows protected your PC").
 If you downloaded the file from this repository's Releases page, choose **More
 info → Run anyway**.
 
-Before you run the file, check it against the `SHA256SUMS.txt` published with
-each release. The SHA-256 sum is how you confirm that the file is the one this
-project built and that nobody changed it on the way:
+The latest release, **v1.3**, is a portable ZIP and does not include a
+`SHA256SUMS.txt` asset. The SHA-256 below is the digest GitHub reports for that
+ZIP and the same value is shown on the website. Check the ZIP before you
+extract it:
 
 ```bat
-certutil -hashfile SRFlasher_AllInOne.exe SHA256
+certutil -hashfile SRFlasher_v1.3_Portable.zip SHA256
 ```
 
-Compare the result with the line for that file in `SHA256SUMS.txt`. If the two
-do not match, delete the file and download it again. A hash proves the file, not
-the builder — there is no signature to check.
+```text
+0f7ff223a4bb7391b888e53c819c87abebcc08344a725a74600386f41c5ef0c1
+```
+
+Compare the result with that value. If the two do not match, delete the file
+and download it again. A hash proves the file, not the builder — there is no
+signature to check. Releases from v1.3.1 onward publish `SHA256SUMS.txt`
+alongside `SRFlasher_AllInOne.exe` and the portable ZIP.
 
 A **Release** build also produces the all-in-one exe and portable zip automatically at `SRFlasher\bin\Release\Dist\`.
 
@@ -140,16 +146,18 @@ Backups taken before risky operations (e.g. recovery-partition repair) are kept 
 
 ## Screenshots
 
+Current v1.3 screenshots:
+
 <p align="center">
-  <img width="100%" alt="ROM tab — the plan, drop zone and step trail" src="docs/screenshots/rom-tab.png">
+  <img width="100%" alt="ROM tab — THE PLAN, payload package, clean or dirty data choice" src="docs/screenshots/fixed/rom-tab-install-default.png">
 </p>
 <p align="center">
-  <img width="49%" alt="Additional files — sideload extras and rescue reboots" src="docs/screenshots/additional-tab.png">
-  <img width="49%" alt="Device dashboard and rescue tools" src="docs/screenshots/device-tab.png">
+  <img width="49%" alt="Device tab — device state, Wi-Fi connect and rescue tools" src="docs/screenshots/fixed/device-tab-empty.png">
+  <img width="49%" alt="Additional files — recovery reboots and batch queue" src="docs/screenshots/fixed/additional-files-queue-jobs.png">
 </p>
 <p align="center">
-  <img width="49%" alt="Full command log with level filters" src="docs/screenshots/logs-tab.png">
-  <img width="49%" alt="Settings — themes, battery gate, expert mode" src="docs/screenshots/settings-tab.png">
+  <img width="49%" alt="Settings — bundled tool versions, themes and battery gate" src="docs/screenshots/fixed/settings-tool-versions.png">
+  <img width="49%" alt="First-run guided tour, step 1 of 5" src="docs/screenshots/fixed/tour-first-step.png">
 </p>
 
 ## License
