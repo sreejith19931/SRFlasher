@@ -162,4 +162,6 @@ Current v1.3 screenshots:
 
 ## License
 
-[MIT](LICENSE) — see also [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for bundled tooling (Android platform-tools, payload-dumper-go, Serilog). Device vendor logos are used solely to identify devices; all trademarks belong to their respective owners.
+The SR Flasher source code is MIT-licensed. See [LICENSE](LICENSE).
+
+Bundled third-party tools keep their own licenses and are not covered by the MIT License. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the full list and [LICENSES/](LICENSES/) for the Apache License 2.0 and GNU GPL v2 texts. Device vendor logos are used solely to identify devices; all trademarks belong to their respective owners.
