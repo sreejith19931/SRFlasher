@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SR Flasher — flash console for A/B Android devices</title>
+<title>SR Flasher | Read the plan. Then pull the trigger.</title>
 <meta name="description" content="SR Flasher is a free, open-source Windows flashing console for A/B Android phones. Payload ROMs, guided recovery installs, Guided Root and rescue tools. No account, no telemetry.">
 <meta name="author" content="sreejith">
 <meta name="theme-color" content="#07090e" id="themeColor">
@@ -13,570 +13,184 @@
 <link rel="icon" type="image/png" sizes="16x16" href="assets/icon-16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="manifest" href="/site.webmanifest">
-
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SR Flasher">
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://srflasher.vercel.app/">
-<meta property="og:title" content="SR Flasher — flash console for A/B Android devices">
-<meta property="og:description" content="Free and open-source Windows flashing console for A/B Android phones. A plan first, then exactly what it says. Payload ROMs, Guided Root and rescue tools.">
+<meta property="og:title" content="SR Flasher | Read the plan. Then pull the trigger.">
+<meta property="og:description" content="A portable Windows flash console for A/B Android phones. Plan first, then exactly what it says.">
 <meta property="og:image" content="https://srflasher.vercel.app/assets/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="SR Flasher app icon and wordmark on a dark grid background">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="SR Flasher — flash console for A/B Android devices">
-<meta name="twitter:description" content="Free and open-source Windows flashing console for A/B Android phones. A plan first, then exactly what it says.">
-<meta name="twitter:image" content="https://srflasher.vercel.app/assets/og-image.png">
-<meta name="twitter:image:alt" content="SR Flasher app icon and wordmark on a dark grid background">
-
 <script src="assets/theme.20261216.js"></script>
-<link rel="stylesheet" href="assets/site.20261216.css">
+<link rel="stylesheet" href="assets/bench.20261217.css">
 <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "SR Flasher",
-  "operatingSystem": "Windows 10, Windows 11",
-  "applicationCategory": "UtilitiesApplication",
-  "softwareVersion": "1.3",
-  "license": "https://opensource.org/licenses/MIT",
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-  "downloadUrl": "https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip",
-  "releaseNotes": "https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3",
-  "datePublished": "2026-12-06",
-  "image": "https://srflasher.vercel.app/assets/og-image.png",
-  "url": "https://srflasher.vercel.app/"
-}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SR Flasher","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","softwareVersion":"1.3","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"downloadUrl":"https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip","releaseNotes":"https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3","datePublished":"2026-12-06","image":"https://srflasher.vercel.app/assets/og-image.png","url":"https://srflasher.vercel.app/"}
 </script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<div id="progress" aria-hidden="true"></div>
-
+<div class="progress" id="progress" aria-hidden="true"></div>
 <header class="site-header" id="nav">
-  <div class="wrap nav">
-    <a class="brand" href="#top" aria-label="SR Flasher home">
-      <img src="assets/icon-128.png" width="32" height="32" alt="">
-      <span>SR Flasher</span>
-    </a>
-    <nav class="navlinks" id="navlinks" aria-label="Primary">
-      <a href="#features">Features</a>
-      <a href="#screenshots">Screenshots</a>
-      <a href="#devices">Devices</a>
-      <a href="#faq">FAQ</a>
-      <a href="#changelog">Changelog</a>
-      <a href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">GitHub<span class="sr-only"> (opens in a new tab)</span></a>
-    </nav>
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top" aria-label="SR Flasher home"><img src="assets/icon-128.png" width="36" height="36" alt=""><span>SR Flasher</span><small>REV 1.3</small></a>
+    <nav class="navlinks" id="navlinks" aria-label="Primary"><a href="#bench">The bench</a><a href="#jobs">What it does</a><a href="#screens">Screens</a><a href="#devices">Devices</a><a href="#download">Download</a><a href="#faq">FAQ</a><a href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">GitHub ↗</a></nav>
     <div class="nav-actions">
-      <button type="button" class="theme-toggle" id="themeToggle" aria-label="Switch to light theme" title="Switch to light theme">
-        <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-        <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
-      </button>
-      <a class="btn btn-red btn-nav" data-release="download" href="https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip">Download</a>
-      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="navlinks" aria-label="Open menu">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      </button>
+      <button type="button" class="theme-toggle" id="themeToggle" aria-label="Switch theme"><span class="sun">☀</span><span class="moon">☾</span></button>
+      <a class="btn btn-red btn-nav" href="https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip">Download v1.3</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="navlinks" aria-label="Open menu"><span></span><span></span><span></span></button>
     </div>
   </div>
 </header>
 
 <main id="main">
-  <section class="hero" id="top">
-    <div class="wrap hero-grid">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="prompt" aria-hidden="true">C:\&gt;</span> free · open source · Windows 10/11 · <span data-release="asset-kind">portable ZIP</span></p>
-        <h1>Every flash writes a plan first. <span class="accent">Then it does exactly that.</span></h1>
-        <p class="lead">Payload ROMs, custom recovery, Guided Root and rescue tools for A/B phones. Reboots are chained, slots are tracked, and every command lands in the log.</p>
-        <div class="cta">
-          <a class="btn btn-red btn-lg" data-release="download" href="https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip">Download <span data-release="tag">v1.3</span> · <span data-release="size">7.5 MB</span></a>
-          <a class="btn btn-ghost btn-lg" href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">View on GitHub<span class="sr-only"> (opens in a new tab)</span></a>
+<section class="hero" id="top">
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="tag reveal"><b>●</b> PORTABLE FLASH CONSOLE · WINDOWS 10/11</p>
+      <h1 class="reveal">Read the plan.<br>Then pull<br><em>the trigger.</em></h1>
+      <p class="lead reveal">A flashing tool built like a bench instrument. Every job starts with a visible plan: the partition, the slot, and how your data is handled. Then SR Flasher follows it, logs it and shows the result.</p>
+      <div class="cta reveal"><a class="btn btn-red btn-large" href="https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip">Download v1.3 · 7.5 MB <span>↓</span></a><a class="btn btn-dark btn-large" href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">View on GitHub ↗</a></div>
+      <ul class="meta reveal"><li><b>WINDOWS</b> 10/11 x64</li><li><b>PORTABLE</b> 7.5 MB ZIP</li><li><b>NO ADMIN</b> no installer</li><li><b>NO TELEMETRY</b></li></ul>
+      <div class="unsigned reveal"><b class="mono">UNSIGNED</b><span>Unsigned on purpose. Windows SmartScreen shows “unknown publisher”. Compare the SHA-256, then choose Run anyway.</span></div>
+    </div>
+
+    <div class="rig reveal" id="bench">
+      <div class="leds mono" aria-hidden="true"><span class="led"><i></i>POWER</span><span class="led g"><i></i>ADB READY</span><span class="led y"><i></i>SLOT <b id="ledSlot">A</b> ACTIVE</span><span class="led g" id="ledPlan"><i></i>PLAN VALID</span></div>
+      <div class="bench-box">
+        <i class="screw s1"></i><i class="screw s2"></i><i class="screw s3"></i><i class="screw s4"></i>
+        <div class="monitor">
+          <div class="monitor-bar mono"><span>SR FLASHER v1.3 · ROM PLAN</span><b id="monitorState">● READY · NOT WRITING YET</b></div>
+          <div class="screen"><img src="assets/hero-plan-v13.webp" width="935" height="790" alt="SR Flasher v1.3 ROM screen with THE PLAN, a payload ROM package, dirty and clean data choices, and the INSTALL ROM button" fetchpriority="high"><span class="scanline" aria-hidden="true"></span></div>
         </div>
-        <p class="hero-meta"><span data-release="tag">v1.3</span> published <time data-release="date" datetime="2026-12-06">6 Dec 2026</time> · Windows 10/11 x64 · <span data-release="asset-kind">portable ZIP</span></p>
-      </div>
-
-      <div class="hero-visual">
-        <figure class="app-frame">
-          <div class="frame-bar" aria-hidden="true">
-            <span class="dots"><i></i><i></i><i></i></span>
-            <span class="frame-title">SR Flasher <span data-release="tag">v1.3</span> — ROM plan</span>
-          </div>
-          <img class="hero-shot" src="assets/hero-plan-v13.webp" width="935" height="790" alt="SR Flasher v1.3 ROM plan pane showing THE PLAN, a payload ROM package, clean and dirty data choices, and the INSTALL ROM button." fetchpriority="high" decoding="async">
-        </figure>
-        <ul class="badges" aria-label="Release facts">
-          <li class="badge badge-green"><span data-release="tag">v1.3</span> published release</li>
-          <li class="badge badge-green"><b>POCO F7</b> verified end-to-end</li>
-          <li class="badge">No telemetry · no account</li>
-        </ul>
-      </div>
-
-      <div class="trust-box">
-        <p><b>Unsigned exe on purpose.</b> SmartScreen says “unknown publisher”: choose <b>More info → Run anyway</b>. Verify the ZIP first: <code>SHA-256 <span data-release="sha256-short">0f7ff223…f0c1</span></code> · <a href="#verify">How to verify</a>.</p>
-        <p>A wrong flash can hard-brick a phone. SR Flasher shows what it writes, and you decide what to flash.</p>
-      </div>
-    </div>
-
-    <div class="hero-strip">
-      <div class="wrap strip-row">
-        <span><b>SR Flasher <span data-release="tag">v1.3</span></b> · Windows 10/11 · portable ZIP</span>
-        <span><a href="https://github.com/sreejith19931/SRFlasher/blob/main/LICENSE" target="_blank" rel="noopener">MIT License<span class="sr-only"> (opens in a new tab)</span></a></span>
-        <span><a data-release="release-url" href="https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3" target="_blank" rel="noopener">GitHub Releases<span class="sr-only"> (opens in a new tab)</span></a> · <a href="#verify">SHA-256 on this page</a></span>
-        <span class="strip-right">Proof-first release page</span>
-      </div>
-    </div>
-  </section>
-
-  <section id="screenshots" class="section">
-    <div class="wrap">
-      <div class="sec-head">
-        <p class="kicker">Proof</p>
-        <h2>See it before you trust it</h2>
-        <p>Current screenshots from the v1.3 build. The app states the plan before it writes anything, and the same plan stays visible while it runs.</p>
-      </div>
-      <div class="proof-steps">
-        <article class="proof-step">
-          <span class="step-num">01</span>
-          <h3>The plan</h3>
-          <p>What gets written, how your data is handled, and which slot is active — stated before the first command.</p>
-        </article>
-        <article class="proof-step">
-          <span class="step-num">02</span>
-          <h3>Guided install</h3>
-          <p>Boot chain, recovery handoff, sideload, extras and first boot are chained into one session.</p>
-        </article>
-        <article class="proof-step">
-          <span class="step-num">03</span>
-          <h3>Clear result</h3>
-          <p>Every command lands in the log. Check the session report and verify root after the phone boots.</p>
-        </article>
-      </div>
-      <div class="shots">
-        <figure class="shot wide">
-          <img loading="lazy" decoding="async" src="assets/shot-rom-v13.webp" width="1300" height="790" alt="ROM tab: THE PLAN card, custom-rom-build-1.zip package, DIRTY and CLEAN data buttons, and the INSTALL ROM button.">
-          <figcaption>ROM — THE PLAN, payload package, clean or dirty data choice, and the install action. SR Flasher v1.3.</figcaption>
-        </figure>
-        <figure class="shot">
-          <img loading="lazy" decoding="async" src="assets/shot-device-v13.webp" width="1300" height="790" alt="DEVICE tab: device state, CONNECT OVER WI-FI, and rescue tools including ERASE FRP, WIPE METADATA, SWITCH SLOT, FASTBOOTD, BACKUP CRITICAL and RESTORE CRITICAL.">
-          <figcaption>DEVICE — device state, Wi-Fi connect, rescue tools and backup buttons. SR Flasher v1.3 (no phone connected in this capture).</figcaption>
-        </figure>
-        <figure class="shot">
-          <img loading="lazy" decoding="async" src="assets/shot-additional-v13.webp" width="1300" height="790" alt="ADDITIONAL FILES tab: recovery reboots, FINISH and REBOOT, WIPE CACHE, WIPE DATA, and a batch queue with three ROM jobs.">
-          <figcaption>ADDITIONAL FILES — recovery reboots, finish and wipe controls, and the batch queue. SR Flasher v1.3.</figcaption>
-        </figure>
-        <figure class="shot">
-          <img loading="lazy" decoding="async" src="assets/shot-settings-v13.webp" width="1300" height="790" alt="SETTINGS tab: bundled tool versions adb, fastboot and payload-dumper-go; DARK, LIGHT, OLED and AUTO themes; reduce motion and battery gate.">
-          <figcaption>SETTINGS — bundled tool versions, themes, reduce motion, battery gate and expert mode. SR Flasher v1.3.</figcaption>
-        </figure>
-        <figure class="shot">
-          <img loading="lazy" decoding="async" src="assets/shot-tour-v13.webp" width="1300" height="790" alt="First-run guided tour, step 1 of 5, welcome to SR Flasher with SKIP and NEXT buttons.">
-          <figcaption>Guided first-run tour — five steps, skippable, shown once. SR Flasher v1.3.</figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <section id="features" class="section alt">
-    <div class="wrap">
-      <div class="sec-head">
-        <p class="kicker">What it does</p>
-        <h2>Six jobs, done properly</h2>
-        <p>Built for A/B devices, with the honesty of a tool that knows how bad a bad flash can be.</p>
-      </div>
-      <div class="grid features-grid">
-        <article class="card">
-          <div class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg></div>
-          <h3>Flash ROMs</h3>
-          <p>Payload OTA packages with <code>payload.bin</code>, loose image sets, and recovery or sideload ZIPs. Choose clean or dirty data handling; access vbmeta options in advanced mode. <code>payload-dumper-go</code> is bundled.</p>
-        </article>
-        <article class="card">
-          <div class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
-          <h3>A plan first</h3>
-          <p>THE PLAN states what gets written and how your data is handled before anything runs. Anti-rollback consent, locked-bootloader refusal, low-battery gate and both-slot warnings guard the write.</p>
-        </article>
-        <article class="card">
-          <div class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 10-2.3 6.3"/><path d="M20 4v7h-7"/><path d="M8 12h8M12 8v8"/></svg></div>
-          <h3>A/B recovery &amp; rescue</h3>
-          <p>Write custom recovery to both slots with a pre-repair backup. Switch slots, erase FRP, metadata or misc, reboot to fastbootd — and say plainly that EDL 9008 is not supported.</p>
-        </article>
-        <article class="card">
-          <div class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8"/><path d="M16 7l3 3"/><path d="M19 4l2 2"/></svg></div>
-          <h3>Guided Root</h3>
-          <p><b>GUIDED ROOT</b> walks the whole loop for KernelSU Next, BakaSU, Magisk and APatch: save the stock image, install and open the manager, one manual patch step on the phone, pull and flash the patched result, then auto-verify root.</p>
-        </article>
-        <article class="card">
-          <div class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9l-6-6z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg></div>
-          <h3>Extras, logs &amp; reports</h3>
-          <p>Sideload GAPPS or MAGISK extras, copy a forum-ready report with the serial redacted, filter logs to pipeline STEPS, and verify root after a flash. Every command is recorded.</p>
-        </article>
-        <article class="card">
-          <div class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
-          <h3>Desktop quality</h3>
-          <p>Dark, Light, OLED and Auto themes, reduce motion, bundled adb, fastboot and payload-dumper-go, Wi-Fi connect, a device picker, critical-partition backup and anti-rollback status. Windows 10/11 only.</p>
-        </article>
-      </div>
-      <div class="limits">
-        <h3>Known limits</h3>
-        <p>Windows 10/11 only · unlocked bootloader required · A/B fastboot/adb focus · EDL 9008 is not flashable · <code>fastboot fetch</code> is unsupported on some devices, where write verification falls back to an in-recovery <code>dd</code> readback.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="download" class="section">
-    <div class="wrap">
-      <div class="download-grid">
-        <div>
-          <p class="kicker">Download</p>
-          <h2>Get SR Flasher <span data-release="tag">v1.3</span></h2>
-          <p class="section-lead">Portable ZIP, no installer, no admin rights. Extract it, run <code>SRFlasher.exe</code>, connect an unlocked A/B phone and read the plan before you flash.</p>
-          <div class="cta">
-            <a class="btn btn-red btn-lg" data-release="download" href="https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip">Download <span data-release="tag">v1.3</span> · <span data-release="size">7.5 MB</span></a>
-            <a class="btn btn-ghost btn-lg" data-release="release-url" href="https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3" target="_blank" rel="noopener">Release notes<span class="sr-only"> (opens in a new tab)</span></a>
-          </div>
-          <p class="dl-meta">Published <time data-release="date" datetime="2026-12-06">6 Dec 2026</time> · <span data-release="filename">SRFlasher_v1.3_Portable.zip</span> · <span data-release="size">7.5 MB</span> · unsigned by design</p>
-          <h3 class="subhead">Before you start</h3>
-          <ul class="req-list">
-            <li>Windows 10 or 11 (x64); .NET Framework 4.8 is built in</li>
-            <li>Unlocked bootloader and USB debugging enabled</li>
-            <li>A data cable and at least 60% battery</li>
-            <li>No admin rights needed; nothing installs system-wide</li>
-          </ul>
-          <h3 class="subhead">Upgrade or uninstall</h3>
-          <p class="small-copy">Replace the extracted folder to upgrade. Delete the folder to uninstall; settings, logs and backups stay in your user profile until you remove them.</p>
-        </div>
-
-        <div class="verify-card" id="verify">
-          <h3>Unsigned? Verify the file first</h3>
-          <p>There is no code-signing certificate, so the exe is unsigned by design. Windows SmartScreen shows “unknown publisher”. Verify the download, then run it only if the hash matches.</p>
-          <ol class="steps">
-            <li>Download only from this page or the GitHub Releases page.</li>
-            <li>Run the <code>certutil</code> command below and compare the output with the SHA-256 shown.</li>
-            <li>On “Windows protected your PC”: choose <b>More info → Run anyway</b>. If your antivirus warns, verify the hash, report a false positive, or build from source.</li>
-          </ol>
-          <div class="hash-box">
-            <div class="hash-label">SHA-256 of <span data-release="filename">SRFlasher_v1.3_Portable.zip</span> · GitHub release asset digest</div>
-            <code data-release="sha256">0f7ff223a4bb7391b888e53c819c87abebcc08344a725a74600386f41c5ef0c1</code>
-            <div class="cmd-row">
-              <code data-release="certutil">certutil -hashfile SRFlasher_v1.3_Portable.zip SHA256</code>
-              <button type="button" class="copy-btn" id="copyCmd" aria-describedby="copyStatus">Copy command</button>
-            </div>
-            <p class="hash-note" data-release="checksum-note">v1.3 does not include a <code>SHA256SUMS.txt</code> asset. The SHA-256 above is the GitHub release asset digest for <code>SRFlasher_v1.3_Portable.zip</code>; compare it with the release page. A hash proves the file, not the builder - there is no signature.</p>
-            <span class="sr-only" id="copyStatus" role="status" aria-live="polite"></span>
-          </div>
-          <p class="legal">Flashing is at your own risk. <a href="https://github.com/sreejith19931/SRFlasher/blob/main/LICENSE" target="_blank" rel="noopener">MIT license</a>; no warranty. <a href="https://github.com/sreejith19931/SRFlasher/blob/main/docs/getting-started.md" target="_blank" rel="noopener">Getting started</a> · <a href="https://github.com/sreejith19931/SRFlasher/blob/main/docs/troubleshooting.md" target="_blank" rel="noopener">Troubleshooting</a> · <a href="https://github.com/sreejith19931/SRFlasher/blob/main/README.md#getting-sr-flasher" target="_blank" rel="noopener">Build from source</a></p>
+        <div class="controls">
+          <button type="button" class="ctrl mono is-on" id="modeDirty" aria-pressed="true"><small>DATA MODE</small><b>DIRTY · keep apps <i></i></b></button>
+          <button type="button" class="ctrl mono" id="modeClean" aria-pressed="false"><small>DATA MODE</small><b>CLEAN · erase all <i></i></b></button>
+          <button type="button" class="ctrl mono" id="slotSwitch" aria-pressed="false"><small>ACTIVE SLOT</small><b><span id="slotLabel">A · B STANDBY</span> <i></i></b></button>
         </div>
       </div>
+      <div class="plan-card mono" id="planCard" aria-label="Sample flash plan">
+        <div class="phead"><span>PLAN · REVIEW BEFORE WRITE</span><b id="planBadge">✓ VALIDATED</b></div>
+        <div class="pline"><b>01</b><span id="planBoot">boot → active slot A</span><em>WRITE</em></div>
+        <div class="pline"><b>02</b><span id="planData">data → DIRTY, keep apps</span><em id="planDataTag">KEEP</em></div>
+        <div class="pline"><b>03</b><span>recovery → handoff</span><em>CHAINED</em></div>
+        <div class="pline" id="planFallback"><b>04</b><span>fallback slot B → stays clean</span><em>STANDBY</em></div>
+        <div class="pfoot" id="planFoot">Nothing runs until INSTALL ROM is pressed. Every step prints to the log with its exit code.</div>
+        <button type="button" class="run-check mono" id="checkPlan">RUN PLAN CHECK</button>
+      </div>
+      <div class="cardfloat"><small>CHECK THE FILE</small><h3>Verify, then run.</h3><div class="meter"><i></i></div><p>SHA-256<br><span class="mono">0f7ff223…f0c1</span></p></div>
     </div>
-  </section>
+  </div>
+  <div class="status-strip mono" aria-hidden="true"><div class="strip-track"><span>PLAN FIRST</span><span>A/B SLOTS</span><span>PAYLOAD ROM</span><span>GUIDED ROOT</span><span>RECOVERY CHAIN</span><span>NO TELEMETRY</span><span>PORTABLE</span><span>PLAN FIRST</span><span>A/B SLOTS</span><span>PAYLOAD ROM</span><span>GUIDED ROOT</span><span>RECOVERY CHAIN</span><span>NO TELEMETRY</span><span>PORTABLE</span></div></div>
+</section>
 
-  <section id="devices" class="section alt">
-    <div class="wrap">
-      <div class="sec-head">
-        <p class="kicker">Device support</p>
-        <h2>Honest device support</h2>
-        <p>Verified means a real phone was flashed and restored with it. The list grows from reports, not guesses.</p>
-      </div>
-      <div class="device-grid">
-        <article class="device-card verified">
-          <div class="device-head">
-            <h3>POCO F7 <small>(onyx)</small></h3>
-            <span class="status status-green">VERIFIED</span>
-          </div>
-          <p>Verified end-to-end by sreejith: full dirty flash, recovery handoff, sideload and root on real hardware.</p>
-          <p class="small-copy">Verification covers the released version at the time of the test.</p>
-        </article>
-        <article class="device-card should">
-          <div class="device-head">
-            <h3>Other A/B devices</h3>
-            <span class="status status-amber">SHOULD WORK</span>
-          </div>
-          <p>Other A/B phones with an unlocked bootloader use the same fastboot/adb pipeline for payload OTA packages and fastboot images.</p>
-          <p class="small-copy">Tested a phone that is not on this list? Send a device report and help the next person.</p>
-        </article>
-      </div>
-      <div class="device-actions">
-        <a class="btn btn-ghost" href="https://github.com/sreejith19931/SRFlasher/issues/new?template=device_report.md" target="_blank" rel="noopener">Report a device<span class="sr-only"> (opens in a new tab)</span></a>
-        <a class="btn btn-ghost" href="https://github.com/sreejith19931/SRFlasher/blob/main/docs/troubleshooting.md" target="_blank" rel="noopener">Read troubleshooting<span class="sr-only"> (opens in a new tab)</span></a>
-      </div>
-      <div class="limits center">
-        <h3>Also true</h3>
-        <p>Windows 10/11 only · unlocked bootloader required · locked-bootloader writes are refused · EDL 9008 requires an authorized flasher · Odin/Download-mode phones are not supported · <code>fastboot fetch</code> varies by device.</p>
-      </div>
+<section class="section jobs" id="jobs">
+  <div class="wrap">
+    <div class="section-head reveal"><p class="kicker">The workbench</p><p class="section-label mono">02 · WHAT IT DOES</p><h2>Six jobs, done properly.</h2><p>Everything is local to your PC. Nothing runs in the background without a window, and every action shows its target before it starts.</p></div>
+    <div class="jobs-grid">
+      <article class="job job-wide reveal"><span class="job-num mono">01</span><div class="job-icon">⌁</div><h3>Guided Root</h3><p>One button drives the whole rooting loop: saves the stock image, installs or updates the manager app, pushes stock init_boot to the phone, pulls the patched image back, flashes it and checks the result.</p><div class="root-chain mono" aria-hidden="true"><span class="on">SAVE STOCK</span><i>→</i><span class="on">PATCH</span><i>→</i><span class="on">FLASH</span><i>→</i><span class="on">VERIFY ROOT</span></div></article>
+      <article class="job reveal"><span class="job-num mono">02</span><div class="job-icon">▣</div><h3>Payload ROMs</h3><p>Extract payload.bin with the bundled payload-dumper-go, flash each partition, and choose dirty or clean data. vbmeta disable-verity and verification are one switch.</p></article>
+      <article class="job reveal"><span class="job-num mono">03</span><div class="job-icon">↻</div><h3>Recovery installs</h3><p>Two-stage custom recovery install: boot-chain write, reboot to recovery, sideload apply, extras, then first boot. The step trail stays visible through reboots.</p></article>
+      <article class="job reveal"><span class="job-num mono">04</span><div class="job-icon">⚙</div><h3>Slots and rescue</h3><p>A/B awareness with active-slot tracking, both-slot guard, critical backup and restore, switch slot, fastbootd, Wi-Fi ADB pairing and ERASE FRP.</p></article>
+      <article class="job reveal"><span class="job-num mono">05</span><div class="job-icon">≡</div><h3>Logs and reports</h3><p>Every command and exit code lands in the LOGS tab. Copy a forum-ready report with the serial redacted to its last four characters. No hidden output.</p></article>
+      <article class="job job-wide reveal"><span class="job-num mono">06</span><div class="job-icon">◒</div><h3>Built to be read</h3><p>Dark, Light, OLED and Auto themes, reduce motion, a guided first-run tour and plain-word failure reasons. Bundled adb, fastboot and payload-dumper-go, no installer, no admin rights, no account and no telemetry.</p></article>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section id="safety" class="section">
-    <div class="wrap">
-      <div class="warnbox">
-        <p class="kicker warn-kicker">Real talk</p>
-        <h2>Read this once before you flash</h2>
-        <ul>
-          <li><b>Unlocking the bootloader wipes your device.</b> Everything — apps, photos, data.</li>
-          <li>A wrong or interrupted flash <b>can hard-brick the phone</b>, with no software fix.</li>
-          <li>SR Flasher shows exactly what it writes before it writes it — but <b>you choose what to flash</b>.</li>
-          <li>Flashing is at your own risk. The app accepts no responsibility for hardware damage.</li>
-        </ul>
-        <p class="safety-links"><a href="https://github.com/sreejith19931/SRFlasher/blob/main/docs/getting-started.md" target="_blank" rel="noopener">Getting started guide</a> · <a href="https://github.com/sreejith19931/SRFlasher/blob/main/docs/troubleshooting.md" target="_blank" rel="noopener">Troubleshooting</a> · <a href="https://github.com/sreejith19931/SRFlasher/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy</a></p>
+<section class="section screens" id="screens">
+  <div class="wrap">
+    <div class="section-head reveal"><p class="section-label mono">03 · PROOF</p><h2>See it before you trust it.</h2><p>Current screenshots from v1.3. The app states the plan before it writes anything, and the same plan stays visible while it runs. Pick a tab to switch.</p></div>
+    <div class="screen-gallery reveal">
+      <div class="screen-view">
+        <div class="screen-top mono"><span>● LIVE SCREEN</span><b id="screenTitle">ROM · THE PLAN</b></div>
+        <img id="screenMain" src="assets/shot-rom-v13.webp" width="1200" height="760" alt="SR Flasher ROM tab showing THE PLAN card, custom-rom-build-1.zip package, DIRTY and CLEAN data buttons and INSTALL ROM">
+        <p class="screen-caption" id="screenCaption">ROM tab: THE PLAN card, custom-rom-build-1.zip package, DIRTY and CLEAN data buttons, and the INSTALL ROM button.</p>
+      </div>
+      <div class="screen-thumbs" role="tablist" aria-label="SR Flasher screenshots">
+        <button type="button" role="tab" aria-selected="true" class="thumb is-active" data-src="assets/shot-rom-v13.webp" data-title="ROM · THE PLAN" data-caption="ROM tab: THE PLAN card, custom-rom-build-1.zip package, DIRTY and CLEAN data buttons, and the INSTALL ROM button."><img src="assets/shot-rom-v13.webp" alt="" loading="lazy"><span class="mono">01 ROM</span></button>
+        <button type="button" role="tab" aria-selected="false" class="thumb" data-src="assets/shot-device-v13.webp" data-title="DEVICE · ACTIVE SLOT" data-caption="Device tab: device state, CONNECT OVER WI-FI, and rescue tools including ERASE FRP, SWITCH SLOT, FASTBOOTD and critical-partition backup."><img src="assets/shot-device-v13.webp" alt="" loading="lazy"><span class="mono">02 DEVICE</span></button>
+        <button type="button" role="tab" aria-selected="false" class="thumb" data-src="assets/shot-additional-v13.webp" data-title="ADDITIONAL FILES · QUEUE" data-caption="Additional Files tab: recovery reboots, FINISH and REBOOT, wipe controls, and a batch queue with three ROM jobs."><img src="assets/shot-additional-v13.webp" alt="" loading="lazy"><span class="mono">03 EXTRAS</span></button>
+        <button type="button" role="tab" aria-selected="false" class="thumb" data-src="assets/shot-settings-v13.webp" data-title="SETTINGS · THEMES" data-caption="Settings tab: bundled tool versions, DARK, LIGHT, OLED and AUTO themes, reduce motion, battery gate and expert mode."><img src="assets/shot-settings-v13.webp" alt="" loading="lazy"><span class="mono">04 SETTINGS</span></button>
+        <button type="button" role="tab" aria-selected="false" class="thumb" data-src="assets/shot-tour-v13.webp" data-title="FIRST-RUN TOUR · 1 OF 5" data-caption="First-run guided tour, step 1 of 5: welcome to SR Flasher, with SKIP and NEXT. Shown once and skippable."><img src="assets/shot-tour-v13.webp" alt="" loading="lazy"><span class="mono">05 TOUR</span></button>
       </div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section id="changelog" class="section alt">
-    <div class="wrap">
-      <div class="sec-head">
-        <p class="kicker">Changelog</p>
-        <h2>What changed in each release</h2>
-        <p>Every published release with its real date. The full history lives in <a href="https://github.com/sreejith19931/SRFlasher/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG.md<span class="sr-only"> (opens in a new tab)</span></a>.</p>
+<section class="section devices" id="devices">
+  <div class="wrap">
+    <div class="section-head reveal"><p class="section-label mono">04 · DEVICE SUPPORT</p><h2>Honest device support.</h2><p>Built for unlocked A/B Android phones with USB debugging. If a tool needs an authorised flasher, SR Flasher tells you plainly instead of pretending.</p></div>
+    <div class="device-grid">
+      <div class="device-main reveal">
+        <div class="device-row"><span class="led g"><i></i></span><div><b>A/B slot devices</b><p>Payload ROMs, boot chain, recovery handoff, active-slot tracking and both-slot write warnings.</p></div></div>
+        <div class="device-row"><span class="led g"><i></i></span><div><b>POCO F7 · verified end-to-end</b><p>Guided Root, custom ROM installs, backup and restore, rescue tools and Wi-Fi connect tested on the POCO F7.</p></div></div>
+        <div class="device-row"><span class="led y"><i></i></span><div><b>Unlocked bootloader</b><p>Unlocking wipes the phone. Back up first, and keep at least 60% battery and a data cable ready.</p></div></div>
+        <div class="device-row"><span class="led"><i></i></span><div><b>Not supported: EDL-only rescue</b><p>EDL 9008 recovery needs an authorised flasher. SR Flasher says so instead of offering a false fix.</p></div></div>
       </div>
-      <div class="log">
-        <!-- BEGIN GENERATED CHANGELOG: written by website/sync-version.ps1 -->
-        <article class="rel rel-latest">
-          <div class="rel-head"><span class="v">v1.3</span><time class="date" datetime="2026-12-06">6 Dec 2026</time><span class="rel-latest-tag">Latest release</span></div>
-          <ul>
-            <li>GUIDED ROOT — one button drives the whole rooting loop: it saves the stock image (rebooting to the bootloader and back automatically if needed), installs/updates and OPENS the manager app on the phone, PUSHES the stock init_boot into the phone&#39;s Download folder, waits while the user patches it in the manager (the only manual step), PULLS the patched image back, stages it, confirms the partition, flashes it and reboots to the system. VERIFY ROOT then gives the final answer.</li>
-            <li>COPY REPORT on the LOGS tab: a forum-ready Markdown report — device state, outcome counters and the recent log in a collapsible block, with the serial redacted to its last four characters so it can be pasted publicly.</li>
-            <li>The guided tour gained SHOW ME (jump to the tab the step describes) and a RESTART TOUR button on SETTINGS.</li>
-            <li>Rooting, step by step: a plain-words card on ADDITIONAL FILES walks the whole loop — install the manager, save the stock init_boot, patch it in the manager, flash the patched result, verify. No prior knowledge assumed.</li>
-            <li>SAVE STOCK INIT_BOOT button: fetches the phone&#39;s own stock init_boot (boot on A-only devices) to the PC — the file the manager app needs for &#39;Select and Patch a File&#39;. This was the missing piece of the rooting loop; until now nothing told a newcomer where that image comes from.</li>
-          </ul>
-          <details class="rel-more">
-            <summary>Show all 18 changes in v1.3</summary>
-            <ul>
-              <li>GET MANAGER APP works standalone: with no patched image staged it asks which manager to install (KernelSU Next / BakaSU / Magisk / APatch), checks the phone first, and only downloads the official APK when nothing is installed. The manager must exist before a patched image can be made — the old requirement to stage an image first was backwards.</li>
-              <li>BakaSU (formerly ReSukiSU) is a known manager: the picker installs its APK, staged images named ReSukiSU/BakaSU are routed to it, and its all-prerelease releases are found through the recent-releases fallback. GET MANAGER APP also UPDATES an outdated manager app (compares the installed version with the latest release; spoofed installs untouched).</li>
-              <li>STEPS filter chip on the LOGS tab: one press shows only the flash pipeline&#39;s own steps — partition writes, stage transitions, reboots, sideload progress and extraction.</li>
-              <li>Auto-verify after a root flash: when the system boots after a patched image, the app checks root by itself and posts the verdict — no button press needed.</li>
-              <li>Manager apps update automatically: GET MANAGER APP compares the installed version with the latest GitHub release and reinstalls when they differ (spoofed/renamed installs are left untouched).</li>
-              <li>SETTINGS: &#39;Back up critical partitions automatically after every flash&#39; — opt-in; runs BACKUP CRITICAL once the system boots, while the phone is healthy, and returns the phone to the system afterwards.</li>
-              <li>GET MANAGER APP found no APKs: KernelSU Next moved from the rifsxd org to KernelSU-Next/KernelSU-Next (the old location publishes no releases any more), and repos whose releases are all pre-releases answer 404 on &#39;latest&#39; — the app now falls back to the recent releases list. KernelSU Next&#39;s SPOOFED APK variant is preferred (the renamed package hides root), and the APK hint matches the file name rather than the whole URL, which used to let app-debug.apk win over the real Magisk APK.</li>
-              <li>Disconnect hardening in the guided root flow: a phone that vanishes (cable pull, driver crash) now fails fast with a reason instead of looping to the timeout.</li>
-              <li>Low-battery guard now also applies to flashing additional images.</li>
-              <li>Backup critical partitions returns the phone to the system afterwards instead of leaving it in the bootloader.</li>
-              <li>CONNECT OVER WI-FI on the DEVICE tab: pair and connect over wireless debugging (adb pair + adb connect) from one dialog, with instructions copied from the phone&#39;s own screens and plain-word failure reasons.</li>
-              <li>First-run guided tour: five steps in the website&#39;s Easy Flow style, shown once (START TOUR state saved), skippable, never nagging.</li>
-              <li>Verified-device chips on the DEVICE tab, loaded from the embedded devices.json — new verified devices are a data edit, and the chip for the connected phone says THIS DEVICE.</li>
-            </ul>
-          </details>
-          <p class="rel-link"><a href="https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3" target="_blank" rel="noopener">Release notes on GitHub<span class="sr-only"> (opens in a new tab)</span></a></p>
-        </article>
-        <details class="rel-old">
-          <summary><span class="v">v1.2.1</span><time class="date" datetime="2026-12-03">3 Dec 2026</time></summary>
-          <div class="rel-body">
-            <ul>
-              <li>GET MANAGER APP button (root flow): when a patched image is staged, the app checks the phone for the manager&#39;s package (including renamed/spoofed names), and when it is missing downloads the official APK from the manager&#39;s GitHub releases (Magisk / KernelSU Next / APatch) and installs it via adb install — no manual APK hunting.</li>
-              <li>VERIFY ROOT understands KernelSU-style root: when su is not available to the adb shell but a root manager app is installed (including renamed/spoofed packages), the check reports root as very likely ACTIVE instead of failing — KernelSU grants root per-app, not to the PC&#39;s shell.</li>
-              <li>Overlay transfer diagram cleanup: no more stray red pill or overlapping shapes; the cable connects cleanly.</li>
-              <li>Honest sideload messaging: the duplicate-detector no-op says &quot;transfer already running&quot; instead of a scary refusal, and a genuinely stuck state says exactly how to recover. INSTALL ROM refuses to re-flash the boot chain while Stage 2 is already waiting (which used to kick the phone out of sideload).</li>
-              <li>REBOOT TO SYSTEM from the bootloader did nothing: fastboot has no &#39;reboot system&#39; target — the app now sends a bare &#39;reboot&#39; (fastboot&#39;s own way back to the system) and, for every fastboot reboot, checks the output for OKAY/FAILED instead of reporting success on a failed command.</li>
-              <li>Wireless adb → fastboot handoff: a wireless TLS serial (adb-&lt;ip&gt;-&lt;port&gt;-&lt;id&gt;) never matches a fastboot device, so every wait loop and fastboot command after &#39;adb reboot bootloader&#39; failed until USB was plugged in. Fastboot now runs serial-less for TLS/no serial — flashing, wipe, reboot and lock-state checks all work from a wireless session.</li>
-              <li>EDL (hard-brick) detection no longer fails silently every 8 seconds on machines where pnputil is not reachable — it resolves from System32, and if it still cannot run the monitor logs it once and stops probing (everything else unaffected).</li>
-              <li>Clean tool output in the LOGS tab and file log: tool processes are now decoded as UTF-8 (no more &#39;&#226;€&#166;&#39; mojibake from fastboot/payload-dumper-go messages) and ANSI progress-bar escapes (cursor moves, erase-line) are stripped before anything is logged.</li>
-            </ul>
-            <p class="rel-link"><a href="https://github.com/sreejith19931/SRFlasher/releases/tag/v1.2.1" target="_blank" rel="noopener">Release on GitHub<span class="sr-only"> (opens in a new tab)</span></a></p>
-          </div>
-        </details>
-        <details class="rel-old">
-          <summary><span class="v">v1.2</span><time class="date" datetime="2026-11-28">28 Nov 2026</time></summary>
-          <div class="rel-body">
-            <ul>
-              <li>First-class root flow for root-manager patched images: the boot-image header is parsed directly (a kernel-less image is an init_boot image, a kernel-carrying one is a boot image) and the patched image is confirmed in a dedicated dialog that states the detected partition, the active slot, and allows an explicit override — never a silent default. The stock boot chain is fetched to the PC before a patched image is written.</li>
-              <li>VERIFY ROOT button: after flashing, asks the phone over adb whether <code>su</code> runs as uid 0, identifies the root manager, and shows the result on the ADDITIONAL FILES page — not only in a toast.</li>
-              <li>FLASH IMAGE captions and confirmations now always show the partition that will actually be written.</li>
-              <li>Critical-partition backup: BACKUP CRITICAL (DEVICE tab) read-only copies persist/persistbak/modem/modemst1+2/fsc/fsg/dsp/bluetooth to the PC — the files with no download source if sensor or radio data is ever lost. Listed in the DEVICE dashboard and the backup inventory.</li>
-              <li>Device picker: with multiple adb devices attached (emulator vs phone), the DEVICE tab shows an explicit picker. The user&#39;s choice wins over every automatic rule; without a choice, real devices rank ahead of emulator-* serials (an emulator no longer silently steals detection).</li>
-              <li>Anti-rollback on the DEVICE dashboard: the version is shown while in fastboot mode and reported from the last flash otherwise. The flash-time consent dialog now also warns specifically about downgrades.</li>
-              <li>Root-patched file-name fallbacks corrected: Magisk-style patched names now default to init_boot (the root ramdisk lives there on Android 13+ A/B devices; boot was the old — wrong on modern devices — default), KernelSU/APatch names default to boot. The image header overrides the file name whenever it is readable.</li>
-              <li>Root patching guidance in logs and toasts now names init_boot as the partition to patch in the manager app.</li>
-              <li>BOTH-slots option extended to init_boot (root survives the next OTA slot flip for init_boot images too).</li>
-              <li>Issue templates (bug report + device support report) and CONTRIBUTING.md added to the repository.</li>
-            </ul>
-            <p class="rel-link"><a href="https://github.com/sreejith19931/SRFlasher/releases/tag/v1.2" target="_blank" rel="noopener">Release on GitHub<span class="sr-only"> (opens in a new tab)</span></a></p>
-          </div>
-        </details>
-        <details class="rel-old">
-          <summary><span class="v">v1.1</span><time class="date" datetime="2026-11-26">26 Nov 2026</time></summary>
-          <div class="rel-body">
-            <ul>
-              <li>In-app update checker: queries the GitHub releases API at most once a day (toggleable in Settings) and flags newer versions in the About card with a direct link to the releases page. Manual CHECK NOW always goes online; automatic checks stay silent when offline. No device data is sent.</li>
-              <li>Anti-rollback consent: when the device reports an ACTIVE anti version, flashing now asks with a danger dialog before writing anything (was: log-only). Background runs without a UI are refused (fail-closed).</li>
-              <li>Both-slot boot-chain guard: flashing boot/init_boot/vendor_boot/dtbo to BOTH slots warns that the fallback slot is being removed and offers the safer active-slot switch.</li>
-              <li>Sidebar: the idle status bar now docks below the RECENT panel instead of overlaying its last row.</li>
-              <li>DEVICE dashboard: populates when the tab is opened (was: once at startup, which left it empty until a manual refresh), and the refresh button&#39;s enabled state/reason no longer go stale after connect/disconnect.</li>
-            </ul>
-            <p class="rel-link"><a href="https://github.com/sreejith19931/SRFlasher/releases/tag/v1.1" target="_blank" rel="noopener">Release on GitHub<span class="sr-only"> (opens in a new tab)</span></a></p>
-          </div>
-        </details>
-        <details class="rel-old">
-          <summary><span class="v">v1.0</span><time class="date" datetime="2026-11-25">25 Nov 2026</time></summary>
-          <div class="rel-body">
-            <ul>
-              <li>Payload-package flashing: <code>payload.bin</code> extraction via bundled payload-dumper-go, per-partition flash with wipe options and vbmeta disable-verity/verification.</li>
-              <li>A/B device awareness: dual-slot detection, both-slot custom-recovery install and evidence-driven recovery repair with a pre-repair partition backup (kept per device serial under <code>Documents\SRFlasher</code>).</li>
-              <li>Guided two-stage ROM install: boot-chain write → reboot to recovery → sideload apply → extras (GAPPS/Magisk) → first boot, with automatic mode chaining and unauthorized-prompt retry.</li>
-              <li>One-press install chains and a whole-session progress contract (60 / 90 / 95 / 100) with the flashing footer visible through reboot stretches.</li>
-              <li>Easy Flow step trail: CONNECT &#183; MODE &#183; FILE &#183; FLASH &#183; EXTRAS &#183; FINISH.</li>
-              <li>DEVICE dashboard: mode, active slot, bootloader state, battery, anti-rollback version, PC backup inventory; brand logo in a mini phone frame.</li>
-              <li>Rescue tools with plain-language guidance and hard-brick honesty (EDL 9008 requires an authorized flasher).</li>
-              <li>LOGS tab: full command output, level filters, copy/diagnostics bundle; adb server cleanup on app exit.</li>
-              <li>SETTINGS: Dark/Light/OLED/Auto themes, reduce-motion toggle, expert mode.</li>
-              <li>59 regression tests covering naming, routing, staging rules and tool bundling.</li>
-              <li>Release build auto-packages <code>SRFlasher_v1.0_Portable.zip</code>.</li>
-            </ul>
-            <p class="rel-link"><a href="https://github.com/sreejith19931/SRFlasher/releases/tag/v1.0" target="_blank" rel="noopener">Release on GitHub<span class="sr-only"> (opens in a new tab)</span></a></p>
-          </div>
-        </details>
-        <!-- END GENERATED CHANGELOG -->
-      </div>
+      <aside class="warn-card reveal"><p class="mono">READ THIS ONCE BEFORE YOU FLASH</p><h3>A wrong flash can hard-brick the phone.</h3><ul><li>Unlocking the bootloader wipes apps, photos and data.</li><li>SR Flasher shows exactly what it writes before it writes it.</li><li>You choose what to flash. Flashing is at your own risk.</li><li>Verify the SHA-256 before running an unsigned tool.</li></ul><a href="https://github.com/sreejith19931/SRFlasher/blob/main/docs/getting-started.md" target="_blank" rel="noopener">Read the getting-started guide ↗</a></aside>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section id="faq" class="section">
-    <div class="wrap">
-      <div class="sec-head">
-        <p class="kicker">FAQ</p>
-        <h2>Questions people actually ask</h2>
+<section class="section download" id="download">
+  <div class="wrap">
+    <div class="section-head reveal"><p class="section-label mono">05 · GET THE TOOL</p><h2>Get SR Flasher v1.3.</h2><p>Portable ZIP, no installer, no admin rights. Extract it, run SRFlasher.exe, connect an unlocked A/B phone and read the plan before you flash.</p></div>
+    <div class="download-grid">
+      <div class="disk-card reveal">
+        <div class="disk-head mono"><span>SRFlasher_v1.3_Portable.zip</span><b>7.5 MB</b></div>
+        <div class="disk-body">
+          <div class="disk-icon" aria-hidden="true">▣</div>
+          <div><h3>Windows 10 or 11 (x64)</h3><p>Published 6 Dec 2026 · .NET Framework 4.8 built in · portable ZIP · no installer · no admin rights.</p></div>
+        </div>
+        <div class="disk-actions"><a class="btn btn-red btn-large" href="https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip">Download v1.3 · 7.5 MB ↓</a><a class="btn btn-dark btn-large" href="https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3" target="_blank" rel="noopener">Release notes ↗</a></div>
+        <dl class="verify mono"><div><dt>FILE</dt><dd>SRFlasher_v1.3_Portable.zip</dd></div><div><dt>SIZE</dt><dd>7.5 MB · unsigned by design</dd></div><div><dt>SHA-256</dt><dd><code id="shaText">0f7ff223a4bb7391b888e53c819c87abebcc08344a725a74600386f41c5ef0c1</code><button type="button" class="copy-btn" id="copySha" data-copy="0f7ff223a4bb7391b888e53c819c87abebcc08344a725a74600386f41c5ef0c1">Copy</button></dd></div><div><dt>VERIFY</dt><dd><code>certutil -hashfile SRFlasher_v1.3_Portable.zip SHA256</code><button type="button" class="copy-btn" id="copyCmd" data-copy="certutil -hashfile SRFlasher_v1.3_Portable.zip SHA256">Copy</button></dd></div></dl>
+        <p class="hash-note">A hash proves the file, not the builder. There is no signature. v1.3 does not include a separate SHA256SUMS.txt asset; the hash above is the GitHub release asset digest. Compare it with the release page.</p>
       </div>
-      <div class="faq">
-        <details class="q" id="faq-unsigned" open>
-          <summary>Is the exe unsigned? How do I check it?</summary>
-          <div class="a">
-            <p>Yes. There is no code-signing certificate, so the exe is unsigned by design and SmartScreen shows “unknown publisher”. Download only from this site or GitHub Releases, then compare the SHA-256 with <a href="#verify">the value on this page</a> using <code>certutil -hashfile &lt;file&gt; SHA256</code>. If the hash matches, choose <b>More info → Run anyway</b> when SmartScreen appears.</p>
-            <p>An unsigned file keeps an unknown publisher; reputation can reduce warnings over time, but it is not a guarantee. A hash proves the file, not the builder — there is no signature. You can also <a href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">build it yourself from source</a>.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-requirements">
-          <summary>What do I need before I start?</summary>
-          <div class="a">
-            <p>Windows 10 or 11 (x64) with .NET Framework 4.8 (built in), an unlocked bootloader, USB debugging enabled, a data cable and at least 60% battery. No admin rights are needed. The full checklist is in the <a href="https://github.com/sreejith19931/SRFlasher/blob/main/docs/getting-started.md" target="_blank" rel="noopener">getting started guide</a>.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-free">
-          <summary>Is it really free? Where is the catch?</summary>
-          <div class="a">
-            <p>MIT-licensed open source, forever. No accounts, no ads, no “pro” tier. The bundled tools (Android platform-tools and payload-dumper-go) are Apache/BSD licensed and credited in <a href="https://github.com/sreejith19931/SRFlasher/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">THIRD-PARTY-NOTICES.md</a>.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-devices">
-          <summary>Does it work on my phone?</summary>
-          <div class="a">
-            <p>It is built for A/B (seamless-update) devices with an unlocked bootloader. POCO F7 (onyx) is verified end-to-end. Other A/B devices follow the same fastboot/adb pipeline. If you try one, <a href="https://github.com/sreejith19931/SRFlasher/issues/new?template=device_report.md" target="_blank" rel="noopener">send a device report</a>.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-files">
-          <summary>Which files can I flash?</summary>
-          <div class="a">
-            <p>Payload OTA ZIPs with <code>payload.bin</code>, loose <code>.img</code> image sets, recovery or sideload ZIPs, and root-manager patched images. <b>GET MANAGER APP</b> works with KernelSU Next, BakaSU, Magisk and APatch.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-brick">
-          <summary>Can it recover a hard-bricked phone?</summary>
-          <div class="a">
-            <p>No — and it says so instead of pretending. Qualcomm EDL (9008) requires an authorized flasher with credentials. What it can do: help prevent you getting there, back up recovery before repair, and switch slots on a phone stuck on a bad slot.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-data">
-          <summary>Does it collect anything?</summary>
-          <div class="a">
-            <p>No accounts, no analytics, no telemetry. Flashing, logs and backups stay on your PC. SR Flasher contacts GitHub only when you allow the optional daily update check, press <b>CHECK NOW</b>, or ask it to download a root-manager APK or an app update. This website sets no cookies, runs no analytics and loads no third-party scripts; Vercel, the host, keeps standard request logs.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-platforms">
-          <summary>Does it work on Linux, macOS or a locked bootloader?</summary>
-          <div class="a">
-            <p>Windows 10/11 only. The bootloader must be unlocked; locked-bootloader writes are refused. The app focuses on A/B phones that use fastboot and adb. EDL 9008 and Odin/Download-mode phones are not supported.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-install">
-          <summary>How do I install, upgrade or uninstall it?</summary>
-          <div class="a">
-            <p>Download the portable ZIP, extract it and run <code>SRFlasher.exe</code>. No installer and no admin rights. To upgrade, replace the old folder with the new release; your settings and logs stay. To uninstall, delete the folder.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-logs">
-          <summary>Where are my logs and backups?</summary>
-          <div class="a">
-            <p>Logs live under <code>%APPDATA%\SRFlasher\Logs</code>. Backups and pre-repair copies live under <code>Documents\SRFlasher\Backups</code>. Use <b>COPY REPORT</b> on the LOGS tab for a forum-ready report with the serial redacted.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-settings">
-          <summary>Can I break the phone with wrong settings?</summary>
-          <div class="a">
-            <p>The guided route is the safe one. Expert mode exposes per-partition selection and vbmeta verity options — labeled “keep OFF unless you know exactly why you need it”. The app refuses obvious dangers, but it cannot stop every bad choice.</p>
-          </div>
-        </details>
-        <details class="q" id="faq-report">
-          <summary>How do I report a bug or a security issue?</summary>
-          <div class="a">
-            <p>Read <a href="https://github.com/sreejith19931/SRFlasher/blob/main/docs/troubleshooting.md" target="_blank" rel="noopener">troubleshooting</a> first, then open a <a href="https://github.com/sreejith19931/SRFlasher/issues/new?template=bug_report.md" target="_blank" rel="noopener">bug report</a> or <a href="https://github.com/sreejith19931/SRFlasher/issues/new?template=device_report.md" target="_blank" rel="noopener">device report</a>. Report security problems privately as described in <a href="https://github.com/sreejith19931/SRFlasher/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
-          </div>
-        </details>
-      </div>
+      <div class="steps-card reveal"><p class="mono">BEFORE YOU START</p><ol><li><b>Check the system.</b> Windows 10 or 11 x64. .NET Framework 4.8 is built in.</li><li><b>Prepare the phone.</b> Unlocked bootloader, USB debugging on, a data cable and at least 60% battery.</li><li><b>Verify and extract.</b> Compare the SHA-256, unzip the folder, run SRFlasher.exe.</li><li><b>Read the plan.</b> Check the partition, the slot and the data mode before INSTALL ROM unlocks.</li></ol><div class="upgrade-note"><b>Upgrade or uninstall:</b> replace the extracted folder to upgrade. Delete the folder to uninstall. Settings, logs and backups stay in your user profile until you remove them.</div></div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section class="final">
-    <div class="wrap">
-      <p class="kicker">Ready</p>
-      <h2>Ready when you are.</h2>
-      <p>Download SR Flasher <span data-release="tag">v1.3</span> for Windows. Verify the hash, connect your phone, and let the plan convince you first.</p>
-      <div class="cta center">
-        <a class="btn btn-red btn-lg" data-release="download" href="https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip">Download <span data-release="tag">v1.3</span> · <span data-release="size">7.5 MB</span></a>
-        <a class="btn btn-ghost btn-lg" href="https://github.com/sreejith19931/SRFlasher/issues/new/choose" target="_blank" rel="noopener">Report a bug / request a feature<span class="sr-only"> (opens in a new tab)</span></a>
-      </div>
+<section class="section changelog" id="changelog">
+  <div class="wrap">
+    <div class="section-head reveal"><p class="section-label mono">06 · CHANGELOG</p><h2>What changed in each release.</h2><p>Short notes from the workbench. The full history lives in <a href="https://github.com/sreejith19931/SRFlasher/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG.md</a>.</p></div>
+    <div class="log-list reveal">
+      <details open><summary><span class="mono">v1.3</span><b>Guided Root, reports and a real tour</b><i>6 Dec 2026</i></summary><ul><li>GUIDED ROOT drives the whole rooting loop: save stock image, install or update the manager, push stock init_boot, pull the patched image, flash and verify root.</li><li>COPY REPORT builds a forum-ready Markdown report with the serial redacted to its last four characters.</li><li>SAVE STOCK INIT_BOOT fetches the phone’s own stock init_boot for the manager app.</li><li>Auto-verify after a root flash and STEPS filter chip on the LOGS tab.</li><li>CONNECT OVER WI-FI pairs and connects over wireless debugging from one dialog.</li><li>First-run guided tour with SHOW ME and RESTART TOUR, plus VERIFY ROOT on the Additional Files tab.</li></ul></details>
+      <details><summary><span class="mono">v1.2.1</span><b>Safer flashing and clearer prompts</b><i>2026</i></summary><ul><li>Anti-rollback consent dialog before writing when the device reports an active anti version.</li><li>Both-slot boot-chain guard warns when flashing would remove the fallback slot and offers the safer active-slot switch.</li><li>Guard rails for background runs without a UI and a cleaner RECENT panel dock.</li></ul></details>
+      <details><summary><span class="mono">v1.2</span><b>Payload ROMs and A/B device awareness</b><i>2026</i></summary><ul><li>Payload-package flashing with bundled payload-dumper-go, per-partition flash and vbmeta verification switches.</li><li>Dual-slot detection, both-slot recovery install, evidence-driven recovery repair and per-device backups.</li><li>Guided two-stage ROM install, Easy Flow step trail and whole-session progress contract.</li><li>Device dashboard, rescue tools, LOGS tab with filters and diagnostics, and a full themes pass.</li></ul></details>
+      <details><summary><span class="mono">v1.0 – v1.1</span><b>The first flash console</b><i>2026</i></summary><ul><li>First Windows portable flash console with plan-first flow, bundled adb and fastboot, backup and restore, recovery tools and dark, light and OLED themes.</li><li>Guided first-run tour in the website’s Easy Flow style and in-app update checks.</li></ul></details>
     </div>
-  </section>
+  </div>
+</section>
+
+<section class="section faq" id="faq">
+  <div class="wrap">
+    <div class="section-head reveal"><p class="section-label mono">07 · FAQ</p><h2>Questions people actually ask.</h2><p>Short answers about support, privacy and how the tool stays safe.</p></div>
+    <div class="faq-list reveal">
+      <details open><summary>What does “plan first” mean?</summary><p>Before SR Flasher writes anything, it shows the target partitions, the data mode, the active slot and what will happen next. The same plan stays visible while the job runs, and the log records every command and exit code. Nothing runs until you press the action button.</p></details>
+      <details><summary>Which phones and systems are supported?</summary><p>SR Flasher runs on Windows 10 and 11 x64. It supports unlocked A/B Android phones with USB debugging enabled, including payload ROM installs, custom recovery, Guided Root, critical-partition backup and rescue tools. POCO F7 is verified end-to-end. It does not claim a software fix for EDL 9008 hard bricks.</p></details>
+      <details><summary>Is it signed? Why does SmartScreen warn me?</summary><p>SR Flasher is unsigned by design and has no code-signing certificate. Windows SmartScreen shows “unknown publisher”. Verify the SHA-256 first, then choose Run anyway. An unsigned file has no publisher identity; the hash proves the download matches the release asset.</p></details>
+      <details><summary>Does the app connect to the internet?</summary><p>The app contacts GitHub only when you allow the optional daily update check, press CHECK NOW, or ask it to download a root-manager APK or an app update. No accounts, no analytics, no telemetry. Flashing, logs and backups stay on your PC.</p></details>
+      <details><summary>Do I need to install anything or grant admin rights?</summary><p>No. Extract the portable ZIP folder and run SRFlasher.exe. adb, fastboot and payload-dumper-go are bundled. Settings, logs and backups stay in your user profile. Replace the extracted folder to upgrade, or delete it to uninstall.</p></details>
+      <details><summary>Will a dirty flash keep my apps and photos?</summary><p>The DIRTY option keeps your apps, photos and settings and works when flashing an update of the same ROM. Coming from stock HyperOS/MIUI or a different ROM, choose CLEAN. SR Flasher shows the data mode in the plan before it writes anything.</p></details>
+      <details><summary>How does this website handle privacy?</summary><p>This site sets no cookies, runs no analytics and loads no third-party scripts. Vercel, the host, keeps standard request logs. There are no forms or tracking pixels on this page.</p></details>
+      <details><summary>Where do I report a bug or request a feature?</summary><p>Open an issue on GitHub or use the bug-report template. Include your SR Flasher version, Windows version, phone model, firmware and the redacted log report from the LOGS tab if the issue happened during a flash.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="final-cta">
+  <div class="wrap final-inner reveal"><div class="final-led mono" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div><p class="section-label mono">08 · READY WHEN YOU ARE</p><h2>Download SR Flasher v1.3 for Windows.</h2><p>Verify the hash, connect your phone, and let the plan convince you first.</p></div><div class="cta"><a class="btn btn-red btn-large" href="https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip">Download v1.3 · 7.5 MB ↓</a><a class="btn btn-dark btn-large" href="https://github.com/sreejith19931/SRFlasher/issues/new/choose" target="_blank" rel="noopener">Report a bug / request a feature ↗</a></div></div>
+</section>
 </main>
 
-<footer>
-  <div class="wrap">
-    <div class="foot-grid">
-      <div class="foot-brand">
-        <img src="assets/icon-128.png" width="32" height="32" alt="">
-        <div>
-          <b>SR Flasher</b>
-          <p>Free and open source under the MIT license. Flashing is at your own risk; no warranty.</p>
-        </div>
-      </div>
-      <nav class="foot-links" aria-label="Project links">
-        <div>
-          <h3>Project</h3>
-          <ul>
-            <li><a href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">GitHub</a></li>
-            <li><a data-release="release-url" href="https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3" target="_blank" rel="noopener">Releases</a></li>
-            <li><a href="https://github.com/sreejith19931/SRFlasher/issues/new/choose" target="_blank" rel="noopener">Issues</a></li>
-            <li><a href="https://github.com/sreejith19931/SRFlasher/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a></li>
-          </ul>
-        </div>
-        <div>
-          <h3>Docs</h3>
-          <ul>
-            <li><a href="https://github.com/sreejith19931/SRFlasher/blob/main/docs/getting-started.md" target="_blank" rel="noopener">Getting started</a></li>
-            <li><a href="https://github.com/sreejith19931/SRFlasher/blob/main/docs/troubleshooting.md" target="_blank" rel="noopener">Troubleshooting</a></li>
-            <li><a href="https://github.com/sreejith19931/SRFlasher/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy</a></li>
-            <li><a href="https://github.com/sreejith19931/SRFlasher/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Full changelog</a></li>
-          </ul>
-        </div>
-        <div>
-          <h3>Legal</h3>
-          <ul>
-            <li><a href="https://github.com/sreejith19931/SRFlasher/blob/main/LICENSE" target="_blank" rel="noopener">MIT license</a></li>
-            <li><a href="https://github.com/sreejith19931/SRFlasher/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">Third-party notices</a></li>
-            <li><a href="#verify">SHA-256 check</a></li>
-            <li><a href="#faq-data">Privacy note</a></li>
-          </ul>
-        </div>
-      </nav>
-    </div>
-    <div class="foot-bottom">
-      <span>© 2026 SR Flasher · MIT License</span>
-      <span>Latest public release <span data-release="tag">v1.3</span> (<time data-release="date" datetime="2026-12-06">6 Dec 2026</time>) · Windows 10/11</span>
-      <span>Last updated 16 Dec 2026</span>
-    </div>
-    <p class="privacy-note">This site sets no cookies, runs no analytics and loads no third-party scripts. Vercel, the host, keeps standard request logs. The app contacts GitHub only when you allow the optional update check or request a manager or app download.</p>
-  </div>
+<footer class="site-footer">
+  <div class="wrap footer-top"><div><a class="brand" href="#top"><img src="assets/icon-128.png" width="34" height="34" alt=""><span>SR Flasher</span></a><p>A flash console for A/B Android phones, built for Windows. Free and open source under the MIT licence.</p></div><div class="footer-links"><a href="https://github.com/sreejith19931/SRFlasher" target="_blank" rel="noopener">GitHub</a><a href="https://github.com/sreejith19931/SRFlasher/blob/main/LICENSE" target="_blank" rel="noopener">MIT licence</a><a href="https://github.com/sreejith19931/SRFlasher/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a><a href="https://github.com/sreejith19931/SRFlasher/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">Third-party notices</a><a href="https://github.com/sreejith19931/SRFlasher/releases" target="_blank" rel="noopener">Releases</a></div></div>
+  <div class="wrap footer-bottom"><span>SR Flasher v1.3 · Windows 10/11 x64 · unsigned by design</span><span>This site sets no cookies, runs no analytics and loads no third-party scripts. Vercel keeps standard request logs. Also by Sreejith: <a href="https://myusiq.vercel.app/">Myusiq</a> · <a href="https://splitupfin.vercel.app/">SplitUp</a></span></div>
 </footer>
-
-<nav id="rail" aria-label="Page sections"></nav>
-
-<script src="assets/site.20261216.js" defer></script>
+<script src="assets/bench.20261217.js"></script>
 </body>
 </html>
