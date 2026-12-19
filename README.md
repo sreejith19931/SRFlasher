@@ -78,7 +78,7 @@ The payoff: the risky part stays manual — *deciding what to flash* — while t
 
 ## Getting SR Flasher
 
-**Option A — portable ZIP (latest release v1.3):** download [`SRFlasher_v1.3_Portable.zip`](https://github.com/sreejith19931/SRFlasher/releases/download/v1.3/SRFlasher_v1.3_Portable.zip) from the [Releases](https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3) page, extract it and run `SRFlasher.exe`. `adb`, `fastboot` and `payload-dumper-go` are in the portable folder — no SDK needed. The single-file `SRFlasher_AllInOne.exe` and `SHA256SUMS.txt` belong to the next tagged release (v1.3.1) and are not in v1.3.
+**Option A — single-file exe (latest release v1.3.1):** download [`SRFlasher_AllInOne.exe`](https://github.com/sreejith19931/SRFlasher/releases/download/v1.3.1/SRFlasher_AllInOne.exe) from the [Releases](https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3.1) page and run it. `adb`, `fastboot` and `payload-dumper-go` are embedded and unpack themselves on first launch — no SDK needed. A portable ZIP (`SRFlasher_v1.3.1_Portable.zip`) and `SHA256SUMS.txt` are on the same release page as a fallback.
 
 **Option B — build it yourself:**
 
@@ -100,23 +100,22 @@ first run Windows may show a SmartScreen warning ("Windows protected your PC").
 If you downloaded the file from this repository's Releases page, choose **More
 info → Run anyway**.
 
-The latest release, **v1.3**, is a portable ZIP and does not include a
-`SHA256SUMS.txt` asset. The SHA-256 below is the digest GitHub reports for that
-ZIP and the same value is shown on the website. Check the ZIP before you
-extract it:
+The latest release, **v1.3.1**, publishes `SHA256SUMS.txt` with the SHA-256 of
+both `SRFlasher_AllInOne.exe` and `SRFlasher_v1.3.1_Portable.zip`. Check the
+exe before you run it:
 
 ```bat
-certutil -hashfile SRFlasher_v1.3_Portable.zip SHA256
+certutil -hashfile SRFlasher_AllInOne.exe SHA256
 ```
 
 ```text
-0f7ff223a4bb7391b888e53c819c87abebcc08344a725a74600386f41c5ef0c1
+18bdd4f8df20f114d9a7a859171cb6609997f09ed1ed118b2f1b220d00bc577c
 ```
 
-Compare the result with that value. If the two do not match, delete the file
-and download it again. A hash proves the file, not the builder — there is no
-signature to check. Releases from v1.3.1 onward publish `SHA256SUMS.txt`
-alongside `SRFlasher_AllInOne.exe` and the portable ZIP.
+Compare the result with the value in `SHA256SUMS.txt` on the [v1.3.1 release
+page](https://github.com/sreejith19931/SRFlasher/releases/tag/v1.3.1). If the
+two do not match, delete the file and download it again. A hash proves the
+file, not the builder — there is no signature to check.
 
 A **Release** build also produces the all-in-one exe and portable zip automatically at `SRFlasher\bin\Release\Dist\`.
 
