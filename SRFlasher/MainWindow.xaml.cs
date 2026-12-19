@@ -450,7 +450,7 @@ namespace SRFlasher
         private void BtnCloseShortcuts_Click(object sender, RoutedEventArgs e)
             => ShortcutsOverlay.Visibility = Visibility.Collapsed;
 
-        // After Care: jump to the POST-FLASH tab for the next step.
+        // After Care: jump to the ADDITIONAL FILES tab for the next step.
         private void BtnAfterCarePostFlash_Click(object sender, RoutedEventArgs e)
             => TabAdditional.IsSelected = true;
 
@@ -993,7 +993,7 @@ namespace SRFlasher
             // stage 2 sideloads the same package for the full install.
             // This is mode-independent: a payload package cannot be installed
             // any other way, so Expert mode gets the same correct flow (the
-            // partition-only path is still available via POST-FLASH images).
+            // partition-only path is still available via ADDITIONAL FILES images).
             if (_viewModel.RomIsPayloadOta)
             {
                 var sizeNote = string.IsNullOrWhiteSpace(_viewModel.RomFileSizeDisplay)
@@ -1364,7 +1364,7 @@ namespace SRFlasher
             var ext = Path.GetExtension(file).ToLowerInvariant();
 
             // Only ROM packages the validator accepts are droppable. .img files
-            // belong to the POST-FLASH tab, so the drag cursor refuses them
+            // belong to the ADDITIONAL FILES tab, so the drag cursor refuses them
             // instead of accepting the drop and failing validation afterwards.
             return ext == ".zip" || ext == ".tar" || ext == ".tgz" ||
                    (ext == ".gz" && file.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase));
@@ -1382,6 +1382,15 @@ namespace SRFlasher
 
             var ext = Path.GetExtension(file).ToLowerInvariant();
             var name = Path.GetFileName(file).ToLowerInvariant();
+
+            // Dropping a package or image while on ADDITIONAL FILES always
+            // goes to that tab's slot — including a payload ROM update ZIP,
+            // which used to be captured as the main ROM instead.
+            if (TabAdditional.IsSelected && (ext == ".zip" || ext == ".img"))
+            {
+                _viewModel.SetAdditionalFile(file);
+                return;
+            }
 
             if (files != null && files.Length > 1)
             {
@@ -1488,7 +1497,7 @@ namespace SRFlasher
             if (!_viewModel.CheckUpdatePackageOrExplain(path))
                 return;
             if (!Confirm($"Sideload '{Path.GetFileName(path)}'?\n\n" +
-                         "The app reboots through recovery into sideload by itself. Follow any on-device prompts.",
+                         "The app enters recovery/sideload when needed. Follow any on-device prompts.",
                          "Confirm Sideload"))
                 return;
             await _viewModel.SideloadUpdateAsync(path, allowRebootChain: true);

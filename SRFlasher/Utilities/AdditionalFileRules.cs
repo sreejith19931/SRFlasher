@@ -99,6 +99,31 @@ namespace SRFlasher.Utilities
         }
 
         /// <summary>
+        /// The rooting guide is only for the no-file / root-manager-ZIP flow.
+        /// A non-root-manager ZIP (ROM update, GAPPS, add-on) hides it so the
+        /// sideload action is the primary task.
+        /// </summary>
+        public static bool RootingGuideVisible(bool patchedRootImageStaged,
+            bool zipStaged, bool rootManagerZipStaged)
+        {
+            if (patchedRootImageStaged) return false;
+            if (zipStaged && !rootManagerZipStaged) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// The recovery name from a recovery-installer ZIP's file name, or the
+        /// generic "custom recovery" when the file does not name one.
+        /// </summary>
+        public static string RecoveryInstallerDisplayName(string fileName)
+        {
+            var name = (fileName ?? "").ToLowerInvariant();
+            if (name.Contains("orangefox") || name.Contains("ofx")) return "OrangeFox";
+            if (name.Contains("twrp")) return "TWRP";
+            return "custom recovery";
+        }
+
+        /// <summary>
         /// Parses a stock-recovery backup file name:
         /// "&lt;part&gt;-backup-&lt;yyyyMMdd-HHmmss&gt;[-&lt;a|b&gt;]".
         /// Returns the timestamp stamp; the slot via <paramref name="slot"/>

@@ -68,8 +68,15 @@ namespace SRFlasher.Services
         {
             if (mode == "Disconnected")
             {
-                // Show the last known state of the most recent device, flagged cached.
-                var last = _cache.Values.OrderByDescending(d => d.LastSeen).FirstOrDefault();
+                // Show the last known state of the requested device when it is
+                // known, else the most recent device, flagged cached. During a
+                // reboot wait the monitor locks the target serial, so another
+                // attached phone must never lend its identity to the card.
+                DeviceDetails last;
+                if (!string.IsNullOrWhiteSpace(serial) && _cache.TryGetValue(serial, out var exact))
+                    last = exact;
+                else
+                    last = _cache.Values.OrderByDescending(d => d.LastSeen).FirstOrDefault();
                 if (last != null)
                 {
                     var snapshot = Clone(last);

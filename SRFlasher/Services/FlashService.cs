@@ -504,7 +504,7 @@ namespace SRFlasher.Services
         public async Task<bool> IsDeviceInFastbootAsync(string serial, CancellationToken ct)
         {
             var args = string.IsNullOrWhiteSpace(serial) ? "devices" : $"{Fb(serial)}devices";
-            var output = await RunToolAsync(FastbootPath, args, ct);
+            var output = await RunToolAsync(FastbootPath, args, ct, verbose: false);
             if (output == null)
                 return false;
 
@@ -2404,7 +2404,7 @@ namespace SRFlasher.Services
                 return "Fastboot";
 
             var adbArgs = string.IsNullOrWhiteSpace(serial) ? "devices" : $"{Fb(serial)}devices";
-            var adbOutput = await RunToolAsync(AdbPath, adbArgs, ct, timeout: TimeSpan.FromSeconds(10));
+            var adbOutput = await RunToolAsync(AdbPath, adbArgs, ct, timeout: TimeSpan.FromSeconds(10), verbose: false);
             if (adbOutput == null)
                 return "Disconnected";
             if (adbOutput.Contains("protocol fault") || adbOutput.Contains("failed to check server version"))

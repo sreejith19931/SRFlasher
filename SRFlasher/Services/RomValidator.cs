@@ -179,8 +179,12 @@ namespace SRFlasher.Services
         /// small.
         /// </summary>
         public bool TryCheckUpdatePackage(string zipPath, out string reason)
+            => TryCheckUpdatePackage(zipPath, out reason, out _);
+
+        public bool TryCheckUpdatePackage(string zipPath, out string reason, out bool hasPayloadBin)
         {
             reason = null;
+            hasPayloadBin = false;
             if (string.IsNullOrWhiteSpace(zipPath) || !File.Exists(zipPath))
             {
                 reason = "The file could not be found.";
@@ -208,6 +212,7 @@ namespace SRFlasher.Services
                 // counts as flashable — a ZIP holding only another ZIP installs
                 // nothing, it just burns the sideload wait.
                 var hasPayload = HasPackageEntry(names, "payload.bin");
+                hasPayloadBin = hasPayload;
                 var declaresPayload = HasPackageEntry(names, "payload_properties.txt") ||
                                       HasPackageEntry(names, "payload_metadata.bin");
                 var hasUpdaterScript = HasPackageEntry(names, "META-INF/com/google/android/updater-script");

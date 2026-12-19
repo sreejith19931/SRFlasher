@@ -1125,6 +1125,7 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(EnterSideloadReason));
             OnPropertyChanged(nameof(AdditionalZipActionEnabled));
             OnPropertyChanged(nameof(AdditionalZipActionReason));
+            OnPropertyChanged(nameof(AdditionalZipIsRomUpdate));
             OnPropertyChanged(nameof(AdditionalImageActionEnabled));
             OnPropertyChanged(nameof(AdditionalImageActionReason));
             OnPropertyChanged(nameof(AdditionalImagePartition));
@@ -2138,10 +2139,15 @@ namespace SRFlasher.ViewModels
         public Visibility AdditionalRootImageVisibility =>
             string.IsNullOrEmpty(AdditionalRootImageText) ? Visibility.Collapsed : Visibility.Visible;
 
-        /// <summary>The step-by-step rooting card shows until a patched image
-        /// is staged — then the staged-image block takes over the flow.</summary>
+        /// <summary>The step-by-step rooting card shows until a patched image or
+        /// a non-root-manager ZIP is staged — then the staged-file action takes
+        /// over the flow (a ROM update must not advertise rooting).</summary>
         public Visibility RootingGuideVisibility =>
-            AdditionalRootImageVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            Utilities.AdditionalFileRules.RootingGuideVisible(
+                AdditionalRootImageVisibility == Visibility.Visible,
+                AdditionalZipChosenVisibility == Visibility.Visible,
+                AdditionalZipIsRootManager)
+                ? Visibility.Visible : Visibility.Collapsed;
 
         /// <summary>Noob-first redesign: the staged-file actions collapse into
         /// ONE expander, visible only when any action block applies.</summary>
@@ -2177,6 +2183,8 @@ namespace SRFlasher.ViewModels
                         return "A recovery installer — sideloading it replaces the phone's recovery (TWRP / OrangeFox).";
                     if (AdditionalZipIsRootManager)
                         return "A root-manager installer — installs on the phone through recovery sideload.";
+                    if (AdditionalZipIsRomUpdate)
+                        return "A ROM update package — APPLY UPDATE.ZIP (SIDELOAD) updates the ROM and keeps your data.";
                     return "A flashable package — it installs through recovery sideload (APPLY UPDATE.ZIP).";
                 }
                 if (ext == ".img")
@@ -2209,15 +2217,17 @@ namespace SRFlasher.ViewModels
                     OnPropertyChanged(nameof(RecoveryFileName));
                     OnPropertyChanged(nameof(RecoveryFileEmptyVisibility));
                     OnPropertyChanged(nameof(RecoveryFileLoadedVisibility));
+                    var ext = System.IO.Path.GetExtension(value ?? "").ToLowerInvariant();
+                    if (ext != ".zip") _additionalZipHasPayload = false;
                     OnPropertyChanged(nameof(AdditionalZipChosenVisibility));
                     OnPropertyChanged(nameof(AdditionalZipIsRecoveryInstaller));
+                    OnPropertyChanged(nameof(AdditionalZipIsRomUpdate));
                     OnPropertyChanged(nameof(AdditionalZipInstallerVisibility));
                     OnPropertyChanged(nameof(AdditionalZipPlainVisibility));
                     OnPropertyChanged(nameof(AdditionalImageChosenVisibility));
                     OnPropertyChanged(nameof(StagedFileExplanation));
                     OnPropertyChanged(nameof(StagedFileActionsVisibility));
                     OnPropertyChanged(nameof(RecoveryToolsVisibility));
-                    var ext = System.IO.Path.GetExtension(value ?? "").ToLowerInvariant();
                     var zipName = System.IO.Path.GetFileName(value ?? "").ToLowerInvariant();
                     var zipInstaller = ext == ".zip" &&
                         Utilities.AdditionalFileRules.IsRecoveryInstallerZipName(zipName);
@@ -2247,6 +2257,12 @@ namespace SRFlasher.ViewModels
         // as a flashable zip that replaces the current recovery of a custom
         // ROM when sideloaded (or CLI-installed) from a recovery. Never
         // flashable via fastboot.
+        private bool _additionalZipHasPayload;
+        /// <summary>The staged ZIP is a payload ROM update (payload.bin), not an add-on.</summary>
+        public bool AdditionalZipIsRomUpdate =>
+            AdditionalZipChosenVisibility == Visibility.Visible &&
+            !AdditionalZipIsRecoveryInstaller && !AdditionalZipIsRootManager && _additionalZipHasPayload;
+
         public bool AdditionalZipIsRecoveryInstaller
         {
             get
@@ -2337,7 +2353,7 @@ namespace SRFlasher.ViewModels
                     return "The added file is an .img — images flash in fastboot: reboot to bootloader";
                 if (IsFastbootMode)
                     return "Bootloader mode accepts .img files only — reboot to recovery for ZIPs";
-                return "Sideload this ZIP (the app reboots through recovery into sideload by itself)";
+                return "Sideload this ZIP through recovery (the app handles rebooting into recovery/sideload when needed)";
             }
         }
 
@@ -2430,13 +2446,15 @@ namespace SRFlasher.ViewModels
             // any ZIP — including a 5 KB payload shell with no payload.bin —
             // and the sideload then waited 90 seconds for a phone it could
             // never install anything onto.
-            if (ext == ".zip" && !_romValidator.TryCheckUpdatePackage(path, out var rejectReason))
+            var zipHasPayload = false;
+            if (ext == ".zip" && !_romValidator.TryCheckUpdatePackage(path, out var rejectReason, out zipHasPayload))
             {
                 Log("[ERROR] " + System.IO.Path.GetFileName(path) + " rejected — " + rejectReason);
                 ShowToast("Error", "Not a flashable package", rejectReason);
                 return;
             }
 
+            _additionalZipHasPayload = ext == ".zip" && zipHasPayload;
             RecoveryFilePath = path;
             RecentFilesManager.Instance.AddRecentAdditional(path);
             RefreshRecentAdditional();
@@ -2451,6 +2469,14 @@ namespace SRFlasher.ViewModels
                 Log("[Files] Added custom recovery " + System.IO.Path.GetFileName(path) + " — BOOT RECOVERY (temporary) runs it without writing anything.");
                 ShowToast("Success", "Custom recovery added",
                     "BOOT RECOVERY (temporary) runs it without writing; FLASH RECOVERY installs it permanently.");
+            }
+            else if (AdditionalZipIsRomUpdate)
+            {
+                Log("[Files] Added ROM update package " + System.IO.Path.GetFileName(path) + ".");
+                Log("[Plan] Update package staged — APPLY UPDATE.ZIP (SIDELOAD) keeps data, does not wipe, " +
+                    "and does not rewrite the boot chain. Use INSTALL ROM on the ROM tab only for a clean/full install.");
+                ShowToast("Success", "Update package added",
+                    "APPLY UPDATE.ZIP (SIDELOAD) updates the ROM and keeps your data. It does not wipe and does not rewrite the boot chain.");
             }
             else
             {
@@ -2766,8 +2792,12 @@ namespace SRFlasher.ViewModels
                     // session-state title again.
                     if (!value && _busyOverlayTitle != null)
                         _busyOverlayTitle = null;
+                    // A new operation replaces the previous persistent 100% result.
+                    if (value && _showInstallCompleteResult)
+                        _showInstallCompleteResult = false;
                     OnPropertyChanged(nameof(IsNotFlashing));
                     OnPropertyChanged(nameof(FlashProgressVisibility));
+                    OnPropertyChanged(nameof(FooterAbortEnabled));
                     OnPropertyChanged(nameof(FlashOverlayVisibility));
                     OnPropertyChanged(nameof(FlashOverlayTitle));
                     OnPropertyChanged(nameof(QueueBadgeVisibility));
@@ -2781,7 +2811,8 @@ namespace SRFlasher.ViewModels
         public bool IsNotFlashing => !_isFlashing;
 
         public Visibility FlashProgressVisibility =>
-            (IsFlashing || _payloadSessionActive || _romInstallWaitingRecovery) ? Visibility.Visible : Visibility.Collapsed;
+            (IsFlashing || _payloadSessionActive || _romInstallWaitingRecovery ||
+             _standaloneUpdatePending || _showInstallCompleteResult) ? Visibility.Visible : Visibility.Collapsed;
 
         // Full-content flash overlay: covers the tab content while work is
         // actually happening on the phone — active operations (IsFlashing) and
@@ -2877,6 +2908,15 @@ namespace SRFlasher.ViewModels
         // the sideload session takes over, the flashing footer must stay
         // visible — the install is NOT finished just because the writes are.
         private bool _romInstallWaitingRecovery;
+        // Standalone ZIP applied on ADDITIONAL FILES: the phone's installer is
+        // working and the app waits for boot, slot and build verification.
+        private bool _standaloneUpdatePending;
+        private bool _standaloneRomUpdate;
+        // Keep the 100% completion bar visible after the session closes until
+        // the next operation starts — the user must be able to see the result.
+        private bool _showInstallCompleteResult;
+        // Last sideload-entry failure, shown on screen (toast + step strips).
+        private string _lastSideloadEntryError;
         /// <summary>Sets the stage-1 wait flag and refreshes the footer/abort bindings.</summary>
         private void SetRomInstallWaitingRecovery(bool value)
         {
@@ -2886,6 +2926,20 @@ namespace SRFlasher.ViewModels
             OnPropertyChanged(nameof(FooterAbortEnabled));
             RaiseFlashOverlayChanged();
         }
+        private void SetStandaloneUpdatePending(bool pending, bool romUpdate)
+        {
+            _standaloneUpdatePending = pending;
+            _standaloneRomUpdate = pending && romUpdate;
+            OnPropertyChanged(nameof(FlashProgressVisibility));
+            OnPropertyChanged(nameof(FooterAbortEnabled));
+            RaiseFlashOverlayChanged();
+        }
+        private string SessionLockedSerial =>
+            Utilities.DeviceStateRules.SessionLockedSerial(
+                IsFlashing, _payloadSessionActive, _romInstallWaitingRecovery,
+                _standaloneUpdatePending, _currentDeviceSerial);
+        private bool InstallSessionActive =>
+            _payloadSessionActive || _romInstallWaitingRecovery || _standaloneUpdatePending;
         public bool PayloadSessionActive => _payloadSessionActive;
 
         /// <summary>Stage transition — the overlay headline follows it.</summary>
@@ -2895,7 +2949,7 @@ namespace SRFlasher.ViewModels
             _payloadStage = stage;
             RaiseFlashOverlayChanged();
         }
-        public bool FooterAbortEnabled => IsFlashing || _payloadSessionActive || _romInstallWaitingRecovery;
+        public bool FooterAbortEnabled => IsFlashing || _payloadSessionActive || _romInstallWaitingRecovery || _standaloneUpdatePending;
 
         // Reads the device's build fingerprint over adb (null when the device
         // is unreachable or unauthorized - callers treat null as "unknown").
@@ -3019,6 +3073,8 @@ namespace SRFlasher.ViewModels
         {
             CancelSlotWait("payload session ended");
             _payloadSessionActive = false;
+            _standaloneUpdatePending = false;
+            _standaloneRomUpdate = false;
             SetPayloadStage(0);
             SetRomInstallWaitingRecovery(false);
             _additionalFilesSwitched = false;
@@ -3261,7 +3317,11 @@ namespace SRFlasher.ViewModels
             if (_slotCheckRunning) return;
             _slotCheckRunning = true;
             try { await EnsurePayloadSlotActiveCoreAsync(); }
-            finally { _slotCheckRunning = false; }
+            finally
+            {
+                _slotCheckRunning = false;
+                _slotWaitActive = false;
+            }
         }
 
         private bool _slotCheckRunning;
@@ -3270,21 +3330,26 @@ namespace SRFlasher.ViewModels
         /// operation's transfer (it killed a GApps sideload at 47%).</summary>
         private CancellationTokenSource _slotWaitCts;
 
+        private bool _slotWaitActive;
         private void CancelSlotWait(string why)
         {
+            var wasActive = _slotWaitActive;
             try { _slotWaitCts?.Cancel(); } catch { }
             _slotWaitCts = new CancellationTokenSource();
-            if (why != null) _logger.Debug("Slot wait cancelled: {Message}", why);
+            _slotWaitActive = false;
+            if (Utilities.DeviceStateRules.ShouldLogSlotWaitCancel(wasActive, why))
+                _logger.Debug("Slot wait cancelled: {Message}", why);
         }
 
         private async Task EnsurePayloadSlotActiveCoreAsync()
         {
             CancelSlotWait(null);          // fresh wait, fresh token
+            _slotWaitActive = true;
             var token = _slotWaitCts.Token;
             var pre = NormalizeSlot(_preFlashSlot);
             if (pre == null)
             {
-                Log("[Slot] The pre-install slot is unknown, so the slot this payload installed to cannot be " +
+                Log("[Slot] The pre-install slot is unknown, so the slot this update wrote to cannot be " +
                     "checked. If the phone does not boot, use REBOOT TO BOOTLOADER and read 'current-slot'.");
                 return;
             }
@@ -3793,7 +3858,7 @@ namespace SRFlasher.ViewModels
                     if (!string.IsNullOrWhiteSpace(previous) &&
                         !string.Equals(previous, value, StringComparison.OrdinalIgnoreCase))
                     {
-                        var midSession = _payloadSessionActive || _romInstallWaitingRecovery;
+                        var midSession = _payloadSessionActive || _romInstallWaitingRecovery || _standaloneUpdatePending;
                         if (midSession)
                         {
                             Log("[Device] Serial changed from " + previous + " to " + value +
@@ -4231,6 +4296,15 @@ namespace SRFlasher.ViewModels
                 _preferredDeviceSerial = serial;
                 return;
             }
+            var lockedSerial = SessionLockedSerial;
+            if (!string.IsNullOrWhiteSpace(lockedSerial) &&
+                !Utilities.DeviceStateRules.SerialMatches(serial, lockedSerial))
+            {
+                Log("[Devices] Ignored request to switch to '" + serial + "' — an install is active on '" + lockedSerial + "'.");
+                ShowToast("Info", "Device locked",
+                    "An install is in progress on " + lockedSerial + ". Wait for it to finish before switching devices.");
+                return;
+            }
             _preferredDeviceSerial = serial;
             Log("[Devices] Working with '" + serial + "' from now on — re-reading its state...");
             if (!IsFlashing && !_isDetectingMode)
@@ -4247,10 +4321,36 @@ namespace SRFlasher.ViewModels
             {
                 var (detectedMode, detectedSerial) = await DetectConnectedDeviceAsync();
 
-                if (detectedSerial != _currentDeviceSerial)
+                // During an operation/session the target serial is locked. If
+                // the target is rebooting and another attached phone answers,
+                // keep the target in Disconnected state instead of silently
+                // switching the active device and resetting session state.
+                var lockedSerial = SessionLockedSerial;
+                if (!string.IsNullOrWhiteSpace(lockedSerial) &&
+                    !Utilities.DeviceStateRules.SerialMatches(detectedSerial, lockedSerial))
+                {
+                    if (detectedMode != DeviceMode.Disconnected && !_ignoredOtherDeviceDuringSession)
+                    {
+                        _ignoredOtherDeviceDuringSession = true;
+                        Log("[Monitor] The target phone " + lockedSerial +
+                            " is not attached right now — keeping the session on it and ignoring another attached device.");
+                    }
+                    detectedMode = DeviceMode.Disconnected;
+                    detectedSerial = lockedSerial;
+                }
+                else if (string.IsNullOrWhiteSpace(lockedSerial))
+                {
+                    _ignoredOtherDeviceDuringSession = false;
+                }
+
+                if (!string.Equals(detectedSerial, _currentDeviceSerial, StringComparison.OrdinalIgnoreCase))
                 {
                     CurrentDeviceSerial = detectedSerial;
                 }
+                // Remember the last device that answered normally so it stays
+                // preferred over another phone/emulator that appears later.
+                if (!string.IsNullOrWhiteSpace(detectedSerial) && detectedMode != DeviceMode.Disconnected)
+                    _preferredDeviceSerial = detectedSerial;
 
                 // One service call gathers identity, versions, lock state, slot,
                 // and battery (merging with cached values per serial).
@@ -4291,9 +4391,10 @@ namespace SRFlasher.ViewModels
                 // A payload install can end with the phone parked in the
                 // bootloader, because a package that writes firmware reboots
                 // there. Pick that up from the monitor so the session does not
-                // sit at 90% once the install has actually finished.
+                // sit at 90% once the install has actually finished. The same
+                // check applies to a standalone ROM update.
                 if (_currentPhoneMode == DeviceMode.Fastboot && !IsFlashing &&
-                    _payloadSessionActive && _payloadStage >= 2)
+                    ((_payloadSessionActive && _payloadStage >= 2) || _standaloneUpdatePending))
                 {
                     Log("[Monitor] The phone came back in the bootloader after the install — checking the slot, then booting it.");
                     _ = EnsurePayloadSlotActiveAsync();
@@ -4383,15 +4484,12 @@ namespace SRFlasher.ViewModels
                             Log("[Plan] Reminder: the ROM's payload replaced any custom recovery. " +
                                 "The stock-recovery backup from " + _recoveryBackupStamp + " is on the PC if you need the old recovery back.");
                         _lastFlashFingerprint = currentFingerprint?.Trim();
+                        _showInstallCompleteResult = true;
                         SaveSessionReport();
-                        Log("[Root] To root this ROM: the ADDITIONAL FILES tab walks the whole loop step by step \u2014 " +
-                            "GET MANAGER APP installs the manager APK, SAVE STOCK INIT_BOOT saves the stock image, " +
-                            "the manager patches it, then drop the patched image on ADDITIONAL FILES and FLASH IMAGE \u2014 " +
-                            "the app reads the image header and writes it to the right partition.");
                         UpdateProgress(100, "System is up — install complete");
                             RomStepText = "STEP 4: Install complete — the ROM is installed and the system booted (100%).";
                             AdditionalStepText = "Install complete (100%) — the ROM is installed and the system is up.";
-                            Journal("System booted — payload install complete (100%, sideload link had dropped).");
+                            Journal("System booted — install complete (100%, sideload link had dropped).");
                             ShowToast("Success", "Install complete",
                                 "The ROM is installed and the system is up.");
                             EndPayloadSession();
@@ -4437,13 +4535,13 @@ namespace SRFlasher.ViewModels
                     await VerifyRootAsync();
                 }
 
-                // Payload session final stage: the system actually booted — 100%.
-                // The same boot can arrive with USB debugging OFF, when adb and
-                // fastboot stay silent: Windows then lists the phone as a media
-                // device, which only a booted Android exposes. Both paths finish
-                // at 100% and only the first one runs.
-                if (_payloadSessionActive && _payloadStage >= 2 &&
-                    detectedMode == DeviceMode.Disconnected)
+                // Payload or standalone update final stage: the system actually
+                // booted — 100%. The same boot can arrive with USB debugging
+                // OFF, when adb and fastboot stay silent: Windows then lists the
+                // phone as a media device, which only a booted Android exposes.
+                // Both paths finish at 100% and only the first one runs.
+                var waitingForBoot = (_payloadSessionActive && _payloadStage >= 2) || _standaloneUpdatePending;
+                if (waitingForBoot && detectedMode == DeviceMode.Disconnected)
                 {
                     if (++_bootWithoutAdbPolls >= 8 && await IsPhoneUpWithoutAdbAsync())
                         CompleteInstallAfterBootWithoutAdb();
@@ -4460,6 +4558,7 @@ namespace SRFlasher.ViewModels
                     _sideloadAttemptFailed = false;
                     var finalFingerprint = await GetDeviceFingerprintAsync(CurrentDeviceSerial);
                     _lastFlashFingerprint = finalFingerprint?.Trim();
+                    _showInstallCompleteResult = true;
                     SaveSessionReport();
                     UpdateProgress(100, "System is up — install complete");
                     RomStepText = "STEP 4: Install complete — the ROM is installed and the system booted (100%).";
@@ -4467,7 +4566,7 @@ namespace SRFlasher.ViewModels
                     // it still said "ROM applied (90%) — the device is rebooting"
                     // after the system had booted.
                     AdditionalStepText = "Install complete (100%) — the ROM is installed and the system is up.";
-                    Journal("System booted — payload install complete (100%).");
+                    Journal("System booted — install complete (100%).");
                     ShowToast("Success", "Install complete",
                         "The ROM is installed and the system is up.");
                     EndPayloadSession();
@@ -4479,7 +4578,17 @@ namespace SRFlasher.ViewModels
                             "INSTALL COMPLETE", popupText, "OK", null, danger: false)));
                 }
 
-                bool sessionBusy = _romInstallWaitingRecovery || _payloadSessionActive;
+                // Standalone ROM update completion: wait for sys.boot_completed,
+                // then read the build and check the slot before showing 100%.
+                if (_standaloneUpdatePending && !IsFlashing &&
+                    detectedMode == DeviceMode.AdbSystem &&
+                    await IsSystemFullyBootedAsync())
+                {
+                    Log("[Plan] The phone booted after the standalone update — reading the build and checking the slot...");
+                    await CompleteInstallAfterBootWithAdbAsync();
+                }
+
+                bool sessionBusy = _romInstallWaitingRecovery || _payloadSessionActive || _standaloneUpdatePending;
                 if (sessionBusy && _lastConnectedDetails != null &&
                     (string.IsNullOrWhiteSpace(details.Mode) || details.Mode == "Disconnected"))
                 {
@@ -4522,6 +4631,7 @@ namespace SRFlasher.ViewModels
         // wins: emulator-* serials rank last, the user's manual preference
         // ranks first.
         private string _preferredDeviceSerial;
+        private bool _ignoredOtherDeviceDuringSession;
         public System.Collections.ObjectModel.ObservableCollection<string> KnownDeviceSerials { get; private set; }
             = new System.Collections.ObjectModel.ObservableCollection<string>();
 
@@ -4552,8 +4662,11 @@ namespace SRFlasher.ViewModels
         private (DeviceMode Mode, string Serial) PickDeviceCandidate(
             List<(DeviceMode Mode, string Serial)> candidates)
         {
+            var remembered = string.IsNullOrWhiteSpace(_preferredDeviceSerial)
+                ? _currentDeviceSerial
+                : _preferredDeviceSerial;
             return candidates
-                .OrderByDescending(c => string.Equals(c.Serial, _preferredDeviceSerial, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(c => string.Equals(c.Serial, remembered, StringComparison.OrdinalIgnoreCase))
                 .ThenBy(c => (c.Serial ?? "").StartsWith("emulator-", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
                 .First();
         }
@@ -7017,7 +7130,7 @@ namespace SRFlasher.ViewModels
         public void AbortFlash()
         {
             if (!IsFlashing && !_payloadSessionActive && !_romInstallWaitingRecovery &&
-                _batchCts == null)
+                !_standaloneUpdatePending && _batchCts == null)
             {
                 Log("[Flash] Nothing is running — ABORT does nothing.");
                 ShowToast("Info", "Nothing to abort", "No flash or install is running.");
@@ -7044,6 +7157,15 @@ namespace SRFlasher.ViewModels
                 Log("[Flash] ROM install session ended by user.");
                 ShowToast("Info", "Session ended",
                     "The install session was closed. The device may still be mid-install.");
+            }
+            if (_standaloneUpdatePending)
+            {
+                _showInstallCompleteResult = false;
+                SetStandaloneUpdatePending(false, false);
+                UpdateProgress(0, "Install check ended");
+                Log("[Flash] Update boot/slot verification ended by user.");
+                ShowToast("Info", "Verification ended",
+                    "The app stopped waiting for the phone. The phone may still be finishing the update.");
             }
             Log("[Flash] Abort requested.");
         }
@@ -7099,6 +7221,36 @@ namespace SRFlasher.ViewModels
                     Log("[Backup] Proceeding without a stock recovery backup — keep this in mind if the new recovery fails to load.");
             }
 
+            // Standalone ROM update (payload.bin ZIP on ADDITIONAL FILES):
+            // snapshot the pre-install build/slot while the phone still answers
+            // adb, and make the session report name this package. The boot chain
+            // is not touched on this route; data stays.
+            var zipHasPayload = false;
+            var standaloneRomUpdate = !_payloadSessionActive && !isRecoveryInstallerZip &&
+                _romValidator.TryCheckUpdatePackage(filePath, out _, out zipHasPayload) && zipHasPayload;
+            if (standaloneRomUpdate)
+            {
+                _preFlashFingerprint = await GetDeviceFingerprintAsync(CurrentDeviceSerial);
+                if (string.IsNullOrWhiteSpace(_preFlashFingerprint))
+                    _preFlashFingerprint = _lastConnectedDetails?.Fingerprint;
+                _preFlashSlot = await GetDeviceSlotAsync(CurrentDeviceSerial);
+                if (string.IsNullOrWhiteSpace(_preFlashSlot))
+                {
+                    var knownSlot = NormalizeSlot(_currentActiveSlot);
+                    if (knownSlot != null) _preFlashSlot = "_" + knownSlot;
+                }
+                _lastFlashFingerprint = null;
+                _sessionRomFile = filePath;
+                _sessionUpdatePackage = filePath;
+                _sessionFlashType = "Dirty update (sideload, data kept)";
+                _sessionPartitions.Clear();
+                _sessionBackups.Clear();
+                BeginFlashJournal("Update " + Path.GetFileName(filePath));
+                Journal("Update package: " + Path.GetFileName(filePath) +
+                    " — dirty sideload, no wipe, boot chain untouched.");
+                Log("[Plan] Standalone ROM update — pre-install build and slot recorded; no wipe and no boot-chain write.");
+            }
+
             // Lock the action before changing device mode so another flash/reboot
             // cannot start during the recovery → sideload transition.
             IsFlashing = true;
@@ -7106,8 +7258,21 @@ namespace SRFlasher.ViewModels
             try
             {
                 var ready = await EnsureSideloadModeAsync(allowRebootChain, isRecoveryInstallerZip);
-                if (!ready) return false;
+                if (!ready)
+                {
+                    var reason = string.IsNullOrWhiteSpace(_lastSideloadEntryError)
+                        ? "The phone did not enter sideload mode. Check the LOGS tab."
+                        : _lastSideloadEntryError;
+                    RomStepText = "STEP 4: sideload did not start — " + reason;
+                    AdditionalStepText = "Sideload did not start — " + reason;
+                    _lastFlashSummary = "Sideload did NOT start — see the LOGS tab.";
+                    Journal("FAILED — sideload did not start: " + reason);
+                    Log("[ERROR] Sideload did not start: " + reason);
+                    ShowToast("Error", "Sideload did not start", reason);
+                    return false;
+                }
 
+                AdditionalStepText = string.Empty;
                 Log($"[Sideload] Applying {Path.GetFileName(filePath)}...");
                 // Every sideload shows the transfer ramp — standalone flows
                 // used to leave the bar frozen (the ramp was payload-only).
@@ -7128,8 +7293,11 @@ namespace SRFlasher.ViewModels
                 {
                     // A failed transfer used to reach the log only; the banner
                     // kept saying "Installing …".
-                    RomStepText = "Sideload failed — the reason is on the LOGS tab. Nothing else will be applied.";
-                    ShowToast("Error", "Sideload failed", result.Message);
+                    var failText = FailureDetail(result.Message, result.TechnicalDetails);
+                    RomStepText = "STEP 4: sideload failed — " + failText + " Nothing else will be applied.";
+                    AdditionalStepText = "Sideload failed — " + failText;
+                    _lastFlashSummary = "Sideload failed — " + failText;
+                    ShowToast("Error", "Sideload failed", failText);
                 }
                 // Remember the outcome of a stage-1 attempt: the adb link can
                 // drop right as the package finishes (the device reboots),
@@ -7210,13 +7378,15 @@ namespace SRFlasher.ViewModels
                     {
                         // A session that never recorded the stage-1 mark (older
                         // build, interrupted resume) still has to complete on
-                        // boot: mark the ROM as applied instead of stranding the
+                        // boot: mark the ROM as delivered instead of stranding the
                         // bar at 90%.
                         if (_payloadSessionActive && _payloadStage == 0)
                             SetPayloadStage(2);  // overlay headline follows
                         // Settle the bar: the ramp stops holding "SIDELOADING…"
                         // and the phase chips show the transfer completed.
-                        UpdateProgress(90, "PACKAGE APPLIED");
+                        // adb only proves DELIVERY; the phone's installer and
+                        // boot decide "applied"/"installed".
+                        UpdateProgress(90, "PACKAGE DELIVERED — INSTALLER RUNNING");
                         SetFlashPhase("Done", "Done", "Done", "Active", "WRITE");
                         // Standalone sideload: a recovery installer zip lands
                         // in the NEW recovery; TWRP/OrangeFox stay in their
@@ -7225,11 +7395,11 @@ namespace SRFlasher.ViewModels
                             RecoveryProbeKind != "Stock recovery" && RecoveryProbeKind != "Unknown";
                         if (AdditionalZipIsRecoveryInstaller)
                         {
-                            AdditionalStepText = "Recovery installer applied — the custom recovery is installed. " +
-                                "Use REBOOT TO RECOVERY to boot into it.";
-                            RomStepText = "STEP 4: Recovery zip applied — press REBOOT TO RECOVERY; the device boots into the freshly installed custom recovery.";
-                            ShowToast("Success", "Recovery installed",
-                                "The installer zip applied — REBOOT TO RECOVERY enters the new recovery.");
+                            var installedRecovery = Utilities.AdditionalFileRules.RecoveryInstallerDisplayName(filePath);
+                            AdditionalStepText = "Recovery installer delivered — use REBOOT TO RECOVERY to boot into the custom recovery.";
+                            RomStepText = "STEP 4: Recovery installer delivered — press REBOOT TO RECOVERY; the device boots into the freshly installed custom recovery.";
+                            ShowToast("Success", "Recovery installer delivered",
+                                "The installer zip was delivered — REBOOT TO RECOVERY enters the new recovery.");
 
                             // Prompt the reboot right here: the sideload left the
                             // device in its recovery menu, so one confirmation
@@ -7238,7 +7408,7 @@ namespace SRFlasher.ViewModels
                                 Dialogs.ConfirmDialog.Show(
                                     System.Windows.Application.Current?.MainWindow,
                                     "REBOOT TO RECOVERY?",
-                                    "!!OrangeFox was applied successfully.\n\n" +
+                                    "!!" + installedRecovery + " installer was applied.\n\n" +
                                     "The custom recovery is now installed on the device.\n" +
                                     "Reboot into it now?",
                                     "REBOOT TO RECOVERY", "STAY HERE", danger: false));
@@ -7250,9 +7420,9 @@ namespace SRFlasher.ViewModels
                                 {
                                     UpdateProgress(100, "CUSTOM RECOVERY INSTALLED");
                                     SetFlashPhase("Done", "Done", "Done", "Done", "WRITE", indeterminate: false);
-                                    Log("[✓] The device is booting into OrangeFox. The recovery probe will identify it on arrival.");
+                                    Log("[✓] The device is booting into " + installedRecovery + ". The recovery probe will identify it on arrival.");
                                     ShowToast("Success", "Rebooting to recovery",
-                                        "The device boots into the freshly installed OrangeFox.");
+                                        "The device boots into the freshly installed " + installedRecovery + ".");
                                 }
                                 else
                                 {
@@ -7264,22 +7434,40 @@ namespace SRFlasher.ViewModels
                                 Log("[Recovery] Staying in the current recovery menu — use REBOOT TO RECOVERY when ready.");
                             }
                         }
+                        else if (standaloneRomUpdate)
+                        {
+                            // Standalone ROM update: wait for the phone to boot,
+                            // check the active slot, read the new build back and
+                            // save the report before showing 100%.
+                            _installCompletedAfterBoot = false;
+                            _bootWithoutAdbPolls = 0;
+                            SetStandaloneUpdatePending(true, true);
+                            _lastFlashSummary = "Update delivered — waiting for the phone to boot";
+                            AdditionalStepText = "Package delivered (90%) — the installer is applying it. Keep the cable " +
+                                "connected; the app confirms the active slot, boot and ROM build at 100%.";
+                            RomStepText = "STEP 4: update package delivered — the installer is applying it and switching " +
+                                "the slot. The app reports INSTALL COMPLETE after the phone boots and the build reads back.";
+                            ShowToast("Info", "Package delivered",
+                                "The phone is applying the update now. The app confirms the boot, slot and build when it comes back.");
+                            Journal("Package delivered (90%) — installer applying; waiting for boot, slot and build confirmation.");
+                            RefreshButtonStates();
+                        }
                         else
                         {
                             if (customRecoveryRunning)
                             {
-                                AdditionalStepText = "ZIP applied — TWRP/OrangeFox stays in its menu. Flash more zips (INSTALL RECOVERY ZIP / twrp install), or press FINISH & REBOOT when done.";
-                                RomStepText = "STEP 4: ZIP applied. The custom recovery does not reboot on its own — flash more add-ons or press FINISH & REBOOT.";
-                                ShowToast("Success", "ZIP applied",
+                                AdditionalStepText = "ZIP delivered — TWRP/OrangeFox stays in its menu. Flash more zips (INSTALL RECOVERY ZIP / twrp install), or press FINISH & REBOOT when done.";
+                                RomStepText = "STEP 4: ZIP delivered. The custom recovery does not reboot on its own — flash more add-ons or press FINISH & REBOOT.";
+                                ShowToast("Success", "ZIP delivered",
                                     "The custom recovery stays in its menu — flash more zips or press FINISH & REBOOT.");
                             }
                             else
                             {
-                                AdditionalStepText = "Package applied — the device reboots itself after sideload. " +
+                                AdditionalStepText = "Package delivered — the device reboots itself after sideload. " +
                                     "Leave it plugged in; the first boot after an install can take several minutes.";
-                                RomStepText = "STEP 4: Package applied — the device is rebooting on its own. " +
+                                RomStepText = "STEP 4: Package delivered — the device is rebooting on its own. " +
                                     "The ADDITIONAL FILES recovery actions re-enable only if the device returns to recovery.";
-                                ShowToast("Success", "Package applied", "The device is rebooting itself — wait for the first boot.");
+                                ShowToast("Success", "Package delivered", "The device is rebooting itself — wait for the first boot.");
                             }
                         }
                     }
@@ -7299,8 +7487,44 @@ namespace SRFlasher.ViewModels
         /// Drive the device into sideload mode from wherever it currently is.
         /// Returns false (with guidance logged) when the transition is not possible.
         /// </summary>
+        private static string FailureDetail(string message, string technical)
+        {
+            var text = (message ?? string.Empty).Trim();
+            var detail = (technical ?? string.Empty).Trim();
+            if (detail.Length == 0) return text;
+            if (text.IndexOf(detail, StringComparison.OrdinalIgnoreCase) >= 0) return text;
+            return text.Length == 0 ? detail : text + " (" + detail + ")";
+        }
+
+        private void SetSideloadEntryError(string message, string technical = null)
+        {
+            _lastSideloadEntryError = FailureDetail(message, technical);
+        }
+
+        /// <summary>
+        /// Fresh mode check after a wait or a failed reboot: the phone may have
+        /// entered sideload while the app was still waiting for recovery, so
+        /// sending `adb reboot sideload` again closes the link (error: closed).
+        /// </summary>
+        private async Task<bool> IsPhoneInSideloadNowAsync(string why)
+        {
+            try
+            {
+                var fresh = await _flashService.DetectModeAsync(
+                    CurrentDeviceSerial, _cts?.Token ?? CancellationToken.None);
+                if (Utilities.DeviceStateRules.IsSideloadMode(fresh))
+                {
+                    Log("[Sideload] " + why + " — the phone is already in sideload mode; starting the transfer without another reboot.");
+                    return true;
+                }
+            }
+            catch { /* fall through to the caller's failure path */ }
+            return false;
+        }
+
         private async Task<bool> EnsureSideloadModeAsync(bool allowRebootChain, bool guided = false)
         {
+            _lastSideloadEntryError = null;
             // The monitor cache can lag the real device by seconds (it polls on
             // a timer) — right after "Device reached Sideload mode" the cache
             // may still say recovery/fastboot and refuse a valid install. Ask
@@ -7332,11 +7556,18 @@ namespace SRFlasher.ViewModels
                         CurrentDeviceSerial, "recovery", _cts?.Token ?? CancellationToken.None);
                     if (!rec.Success)
                     {
-                        Log($"[ERROR] Reboot to recovery failed: {rec.Message}");
+                        if (await IsPhoneInSideloadNowAsync("adb reboot recovery did not answer")) return true;
+                        var recDetail = FailureDetail(rec.Message, rec.TechnicalDetails);
+                        Log($"[ERROR] Reboot to recovery failed: {recDetail}");
+                        SetSideloadEntryError("Could not reboot to recovery: " + recDetail);
                         return false;
                     }
                     if (!await WaitForSideloadChainModeAsync(DeviceMode.AdbRecovery)) return false;
                 }
+
+                // The wait above accepts a phone that went straight to sideload.
+                // Re-check the real mode before deciding to send another reboot.
+                if (await IsPhoneInSideloadNowAsync("Recovery is ready")) return true;
 
                 if (guided)
                 {
@@ -7352,7 +7583,13 @@ namespace SRFlasher.ViewModels
                     CurrentDeviceSerial, "sideload", _cts?.Token ?? CancellationToken.None);
                 if (!res.Success)
                 {
-                    Log($"[ERROR] Entering sideload failed: {res.Message}");
+                    // error: closed on this command usually means the phone was
+                    // ALREADY in sideload when adb closed the link. Trust the
+                    // fresh mode check instead of failing the operation.
+                    if (await IsPhoneInSideloadNowAsync("adb reboot sideload did not answer")) return true;
+                    var resDetail = FailureDetail(res.Message, res.TechnicalDetails);
+                    Log($"[ERROR] Entering sideload failed: {resDetail}");
+                    SetSideloadEntryError("Could not enter sideload mode: " + resDetail);
                     return false;
                 }
                 return await WaitForSideloadChainModeAsync(DeviceMode.Sideload);
@@ -7367,7 +7604,9 @@ namespace SRFlasher.ViewModels
                         CurrentDeviceSerial, _recoveryFilePath, _cts?.Token ?? CancellationToken.None);
                     if (!boot.Success)
                     {
-                        Log($"[ERROR] Booting recovery failed: {boot.Message}");
+                        var bootDetail = FailureDetail(boot.Message, boot.TechnicalDetails);
+                        Log($"[ERROR] Booting recovery failed: {bootDetail}");
+                        SetSideloadEntryError("Could not boot the recovery image: " + bootDetail);
                         return false;
                     }
                 }
@@ -7378,12 +7617,15 @@ namespace SRFlasher.ViewModels
                         CurrentDeviceSerial, "recovery", _cts?.Token ?? CancellationToken.None);
                     if (!reboot.Success)
                     {
-                        Log($"[ERROR] Reboot to recovery failed: {reboot.Message}");
+                        var rebootDetail = FailureDetail(reboot.Message, reboot.TechnicalDetails);
+                        Log($"[ERROR] Reboot to recovery failed: {rebootDetail}");
+                        SetSideloadEntryError("Could not reboot to recovery: " + rebootDetail);
                         return false;
                     }
                 }
 
                 if (!await WaitForSideloadChainModeAsync(DeviceMode.AdbRecovery)) return false;
+                if (await IsPhoneInSideloadNowAsync("Recovery is ready")) return true;
                 if (guided)
                     return await WaitForGuidedSideloadAsync();
                 Log("[Sideload] Recovery detected — requesting sideload mode...");
@@ -7391,14 +7633,19 @@ namespace SRFlasher.ViewModels
                     CurrentDeviceSerial, "sideload", _cts?.Token ?? CancellationToken.None);
                 if (!enter.Success)
                 {
-                    Log($"[ERROR] Entering sideload failed: {enter.Message}");
+                    if (await IsPhoneInSideloadNowAsync("adb reboot sideload did not answer")) return true;
+                    var enterDetail = FailureDetail(enter.Message, enter.TechnicalDetails);
+                    Log($"[ERROR] Entering sideload failed: {enterDetail}");
+                    SetSideloadEntryError("Could not enter sideload mode: " + enterDetail);
                     return false;
                 }
                 return await WaitForSideloadChainModeAsync(DeviceMode.Sideload);
             }
 
-            Log("[Sideload] Device must be in sideload/recovery mode, or in ADB/fastboot with a recovery available. " +
-                "Boot TWRP/OrangeFox, open 'Apply update from ADB', and retry.");
+            var modeError = "The phone is in " + mode + ", not in sideload or recovery. " +
+                "Boot recovery, open 'Apply update from ADB', and retry.";
+            Log("[ERROR] " + modeError);
+            SetSideloadEntryError(modeError);
             return false;
         }
 
@@ -7581,15 +7828,12 @@ namespace SRFlasher.ViewModels
             Log("[Plan] The phone booted: it answers neither adb nor fastboot, and Windows lists it as a media " +
                 "device (MTP) — the USB mode only a booted Android exposes. A fresh install has USB debugging " +
                 "off, so the ROM name cannot be read back; the install completes at 100% on the boot signal alone.");
+            _showInstallCompleteResult = true;
             UpdateProgress(100, "System is up — install complete");
             RomStepText = "STEP 4: Install complete — the phone booted the new system. USB debugging is off, so the " +
                 "app could not read the ROM name; turn it on to let the app check the ROM next time.";
             AdditionalStepText = "Install complete (100%) — the phone is up. USB debugging is off, so the ROM check is skipped.";
-            Journal("System booted — payload install complete (100%, USB debugging off).");
-            Log("[Root] To root this ROM: the ADDITIONAL FILES tab walks the whole loop step by step \u2014 " +
-                "GET MANAGER APP installs the manager APK, SAVE STOCK INIT_BOOT saves the stock image, " +
-                "the manager patches it, then drop the patched image on ADDITIONAL FILES and FLASH IMAGE " +
-                "\u2014 the app reads the image header and writes it to the right partition.");
+            Journal("System booted — install complete (100%, USB debugging off).");
             ShowToast("Success", "Install complete",
                 "The ROM is installed and the phone booted. Turn on USB debugging to let the app verify the ROM.");
             EndPayloadSession();
@@ -7612,35 +7856,49 @@ namespace SRFlasher.ViewModels
         /// </summary>
         private async Task CompleteInstallAfterBootWithAdbAsync()
         {
-            if (_installCompletedAfterBoot || !_payloadSessionActive) return;
+            if (_installCompletedAfterBoot || (!_payloadSessionActive && !_standaloneUpdatePending)) return;
             _installCompletedAfterBoot = true;
 
             var serial = CurrentDeviceSerial;
             var fingerprint = await GetDeviceFingerprintAsync(serial);
             var romIdentity = await GetDeviceRomIdentityAsync(serial);
+            var finalSlot = await GetDeviceSlotAsync(serial);
             var romName = string.IsNullOrWhiteSpace(romIdentity)
                 ? "no ROM name (the props do not name one)"
                 : "'" + romIdentity.Trim() + "'";
             var fingerprintText = string.IsNullOrWhiteSpace(fingerprint)
                 ? "no build fingerprint answered"
                 : "build fingerprint " + fingerprint.Trim();
+            var slotText = string.IsNullOrWhiteSpace(finalSlot)
+                ? "active slot did not answer"
+                : "active slot " + finalSlot.Trim();
 
             Log("[Plan] The phone booted its system and adb answers, so USB debugging is ON. The ROM reads back as " +
-                romName + " — " + fingerprintText + ".");
+                romName + " — " + fingerprintText + ", " + slotText + ".");
+            if (_standaloneRomUpdate)
+            {
+                var slotNote = Utilities.DeviceStateRules.SlotTransitionNote(_preFlashSlot, finalSlot);
+                if (!string.IsNullOrWhiteSpace(slotNote))
+                {
+                    if (slotNote.StartsWith("Active slot is still", StringComparison.OrdinalIgnoreCase))
+                        Log("[WARNING] [Slot] " + slotNote);
+                    else
+                        Log("[Slot] ✓ " + slotNote);
+                }
+            }
 
             if (!string.IsNullOrWhiteSpace(fingerprint))
                 _lastFlashFingerprint = fingerprint.Trim();
+            var finalSlotNorm = NormalizeSlot(finalSlot);
+            if (finalSlotNorm != null) _currentActiveSlot = finalSlotNorm;
+            _showInstallCompleteResult = true;
             SaveSessionReport();
             UpdateProgress(100, "System is up — install complete");
             RomStepText = "STEP 4: Install complete — the system booted and adb answered. The ROM reports " +
                 romName + ".";
             AdditionalStepText = "Install complete (100%) — the phone is up and the ROM reads back as " +
-                romName + ".";
-            Journal("System booted — payload install complete (100%, ROM read back over adb).");
-            Log("[Root] To root this ROM: the ADDITIONAL FILES tab walks the whole loop step by step \u2014 " +
-                "GET MANAGER APP installs the manager APK, SAVE STOCK INIT_BOOT saves the stock image, " +
-                "the manager patches it, then drop the patched image on ADDITIONAL FILES and FLASH IMAGE " +
-                "\u2014 the app reads the image header and writes it to the right partition.");
+                romName + (string.IsNullOrWhiteSpace(finalSlot) ? "." : ", active slot " + finalSlot.Trim() + ".");
+            Journal("System booted — install complete (100%, ROM read back over adb).");
             ShowToast("Success", "Install complete",
                 "The ROM is installed and the system is up (" + fingerprintText + ").");
             EndPayloadSession();
@@ -7651,13 +7909,15 @@ namespace SRFlasher.ViewModels
                     "INSTALL COMPLETE",
                     "The ROM is installed and the system booted successfully.\n\n" +
                     "The ROM reports: " + romName +
-                    (string.IsNullOrWhiteSpace(fingerprint) ? string.Empty : "\nBuild fingerprint: " + fingerprint.Trim()),
+                    (string.IsNullOrWhiteSpace(fingerprint) ? string.Empty : "\nBuild fingerprint: " + fingerprint.Trim()) +
+                    (string.IsNullOrWhiteSpace(finalSlot) ? string.Empty : "\nActive slot: " + finalSlot.Trim()),
                     "OK", null, danger: false)));
         }
 
         private async Task<bool> WaitForSideloadChainModeAsync(DeviceMode expected, int iterations = 60)
         {
             bool unauthorizedHintShown = false;
+            bool sawUnauthorized = false;
             var lastProgressLog = DateTime.UtcNow;
             var lastDetected = "no device";
             var sawReboot = false;
@@ -7674,6 +7934,7 @@ namespace SRFlasher.ViewModels
                 // user never learns the device is fine and just needs a tap.
                 if (detected == "Unauthorized")
                 {
+                    sawUnauthorized = true;
                     if (!unauthorizedHintShown)
                     {
                         unauthorizedHintShown = true;
@@ -7681,6 +7942,12 @@ namespace SRFlasher.ViewModels
                         Log("[Sideload] If no prompt appears: LEAVE 'Apply from ADB' (back one screen) and enter it again. " +
                             "Re-entering kicks the recovery's adb into sideload mode, which needs no authorization — " +
                             "the transfer then starts on its own.");
+                        // Show the instruction on screen, not only in the log.
+                        AdditionalStepText = Utilities.DeviceStateRules.SideloadUnauthorizedStepText;
+                        RomStepText = "STEP 4: " + Utilities.DeviceStateRules.SideloadUnauthorizedStepText;
+                        UpdateProgress(2, "WAITING FOR PHONE — accept the USB debugging prompt…");
+                        ShowToast("Info", "Authorize USB debugging",
+                            Utilities.DeviceStateRules.SideloadUnauthorizedGuidance);
                     }
                     if ((DateTime.UtcNow - lastProgressLog).TotalSeconds >= 30)
                     {
@@ -7707,9 +7974,11 @@ namespace SRFlasher.ViewModels
                     systemAfterReboot++;
                     if (systemAfterReboot >= 4 && await IsSystemFullyBootedAsync())
                     {
-                        Log("[ERROR] The phone rebooted back into the ROM instead of recovery — this build has no " +
+                        var noRecoveryMessage = "The phone rebooted back into the ROM instead of recovery — this build has no " +
                             "adb-capable recovery, so a sideload cannot start. Boot or flash a custom recovery " +
-                            "(TWRP/OrangeFox), then retry. Nothing was written.");
+                            "(TWRP/OrangeFox), then retry. Nothing was written.";
+                        Log("[ERROR] " + noRecoveryMessage);
+                        _lastSideloadEntryError = noRecoveryMessage;
                         return false;
                     }
                 }
@@ -7738,9 +8007,10 @@ namespace SRFlasher.ViewModels
                     Log("[Sideload] Waiting for the device to reach " + expected + " mode...");
                 }
             }
-            Log($"[ERROR] Device did not reach {expected} mode within 90 seconds — it reported '{lastDetected}' the whole time. " +
-                "If the phone is back on its home screen, this recovery has no adb: boot TWRP/OrangeFox, open " +
-                "'Apply update from ADB', then retry. Nothing was written.");
+            var timeoutMessage = Utilities.DeviceStateRules.SideloadTimeoutMessage(
+                expected.ToString(), lastDetected, sawUnauthorized);
+            Log("[ERROR] " + timeoutMessage);
+            _lastSideloadEntryError = timeoutMessage;
             return false;
         }
 

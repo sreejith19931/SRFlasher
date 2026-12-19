@@ -89,6 +89,82 @@ namespace SRFlasher.Utilities
             return percent < 0 || percent > 100 ? -1 : percent;
         }
 
+        /// <summary>The detected mode is sideload (case-insensitive, trimmed).</summary>
+        public static bool IsSideloadMode(string detectedMode) =>
+            string.Equals((detectedMode ?? string.Empty).Trim(), ModeSideload, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>On-screen guidance when recovery's adb is still unauthorized.</summary>
+        public const string SideloadUnauthorizedStepText =
+            "Waiting for sideload — accept the USB debugging prompt on the phone. " +
+            "If no prompt appears, leave 'Apply from ADB' and enter it again.";
+
+        public const string SideloadUnauthorizedGuidance =
+            "Phone is connected but not authorized — accept the USB debugging prompt on the phone. " +
+            "If no prompt appears, go back and choose 'Apply update from ADB' again.";
+
+        /// <summary>
+        /// The honest end-of-wait error: an unauthorized phone gets its own
+        /// message instead of being misdiagnosed as a recovery without adb.
+        /// </summary>
+        public static string SideloadTimeoutMessage(string expected, string lastDetected, bool sawUnauthorized)
+        {
+            var last = string.IsNullOrWhiteSpace(lastDetected) ? "no device" : lastDetected.Trim();
+            if (sawUnauthorized || string.Equals(last, ModeUnauthorized, StringComparison.OrdinalIgnoreCase))
+            {
+                return "Device stayed unauthorized for 90 seconds — accept the USB debugging prompt on the phone " +
+                    "(if no prompt appears, leave 'Apply from ADB' and enter it again), then retry. Nothing was written.";
+            }
+            return "Device did not reach " + expected + " mode within 90 seconds — it reported '" + last +
+                "' the whole time. If the phone is back on its home screen, this recovery has no adb: boot " +
+                "TWRP/OrangeFox, open 'Apply update from ADB', then retry. Nothing was written.";
+        }
+
+        /// <summary>Only log a slot-wait cancellation when a wait was really active.</summary>
+        public static bool ShouldLogSlotWaitCancel(bool waitWasActive, string reason) =>
+            waitWasActive && !string.IsNullOrWhiteSpace(reason);
+
+        /// <summary>
+        /// The serial the monitor must keep while an operation/session owns a
+        /// phone. Empty when no session is active (the monitor may follow the
+        /// connected device normally).
+        /// </summary>
+        public static string SessionLockedSerial(bool isFlashing, bool payloadSessionActive,
+            bool waitingRecovery, bool standaloneUpdatePending, string currentSerial)
+        {
+            if (!isFlashing && !payloadSessionActive && !waitingRecovery && !standaloneUpdatePending)
+                return string.Empty;
+            return (currentSerial ?? string.Empty).Trim();
+        }
+
+        public static bool SerialMatches(string a, string b)
+        {
+            var left = (a ?? string.Empty).Trim();
+            var right = (b ?? string.Empty).Trim();
+            return left.Length > 0 && string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Human-readable slot check after an update; null when either slot is
+        /// unknown. Used by the post-boot report/log.
+        /// </summary>
+        public static string SlotTransitionNote(string preSlot, string postSlot)
+        {
+            var pre = NormalizeSlotName(preSlot);
+            var post = NormalizeSlotName(postSlot);
+            if (pre == null || post == null) return null;
+            if (string.Equals(pre, post, StringComparison.OrdinalIgnoreCase))
+                return "Active slot is still " + post.ToUpperInvariant() +
+                    " after the update — it did not change from before the install.";
+            return "Active slot changed from " + pre.ToUpperInvariant() + " to " + post.ToUpperInvariant() +
+                " after the update.";
+        }
+
+        private static string NormalizeSlotName(string slot)
+        {
+            var s = (slot ?? string.Empty).Trim().TrimStart('_').ToLowerInvariant();
+            return s == "a" || s == "b" ? s : null;
+        }
+
         /// <summary>What one 'adb sideload' run proved, from its exit code and output.</summary>
         public enum SideloadOutcome
         {

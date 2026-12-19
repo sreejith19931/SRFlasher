@@ -397,6 +397,7 @@ namespace SRFlasher.Tests
             group(ToolVersionTests);
             group(AdbDeviceListTests);
             group(AppVersionTests);
+            group(FlashReviewFixTests);
 
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
@@ -495,8 +496,10 @@ namespace SRFlasher.Tests
                       (reason ?? "").IndexOf("too small", StringComparison.OrdinalIgnoreCase) >= 0);
 
                 write("addon.zip", "META-INF/com/google/android/updater-script", new byte[] { 1 });
+                bool addonPayload;
                 Check("small add-on package accepted", v.TryCheckUpdatePackage(
-                    System.IO.Path.Combine(dir, "addon.zip"), out reason));
+                    System.IO.Path.Combine(dir, "addon.zip"), out reason, out addonPayload));
+                Check("add-on is not tagged as a payload ROM update", !addonPayload);
 
                 write("wrapped-addon.zip", "Magisk-v27/META-INF/com/google/android/updater-script",
                     new byte[] { 1 });
@@ -521,7 +524,9 @@ namespace SRFlasher.Tests
                     var p = zip.CreateEntry("ResurrectedRemix-onyx/payload_properties.txt");
                     using (var s = p.Open()) s.WriteByte(1);
                 }
-                Check("wrapper-folder payload ROM accepted", v.TryCheckUpdatePackage(big, out reason));
+                bool wrappedPayload;
+                Check("wrapper-folder payload ROM accepted", v.TryCheckUpdatePackage(big, out reason, out wrappedPayload));
+                Check("payload ROM is tagged as a payload update", wrappedPayload);
 
                 Check("nested-zip-only package rejected", !v.TryCheckUpdatePackage(
                     NestedOnlyZip(dir), out reason));
@@ -530,6 +535,133 @@ namespace SRFlasher.Tests
             {
                 try { System.IO.Directory.Delete(dir, true); } catch { }
             }
+        }
+
+        // Fixes for docs/FLASH-REVIEW-2026-12-16.md: pure rules first, then
+        // source wiring checks for the WPF/service side that needs a phone to
+        // exercise live.
+        private static void FlashReviewFixTests()
+        {
+            Console.WriteLine("--- flash review fixes (2026-12-16) ---");
+
+            // R1 / R3 pure sideload-entry rules.
+            Check("R1: sideload mode is recognised case-insensitively",
+                DeviceStateRules.IsSideloadMode("sideload") && DeviceStateRules.IsSideloadMode(" Sideload "));
+            Check("R1: recovery mode is not sideload", !DeviceStateRules.IsSideloadMode("AdbRecovery"));
+            Check("R3: unauthorized guidance mentions the phone prompt",
+                DeviceStateRules.SideloadUnauthorizedStepText.Contains("USB debugging prompt") &&
+                DeviceStateRules.SideloadUnauthorizedStepText.Contains("enter it again"));
+            var unauthorizedTimeout = DeviceStateRules.SideloadTimeoutMessage("AdbRecovery", "Unauthorized", true);
+            Check("R3: unauthorized timeout explains authorization, not missing adb",
+                unauthorizedTimeout.IndexOf("unauthorized", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                unauthorizedTimeout.IndexOf("has no adb", StringComparison.OrdinalIgnoreCase) < 0);
+            var plainTimeout = DeviceStateRules.SideloadTimeoutMessage("AdbRecovery", "no device", false);
+            Check("R3: non-unauthorized timeout keeps the recovery diagnosis",
+                plainTimeout.Contains("has no adb") && plainTimeout.Contains("AdbRecovery"));
+
+            // I5: silent slot-wait cancellation before any wait started.
+            Check("I5: slot wait cancel is logged only when active",
+                !DeviceStateRules.ShouldLogSlotWaitCancel(false, "new sideload started") &&
+                DeviceStateRules.ShouldLogSlotWaitCancel(true, "new sideload started") &&
+                !DeviceStateRules.ShouldLogSlotWaitCancel(true, " "));
+
+            // R5: target serial lock during an operation/session.
+            Check("R5: no session -> no serial lock",
+                DeviceStateRules.SessionLockedSerial(false, false, false, false, "304018ed") == "");
+            Check("R5: active flash locks the current serial",
+                DeviceStateRules.SessionLockedSerial(true, false, false, false, "304018ed") == "304018ed");
+            Check("R5: standalone update wait locks the target serial",
+                DeviceStateRules.SessionLockedSerial(false, false, false, true, " 304018ed ") == "304018ed");
+            Check("R5: serial compare is case-insensitive and ignores empties",
+                DeviceStateRules.SerialMatches("304018ed", "304018ED") &&
+                !DeviceStateRules.SerialMatches("304018ed", "adb-other") &&
+                !DeviceStateRules.SerialMatches("", ""));
+
+            // R2: slot transition note after boot.
+            Check("R2: slot transition names the new slot",
+                DeviceStateRules.SlotTransitionNote("_b", "_a") == "Active slot changed from B to A after the update.");
+            Check("R2: unchanged slot is called out as a warning note",
+                (DeviceStateRules.SlotTransitionNote("_a", "_a") ?? "").Contains("still A"));
+            Check("R2: unknown slots return no note",
+                DeviceStateRules.SlotTransitionNote("", "_a") == null &&
+                DeviceStateRules.SlotTransitionNote("_a", null) == null);
+
+            // R4 / I3: ADDITIONAL FILES visibility and recovery name.
+            Check("R4: rooting guide hidden when a non-root ZIP is staged",
+                !AdditionalFileRules.RootingGuideVisible(false, true, false));
+            Check("R4: rooting guide stays for root-manager ZIP or no file",
+                AdditionalFileRules.RootingGuideVisible(false, true, true) &&
+                AdditionalFileRules.RootingGuideVisible(false, false, false));
+            Check("R4: rooting guide hidden for a patched image",
+                !AdditionalFileRules.RootingGuideVisible(true, false, false));
+            CheckEqual("I3: recovery installer name from file", "OrangeFox",
+                AdditionalFileRules.RecoveryInstallerDisplayName("OrangeFox-R11.2-onyx.zip"));
+            CheckEqual("I3: TWRP installer is not called OrangeFox", "TWRP",
+                AdditionalFileRules.RecoveryInstallerDisplayName("twrp-installer-onyx.zip"));
+            CheckEqual("I3: unknown recovery installer uses generic name", "custom recovery",
+                AdditionalFileRules.RecoveryInstallerDisplayName("recovery-tool.zip"));
+
+            // Source wiring checks (the remaining parts need a live phone).
+            var vm = Source("SRFlasher/ViewModels/MainWindowViewModel.cs") ?? "";
+            var fs = Source("SRFlasher/Services/FlashService.cs") ?? "";
+            var xaml = Source("SRFlasher/MainWindow.xaml") ?? "";
+            var code = Source("SRFlasher/MainWindow.xaml.cs") ?? "";
+            Check("R1: fresh sideload re-check before another reboot",
+                vm.Contains("IsPhoneInSideloadNowAsync") &&
+                vm.Contains("starting the transfer without another reboot"));
+            Check("R2: standalone update sets pending and completes on boot",
+                vm.Contains("SetStandaloneUpdatePending(true, true)") &&
+                vm.Contains("if (_standaloneUpdatePending && !IsFlashing") &&
+                vm.Contains("(!_payloadSessionActive && !_standaloneUpdatePending)"));
+            Check("R2: completion reads slot and build, saves report and keeps 100% visible",
+                vm.Contains("var finalSlot = await GetDeviceSlotAsync(serial);") &&
+                vm.Contains("DeviceStateRules.SlotTransitionNote") &&
+                vm.Contains("SaveSessionReport();") &&
+                vm.Contains("_showInstallCompleteResult = true;"));
+            Check("R2: monitor checks slot in fastboot and waits for boot",
+                vm.Contains("((_payloadSessionActive && _payloadStage >= 2) || _standaloneUpdatePending)") &&
+                vm.Contains("var waitingForBoot = (_payloadSessionActive && _payloadStage >= 2) || _standaloneUpdatePending;"));
+            Check("R3: sideload entry and authorization errors are shown on screen",
+                vm.Contains("SetSideloadEntryError") &&
+                vm.Contains("SideloadUnauthorizedStepText") &&
+                vm.Contains("SideloadTimeoutMessage") &&
+                vm.Contains("ShowToast(\"Error\", \"Sideload did not start\"") &&
+                vm.Contains("AdditionalStepText = \"Sideload failed — \" + failText;"));
+            Check("R4: rooting guide uses the non-root-ZIP rule",
+                vm.Contains("AdditionalFileRules.RootingGuideVisible") &&
+                xaml.Contains("Binding=\"{Binding AdditionalZipChosenVisibility}\" Value=\"Visible\"") &&
+                xaml.Contains("Value=\"True\""));
+            Check("R5: monitor locks target serial and ignores other devices",
+                vm.Contains("var lockedSerial = SessionLockedSerial;") &&
+                vm.Contains("_ignoredOtherDeviceDuringSession") &&
+                vm.Contains("keeping the session on it and ignoring another attached device") &&
+                vm.Contains("An install is in progress on "));
+            Check("I1: polling calls run quiet",
+                fs.IndexOf("IsDeviceInFastbootAsync(string serial", StringComparison.Ordinal) >= 0 &&
+                fs.Substring(fs.IndexOf("IsDeviceInFastbootAsync(string serial", StringComparison.Ordinal), 500)
+                    .Contains("verbose: false") &&
+                fs.IndexOf("DetectModeAsync(string serial", StringComparison.Ordinal) >= 0 &&
+                fs.Substring(fs.IndexOf("DetectModeAsync(string serial", StringComparison.Ordinal), 1600)
+                    .Contains("verbose: false"));
+            Check("I2: updated staging plan and tab-aware drop routing",
+                vm.Contains("Update package staged — APPLY UPDATE.ZIP (SIDELOAD) keeps data") &&
+                vm.Contains("does not rewrite the boot chain") &&
+                code.Contains("if (TabAdditional.IsSelected && (ext == \".zip\" || ext == \".img\"))"));
+            Check("I3: standalone delivery wording and no hard-coded OrangeFox",
+                vm.Contains("Package delivered (90%) — the installer is applying it") &&
+                vm.Contains("RecoveryInstallerDisplayName(filePath)") &&
+                !vm.Contains("!!OrangeFox was applied successfully."));
+            Check("I4: no unprompted rooting paragraph after install",
+                !vm.Contains("[Root] To root this ROM"));
+            Check("P1/P2/P4: ADDITIONAL FILES naming in UI",
+                xaml.Contains("ADDITIONAL FILES tab for zips, recovery and extra images") &&
+                xaml.Contains("Open the ADDITIONAL FILES tab") &&
+                xaml.Contains("Updates, extra packages, recovery and migration work.") &&
+                !xaml.Contains("POST-FLASH") &&
+                !code.Contains("POST-FLASH"));
+            Check("P3: sideload confirmation does not promise an automatic reboot",
+                code.Contains("The app enters recovery/sideload when needed.") &&
+                !code.Contains("reboots through recovery into sideload by itself"));
         }
 
         private static string NestedOnlyZip(string dir)
